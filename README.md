@@ -2,8 +2,8 @@
 
 基于 **C# (.NET 10) + WinUI 3 (Packaged / MSIX)** 构建的 Windows 原生任务计划与专注力管理工具（类 Microsoft To-Do 体验 + 日历时间轴 + 番茄钟强制专注 + Deadline 大事件周）。
 
-> **当前阶段：Stage 1 — UX 功能骨架已完成**  
-> 本阶段优先跑通全部核心交互逻辑、数据流、系统托盘、置顶悬浮窗、WebAuthn Passkey / 6 位密码锁定以及自定义 URI 协议。界面当前采用 WinUI 3 原生基础控件（极简布局），便于在 **Stage 2** 专注于视觉与 UI 美化设计。
+> **当前阶段：Stage 2 — Fluent 2 UI 视觉设计与全页面打磨已完成（分支 `GeminiDesign`）**  
+> 在 Stage 1 UX 骨架基础上，接入了统一的 Fluent 2 设计系统（[Themes/Tokens.xaml](src/NanoNeuroSchedule/Themes/Tokens.xaml) / [Themes/Controls.xaml](src/NanoNeuroSchedule/Themes/Controls.xaml)）、自定义渐变圆角品牌图标、Mica / DesktopAcrylic 窗口材质、一体化自定义标题栏（含运行中番茄钟胶囊指示器）、圆形核销复选框、环形专注倒计时、大事件周多状态甘特条，以及 Windows 11 风格设置页与实时明暗主题切换。
 
 ---
 
@@ -65,7 +65,9 @@ dotnet build src\NanoNeuroSchedule\NanoNeuroSchedule.csproj -c Debug -p:Platform
 
 ## 署名 / Sign-off
 
-- **作者（Stage 1 架构与 UX 骨架实现）**：Antigravity (Google DeepMind)
+- **Stage 1 架构与 UX 骨架**：Antigravity (Gemini 4)
+- **Stage 2 设计 Token 与图标奠基**：Antigravity (Claude Opus)
+- **Stage 2 全页面 Fluent 2 UI 完善（`GeminiDesign` 分支）**：Antigravity (Gemini 4)
 - **协作产品定义与需求确认**：NanoNeuroSchedule 项目发起人
-- **创建日期**：2026-11-30
-- **当前版本**：`v0.1.0-ux`
+- **最后更新**：2026-11-30
+- **当前版本**：`v0.2.0-ui`

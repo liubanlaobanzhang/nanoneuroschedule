@@ -16,8 +16,13 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // Integrated Fluent 2 Title Bar + Brand Icon
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        WindowHelper.ApplyBrandIcon(this);
+
         var appWindow = WindowHelper.GetAppWindow(this);
-        appWindow.Resize(new Windows.Graphics.SizeInt32(1180, 760));
+        appWindow.Resize(new Windows.Graphics.SizeInt32(1240, 800));
         appWindow.Closing += OnAppWindowClosing;
 
         var timer = App.CurrentApp.FocusTimerService;
@@ -26,7 +31,14 @@ public sealed partial class MainWindow : Window
         timer.PhaseCompleted += OnFocusPhaseCompleted;
 
         RootNavView.SelectedItem = RootNavView.MenuItems[0];
-        NavigateToTag("tasks");
+        ContentFrame.Navigate(typeof(TasksPage));
+        RefreshTitleBarFocusPill();
+    }
+
+    public ElementTheme CurrentTheme
+    {
+        get => RootContainer.RequestedTheme;
+        set => RootContainer.RequestedTheme = value;
     }
 
     public void ForceClose()
@@ -69,7 +81,6 @@ public sealed partial class MainWindow : Window
 
         if (targetType is null) return;
 
-        // Sync NavigationView selection without re-triggering duplicate navigation if needed
         if (tag == "settings")
         {
             RootNavView.SelectedItem = RootNavView.SettingsItem;
@@ -239,11 +250,30 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void TitleBarFocusPill_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateToTag("focus");
+    }
+
     private void OnFocusTimerStateChanged(object? sender, EventArgs e)
     {
+        RefreshTitleBarFocusPill();
         if (ForcedFullscreenOverlay.Visibility == Visibility.Visible)
         {
             RefreshLockOverlayUi();
+        }
+    }
+
+    private void RefreshTitleBarFocusPill()
+    {
+        var timer = App.CurrentApp.FocusTimerService;
+        bool show = timer.IsRunning || (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero);
+        TitleBarFocusPill.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            TitleBarFocusTimeText.Text = timer.FormattedRemaining;
+            var taskTitle = timer.CurrentFocusTask?.Title;
+            TitleBarFocusTaskText.Text = string.IsNullOrWhiteSpace(taskTitle) ? "专注计时中" : $"· {taskTitle}";
         }
     }
 
@@ -272,15 +302,17 @@ public sealed partial class MainWindow : Window
     {
         var timer = App.CurrentApp.FocusTimerService;
         LockCountdownText.Text = timer.FormattedRemaining;
-        LockTogglePauseButton.Content = timer.IsRunning ? "暂停" : "继续";
+        LockProgressRing.Value = timer.ProgressPercent;
+        LockPhaseLabelText.Text = timer.IsRunning ? "专注计时中" : "计时已暂停";
+        LockTogglePauseButton.Content = timer.IsRunning ? "暂停计时" : "继续计时";
 
         var task = timer.CurrentFocusTask;
         if (task is not null)
         {
             LockFocusTaskTitleText.Text = task.Title;
             var folder = App.CurrentApp.DataService.GetFolderName(task.FolderId);
-            var ddl = task.Deadline.HasValue ? task.Deadline.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "无 DDL";
-            LockFocusTaskMetaText.Text = $"文件夹：{folder}  |  Deadline：{ddl}  |  状态：{(task.IsCompleted ? "已完成" : "进行中")}";
+            var ddl = task.Deadline.HasValue ? task.Deadline.Value.ToLocalTime().ToString("MM/dd HH:mm") : "无 DDL";
+            LockFocusTaskMetaText.Text = $"{folder}  ·  DDL {ddl}  ·  {(task.IsCompleted ? "已完成" : "进行中")}";
             LockCompleteTaskButton.IsEnabled = !task.IsCompleted;
         }
         else

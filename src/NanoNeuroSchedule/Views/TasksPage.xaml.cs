@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using NanoNeuroSchedule.Models;
 using Windows.System;
+using Windows.UI.Text;
 
 namespace NanoNeuroSchedule.Views;
 
@@ -19,7 +20,6 @@ public sealed partial class TasksPage : Page
     private string _sortMode = "default";
     private string _searchKeyword = string.Empty;
 
-    // Quick-add pending state
     private Guid? _quickAddFolderId;
     private DateTimeOffset? _quickAddDeadline;
     private DateTimeOffset? _quickAddPlannedDate;
@@ -67,42 +67,84 @@ public sealed partial class TasksPage : Page
 
     private void OnDataChanged(object? sender, EventArgs e) => RefreshAll();
 
+    private Brush GetBrush(string key) => (Brush)Application.Current.Resources[key];
+    private Style GetStyle(string key) => (Style)Application.Current.Resources[key];
+
     private void RefreshAll()
     {
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
 
-        // Update built-in counts
         CountAllText.Text = data.Store.Tasks.Count(t => !t.IsCompleted).ToString();
         CountCompletedText.Text = data.Store.Tasks.Count(t => t.IsCompleted).ToString();
         CountMyDayText.Text = data.Store.Tasks.Count(t => !t.IsCompleted && t.IsAssignedToDate(today)).ToString();
 
-        HighlightSidebarButton(NavAllButton, _viewMode == SmartViewMode.All);
-        HighlightSidebarButton(NavCompletedButton, _viewMode == SmartViewMode.Completed);
-        HighlightSidebarButton(NavMyDayButton, _viewMode == SmartViewMode.MyDay);
+        SetSmartNavActive(NavAllButton, NavAllPill, _viewMode == SmartViewMode.All);
+        SetSmartNavActive(NavCompletedButton, NavCompletedPill, _viewMode == SmartViewMode.Completed);
+        SetSmartNavActive(NavMyDayButton, NavMyDayPill, _viewMode == SmartViewMode.MyDay);
 
-        // Rebuild custom folder sidebar
+        // Rebuild custom folder list
         FolderListPanel.Children.Clear();
         foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
         {
             var pendingCount = data.Store.Tasks.Count(t => t.FolderId == folder.Id && !t.IsCompleted);
-            var grid = new Grid();
-            grid.Children.Add(new TextBlock { Text = $"☰  {folder.Name}", VerticalAlignment = VerticalAlignment.Center });
-            grid.Children.Add(new TextBlock
+            bool isSelected = _viewMode == SmartViewMode.Folder && _selectedFolderId == folder.Id;
+
+            var grid = new Grid { ColumnSpacing = 10 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var pill = new Border
+            {
+                Width = 3,
+                Height = 16,
+                CornerRadius = new CornerRadius(2),
+                Background = GetBrush("AccentFillColorDefaultBrush"),
+                Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var icon = new FontIcon
+            {
+                Glyph = "\uE8FD",
+                FontSize = 14,
+                Foreground = isSelected ? GetBrush("AccentTextFillColorPrimaryBrush") : GetBrush("TextFillColorSecondaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var nameText = new TextBlock
+            {
+                Text = folder.Name,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            var countText = new TextBlock
             {
                 Text = pendingCount > 0 ? pendingCount.ToString() : string.Empty,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Opacity = 0.7
-            });
+                FontSize = 12,
+                Foreground = GetBrush("TextFillColorSecondaryBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            Grid.SetColumn(pill, 0);
+            Grid.SetColumn(icon, 1);
+            Grid.SetColumn(nameText, 2);
+            Grid.SetColumn(countText, 3);
+            grid.Children.Add(pill);
+            grid.Children.Add(icon);
+            grid.Children.Add(nameText);
+            grid.Children.Add(countText);
 
             var btn = new Button
             {
+                Style = GetStyle("SubtleButtonStyle"),
                 Content = grid,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Height = 36,
+                Padding = new Thickness(8, 0, 12, 0),
+                Background = isSelected ? GetBrush("SubtleFillColorSecondaryBrush") : new SolidColorBrush(Colors.Transparent)
             };
-            bool isSelected = _viewMode == SmartViewMode.Folder && _selectedFolderId == folder.Id;
-            HighlightSidebarButton(btn, isSelected);
 
             var capturedId = folder.Id;
             btn.Click += (_, _) =>
@@ -116,14 +158,12 @@ public sealed partial class TasksPage : Page
             FolderListPanel.Children.Add(btn);
         }
 
-        // Folder management buttons visible only for custom folders
         bool isFolderView = _viewMode == SmartViewMode.Folder && _selectedFolderId.HasValue;
         RenameFolderButton.Visibility = isFolderView ? Visibility.Visible : Visibility.Collapsed;
         DeleteFolderButton.Visibility = isFolderView && data.Store.Folders.Count > 1
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        // Sync Quick-Add bar folder options & visibility
         QuickAddBar.Visibility = _viewMode == SmartViewMode.Completed ? Visibility.Collapsed : Visibility.Visible;
         if (_viewMode == SmartViewMode.Folder && _selectedFolderId.HasValue)
         {
@@ -140,10 +180,10 @@ public sealed partial class TasksPage : Page
         RefreshDetailDrawer();
     }
 
-    private static void HighlightSidebarButton(Button btn, bool active)
+    private void SetSmartNavActive(Button btn, Border pill, bool active)
     {
-        btn.BorderThickness = new Thickness(active ? 2 : 0);
-        btn.BorderBrush = active ? new SolidColorBrush(Colors.DodgerBlue) : null;
+        pill.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        btn.Background = active ? GetBrush("SubtleFillColorSecondaryBrush") : new SolidColorBrush(Colors.Transparent);
     }
 
     private void RebuildQuickFolderFlyout()
@@ -152,9 +192,14 @@ public sealed partial class TasksPage : Page
         QuickFolderOptionsPanel.Children.Clear();
         foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
         {
+            var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            stack.Children.Add(new FontIcon { Glyph = "\uE8FD", FontSize = 13 });
+            stack.Children.Add(new TextBlock { Text = folder.Name, VerticalAlignment = VerticalAlignment.Center });
+
             var btn = new Button
             {
-                Content = $"☰  {folder.Name}",
+                Style = GetStyle("SubtleButtonStyle"),
+                Content = stack,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left
             };
@@ -172,16 +217,21 @@ public sealed partial class TasksPage : Page
     private void RefreshQuickAddBadges()
     {
         var data = App.CurrentApp.DataService;
-        var folderName = _quickAddFolderId.HasValue ? data.GetFolderName(_quickAddFolderId.Value) : "任务";
-        QuickFolderButton.Content = $"☰ {folderName}";
+        QuickFolderLabel.Text = _quickAddFolderId.HasValue ? data.GetFolderName(_quickAddFolderId.Value) : "任务";
 
-        QuickDdlButton.Content = _quickAddDeadline.HasValue
-            ? $"📅 {_quickAddDeadline.Value.ToLocalTime():MM/dd HH:mm}"
-            : "📅 截止日期";
+        QuickDdlLabel.Text = _quickAddDeadline.HasValue
+            ? _quickAddDeadline.Value.ToLocalTime().ToString("MM/dd HH:mm")
+            : "截止日期";
+        QuickDdlButton.Foreground = _quickAddDeadline.HasValue
+            ? GetBrush("AccentTextFillColorPrimaryBrush")
+            : GetBrush("TextFillColorSecondaryBrush");
 
-        QuickPlannedButton.Content = _quickAddPlannedDate.HasValue
-            ? $"🗓 {_quickAddPlannedDate.Value.ToLocalTime():MM/dd}"
-            : "🗓 排期";
+        QuickPlannedLabel.Text = _quickAddPlannedDate.HasValue
+            ? _quickAddPlannedDate.Value.ToLocalTime().ToString("MM/dd")
+            : "排期";
+        QuickPlannedButton.Foreground = _quickAddPlannedDate.HasValue
+            ? GetBrush("AccentTextFillColorPrimaryBrush")
+            : GetBrush("TextFillColorSecondaryBrush");
     }
 
     private IEnumerable<TaskItem> ApplySearchAndSort(IEnumerable<TaskItem> source)
@@ -210,17 +260,18 @@ public sealed partial class TasksPage : Page
 
         if (_viewMode == SmartViewMode.All)
         {
-            CurrentHeaderText.Text = "∞ 全部任务";
+            CurrentHeaderIcon.Glyph = "\uE762";
+            CurrentHeaderIcon.Foreground = GetBrush("SmartAllBrush");
+            CurrentHeaderText.Text = "全部任务";
             var pending = ApplySearchAndSort(data.Store.Tasks.Where(t => !t.IsCompleted)).ToList();
-            CurrentSummaryText.Text = $"待办 {pending.Count} 项 · 按列表分组展示（已完成任务请查看左侧「已完成」）";
+            CurrentSummaryText.Text = $"待办 {pending.Count} 项 · 按列表分组展示";
 
             if (pending.Count == 0)
             {
-                AddEmptyPlaceholder("当前没有待办任务，可在下方输入新任务并按 Enter 快速添加。");
+                AddEmptyPlaceholder("\uE73E", "所有待办已清空", "在下方输入框添加新任务，按 Enter 即可快速保存。");
                 return;
             }
 
-            // Group by folder just like Microsoft To-Do "All" view
             foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
             {
                 var groupTasks = pending.Where(t => t.FolderId == folder.Id).ToList();
@@ -232,12 +283,23 @@ public sealed partial class TasksPage : Page
                     groupStack.Children.Add(BuildTaskRow(task, showFolderBadge: false));
                 }
 
+                var headerPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                headerPanel.Children.Add(new TextBlock { Text = folder.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                headerPanel.Children.Add(new Border
+                {
+                    Style = GetStyle("PillBorderStyle"),
+                    Child = new TextBlock { Text = groupTasks.Count.ToString(), FontSize = 11, Foreground = GetBrush("TextFillColorSecondaryBrush") }
+                });
+
                 var expander = new Expander
                 {
-                    Header = $"{folder.Name}  ({groupTasks.Count})",
+                    Header = headerPanel,
                     IsExpanded = true,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(0, 6, 0, 6),
+                    Background = new SolidColorBrush(Colors.Transparent),
+                    BorderThickness = new Thickness(0),
                     Content = groupStack
                 };
                 TaskListPanel.Children.Add(expander);
@@ -247,15 +309,17 @@ public sealed partial class TasksPage : Page
 
         if (_viewMode == SmartViewMode.Completed)
         {
-            CurrentHeaderText.Text = "✓ 已完成";
+            CurrentHeaderIcon.Glyph = "\uE73E";
+            CurrentHeaderIcon.Foreground = GetBrush("SmartCompletedBrush");
+            CurrentHeaderText.Text = "已完成";
             var completed = ApplySearchAndSort(data.Store.Tasks.Where(t => t.IsCompleted))
                 .OrderByDescending(t => t.CompletedAt ?? t.CreatedAt)
                 .ToList();
-            CurrentSummaryText.Text = $"共已完成 {completed.Count} 项（取消勾选即可恢复为待办）";
+            CurrentSummaryText.Text = $"共已完成 {completed.Count} 项 · 取消勾选即可恢复待办";
 
             if (completed.Count == 0)
             {
-                AddEmptyPlaceholder("暂无已完成的任务。");
+                AddEmptyPlaceholder("\uE73E", "暂无已完成任务", "完成任意待办后，任务会自动归档到这里。");
                 return;
             }
 
@@ -268,15 +332,17 @@ public sealed partial class TasksPage : Page
 
         if (_viewMode == SmartViewMode.MyDay)
         {
-            CurrentHeaderText.Text = $"☀ 我的一天 ({today:MM月dd日})";
+            CurrentHeaderIcon.Glyph = "\uE706";
+            CurrentHeaderIcon.Foreground = GetBrush("SmartMyDayBrush");
+            CurrentHeaderText.Text = "我的一天";
             var dayAll = data.Store.Tasks.Where(t => t.IsAssignedToDate(today)).ToList();
             var pending = ApplySearchAndSort(dayAll.Where(t => !t.IsCompleted)).ToList();
             var completed = dayAll.Where(t => t.IsCompleted).ToList();
-            CurrentSummaryText.Text = $"今日待办 {pending.Count} 项 · 已完成 {completed.Count} 项";
+            CurrentSummaryText.Text = $"{today:MM月dd日} · 待办 {pending.Count} 项 · 已完成 {completed.Count} 项";
 
             if (pending.Count == 0 && completed.Count == 0)
             {
-                AddEmptyPlaceholder("今天还没有安排任务，在下方添加会自动排期到今天。");
+                AddEmptyPlaceholder("\uE706", "今天还没有安排任务", "在下方直接添加任务，将自动排期到今天。");
                 return;
             }
 
@@ -290,7 +356,10 @@ public sealed partial class TasksPage : Page
 
         // Custom Folder View
         var folderName = _selectedFolderId.HasValue ? data.GetFolderName(_selectedFolderId.Value) : "列表";
-        CurrentHeaderText.Text = $"☰ {folderName}";
+        CurrentHeaderIcon.Glyph = "\uE8FD";
+        CurrentHeaderIcon.Foreground = GetBrush("AccentTextFillColorPrimaryBrush");
+        CurrentHeaderText.Text = folderName;
+
         var folderTasks = data.Store.Tasks.Where(t => t.FolderId == _selectedFolderId).ToList();
         var folderPending = ApplySearchAndSort(folderTasks.Where(t => !t.IsCompleted)).ToList();
         var folderCompleted = folderTasks.Where(t => t.IsCompleted).ToList();
@@ -298,7 +367,7 @@ public sealed partial class TasksPage : Page
 
         if (folderPending.Count == 0 && folderCompleted.Count == 0)
         {
-            AddEmptyPlaceholder($"列表「{folderName}」中暂无任务，可在下方快速添加。");
+            AddEmptyPlaceholder("\uE8FD", $"「{folderName}」中暂无任务", "在下方快速输入标题并按回车添加第一条任务。");
             return;
         }
 
@@ -321,23 +390,47 @@ public sealed partial class TasksPage : Page
 
         TaskListPanel.Children.Add(new Expander
         {
-            Header = $"已完成  ({completed.Count})",
+            Header = $"已完成 ({completed.Count})",
             IsExpanded = false,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
             Content = stack,
             Margin = new Thickness(0, 6, 0, 0)
         });
     }
 
-    private void AddEmptyPlaceholder(string message)
+    private void AddEmptyPlaceholder(string glyph, string title, string subtitle)
     {
-        TaskListPanel.Children.Add(new TextBlock
+        var panel = new StackPanel
         {
-            Text = message,
-            Opacity = 0.65,
-            Margin = new Thickness(4, 16, 4, 16)
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 6,
+            Margin = new Thickness(0, 56, 0, 32)
+        };
+        panel.Children.Add(new FontIcon
+        {
+            Glyph = glyph,
+            FontSize = 36,
+            Foreground = GetBrush("TextFillColorTertiaryBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center
         });
+        panel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 16,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = subtitle,
+            FontSize = 13,
+            Foreground = GetBrush("TextFillColorSecondaryBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        TaskListPanel.Children.Add(panel);
     }
 
     private UIElement BuildTaskRow(TaskItem task, bool showFolderBadge)
@@ -347,53 +440,41 @@ public sealed partial class TasksPage : Page
 
         var checkBox = new CheckBox
         {
-            IsChecked = task.IsCompleted,
-            MinWidth = 0,
-            VerticalAlignment = VerticalAlignment.Center
+            Style = GetStyle("RoundCheckBoxStyle"),
+            IsChecked = task.IsCompleted
         };
         checkBox.Click += (_, _) => data.ToggleTaskCompleted(task.Id, checkBox.IsChecked == true);
 
-        // Title + inline compact metadata (clickable to open Right-Side Detail Drawer)
         var titleText = new TextBlock
         {
             Text = task.Title,
-            FontWeight = Microsoft.UI.Text.FontWeights.Normal,
+            FontSize = 14,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Opacity = task.IsCompleted ? 0.55 : 1.0
+            TextDecorations = task.IsCompleted ? TextDecorations.Strikethrough : TextDecorations.None,
+            Foreground = task.IsCompleted ? GetBrush("TextFillColorSecondaryBrush") : GetBrush("TextFillColorPrimaryBrush")
         };
 
         var metaPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         if (showFolderBadge)
         {
-            metaPanel.Children.Add(new TextBlock
-            {
-                Text = $"☰ {data.GetFolderName(task.FolderId)}",
-                FontSize = 11,
-                Opacity = 0.7
-            });
+            metaPanel.Children.Add(BuildMetaChip("\uE8FD", data.GetFolderName(task.FolderId), isAlert: false));
         }
         if (task.PlannedDate.HasValue)
         {
-            metaPanel.Children.Add(new TextBlock
-            {
-                Text = $"🗓 {task.PlannedDate.Value.ToLocalTime():MM月dd日}",
-                FontSize = 11,
-                Opacity = 0.75
-            });
+            metaPanel.Children.Add(BuildMetaChip("\uE787", task.PlannedDate.Value.ToLocalTime().ToString("MM月dd日"), isAlert: false));
         }
         if (task.Deadline.HasValue)
         {
             bool overdue = !task.IsCompleted && task.Deadline.Value < DateTimeOffset.Now;
-            metaPanel.Children.Add(new TextBlock
-            {
-                Text = $"📅 {task.Deadline.Value.ToLocalTime():MM月dd日 HH:mm}" + (overdue ? " (已逾期)" : ""),
-                FontSize = 11,
-                Foreground = overdue ? new SolidColorBrush(Colors.IndianRed) : null,
-                Opacity = overdue ? 1.0 : 0.75
-            });
+            var text = task.Deadline.Value.ToLocalTime().ToString("MM月dd日 HH:mm") + (overdue ? " · 已逾期" : "");
+            metaPanel.Children.Add(BuildMetaChip("\uE7C1", text, isAlert: overdue));
+        }
+        if (!string.IsNullOrWhiteSpace(task.Notes))
+        {
+            metaPanel.Children.Add(BuildMetaChip("\uE70B", "含备注", isAlert: false));
         }
 
-        var contentStack = new StackPanel { Spacing = 2 };
+        var contentStack = new StackPanel { Spacing = 3 };
         contentStack.Children.Add(titleText);
         if (metaPanel.Children.Count > 0)
         {
@@ -402,34 +483,36 @@ public sealed partial class TasksPage : Page
 
         var openDetailBtn = new Button
         {
+            Style = GetStyle("SubtleButtonStyle"),
             Content = contentStack,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(4, 2, 4, 2)
+            Padding = new Thickness(6, 2, 6, 2)
         };
         openDetailBtn.Click += (_, _) => OpenDetailDrawer(task.Id);
 
         var focusBtn = new Button
         {
-            Content = "🍅",
-            Padding = new Thickness(8, 4, 8, 4),
-            VerticalAlignment = VerticalAlignment.Center
+            Style = GetStyle("IconButtonStyle"),
+            Content = new FontIcon { Glyph = "\uE916", FontSize = 14, Foreground = GetBrush("TomatoBrush") }
         };
         ToolTipService.SetToolTip(focusBtn, "设为专注项目");
         focusBtn.Click += (_, _) => App.CurrentApp.MainWindow?.NavigateToFocusWithTask(task.Id);
 
         var starBtn = new Button
         {
-            Content = task.IsImportant ? "★" : "☆",
-            Padding = new Thickness(8, 4, 8, 4),
-            VerticalAlignment = VerticalAlignment.Center
+            Style = GetStyle("IconButtonStyle"),
+            Content = new FontIcon
+            {
+                Glyph = task.IsImportant ? "\uE735" : "\uE734",
+                FontSize = 14,
+                Foreground = task.IsImportant ? GetBrush("SmartMyDayBrush") : GetBrush("TextFillColorSecondaryBrush")
+            }
         };
         ToolTipService.SetToolTip(starBtn, task.IsImportant ? "取消重要标记" : "标记为重要");
         starBtn.Click += (_, _) => data.ToggleTaskImportant(task.Id);
 
-        var rowGrid = new Grid { ColumnSpacing = 6 };
+        var rowGrid = new Grid { ColumnSpacing = 8 };
         rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -447,14 +530,26 @@ public sealed partial class TasksPage : Page
 
         return new Border
         {
+            Background = isSelected
+                ? GetBrush("AccentSubtleBrush")
+                : GetBrush("CardBackgroundFillColorDefaultBrush"),
             BorderBrush = isSelected
-                ? new SolidColorBrush(Colors.DodgerBlue)
-                : (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-            BorderThickness = new Thickness(isSelected ? 1.5 : 1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(8, 6, 8, 6),
+                ? GetBrush("AccentFillColorDefaultBrush")
+                : GetBrush("CardStrokeColorDefaultBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 9, 10, 9),
             Child = rowGrid
         };
+    }
+
+    private UIElement BuildMetaChip(string glyph, string text, bool isAlert)
+    {
+        var fg = isAlert ? GetBrush("TomatoBrush") : GetBrush("TextFillColorSecondaryBrush");
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        stack.Children.Add(new FontIcon { Glyph = glyph, FontSize = 11, Foreground = fg, VerticalAlignment = VerticalAlignment.Center });
+        stack.Children.Add(new TextBlock { Text = text, FontSize = 11, Foreground = fg, VerticalAlignment = VerticalAlignment.Center });
+        return stack;
     }
 
     // -------------------------------------------------------------------------
@@ -464,7 +559,7 @@ public sealed partial class TasksPage : Page
     private void OpenDetailDrawer(Guid taskId)
     {
         _selectedTaskId = taskId;
-        DetailColumn.Width = new GridLength(320);
+        DetailColumn.Width = new GridLength(336);
         DetailDrawer.Visibility = Visibility.Visible;
         RefreshTaskList();
         RefreshDetailDrawer();
@@ -491,11 +586,12 @@ public sealed partial class TasksPage : Page
 
         DetailCompletedCheck.IsChecked = task.IsCompleted;
         DetailTitleBox.Text = task.Title;
-        DetailStarButton.Content = task.IsImportant ? "★" : "☆";
+        DetailStarIcon.Glyph = task.IsImportant ? "\uE735" : "\uE734";
+        DetailStarIcon.Foreground = task.IsImportant ? GetBrush("SmartMyDayBrush") : GetBrush("TextFillColorSecondaryBrush");
 
         var today = DateOnly.FromDateTime(DateTime.Now);
         bool inMyDay = task.PlannedDate.HasValue && DateOnly.FromDateTime(task.PlannedDate.Value.LocalDateTime) == today;
-        DetailMyDayButton.Content = inMyDay ? "☀ 已添加到「我的一天」（点击移出）" : "☀ 添加到「我的一天」";
+        DetailMyDayLabel.Text = inMyDay ? "已添加到「我的一天」（点击移出）" : "添加到「我的一天」";
 
         var folders = data.Store.Folders.OrderBy(f => f.SortOrder).ToList();
         DetailFolderCombo.ItemsSource = folders;
@@ -602,10 +698,10 @@ public sealed partial class TasksPage : Page
         RefreshAll();
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (!IsLoaded) return;
-        _searchKeyword = SearchBox.Text ?? string.Empty;
+        _searchKeyword = sender.Text ?? string.Empty;
         RefreshTaskList();
     }
 

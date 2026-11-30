@@ -6,6 +6,8 @@ namespace NanoNeuroSchedule.Views;
 
 public sealed partial class SettingsUriPage : Page
 {
+    private bool _suppressThemeEvent;
+
     public SettingsUriPage()
     {
         InitializeComponent();
@@ -17,23 +19,47 @@ public sealed partial class SettingsUriPage : Page
         var auth = App.CurrentApp.SecurityAuthService;
         var settings = App.CurrentApp.DataService.Store.FocusSettings;
 
+        _suppressThemeEvent = true;
+        var currentTheme = App.CurrentApp.MainWindow?.CurrentTheme ?? ElementTheme.Default;
+        ThemeCombo.SelectedIndex = currentTheme switch
+        {
+            ElementTheme.Light => 1,
+            ElementTheme.Dark => 2,
+            _ => 0
+        };
+        _suppressThemeEvent = false;
+
         var (apiAvailable, platformAvailable, version) = auth.GetWebAuthnCapabilities();
         WebAuthnCapabilityText.Text = apiAvailable
-            ? $"Windows WebAuthn API 可用（版本 v{version}），平台验证器 (Windows Hello)：{(platformAvailable ? "可用" : "未检测到或未配置，可连接外部安全密钥")}。"
+            ? $"Windows WebAuthn API v{version} 可用 · 平台验证器 (Windows Hello)：{(platformAvailable ? "就绪" : "未检测到，可接入外部密钥")}"
             : "当前环境未检测到 webauthn.dll 支持，将自动回退至 6 位数字密码。";
 
         PasskeyStatusText.Text = auth.HasRegisteredPasskey
-            ? $"已注册 Passkey（RP ID：{settings.PasskeyRpId}，注册时间：{settings.PasskeyRegisteredAt?.ToLocalTime():yyyy-MM-dd HH:mm}）"
-            : "当前尚未注册 Passkey。";
+            ? $"已注册 Passkey（RP ID：{settings.PasskeyRpId} · 注册时间：{settings.PasskeyRegisteredAt?.ToLocalTime():yyyy-MM-dd HH:mm}）"
+            : "当前尚未注册 Passkey";
 
         TestPasskeyButton.IsEnabled = auth.HasRegisteredPasskey;
         ClearPasskeyButton.IsEnabled = auth.HasRegisteredPasskey;
 
         PinStatusText.Text = settings.IsDefaultPin
-            ? "当前仍在使用初始默认密码 123456，建议修改为你自己的 6 位数字密码。"
-            : "已启用自定义 6 位数字密码（使用加盐 SHA-256 哈希存储）。";
+            ? "当前仍在使用初始默认密码 123456，建议尽快修改为自定义密码。"
+            : "已启用自定义 6 位数字密码（加盐 SHA-256 哈希本地保存）。";
 
         StoragePathText.Text = App.CurrentApp.DataService.StorageFilePath;
+    }
+
+    private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _suppressThemeEvent || App.CurrentApp.MainWindow is null) return;
+        if (ThemeCombo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
+        {
+            App.CurrentApp.MainWindow.CurrentTheme = tag switch
+            {
+                "Light" => ElementTheme.Light,
+                "Dark" => ElementTheme.Dark,
+                _ => ElementTheme.Default
+            };
+        }
     }
 
     private async void RegisterPasskeyButton_Click(object sender, RoutedEventArgs e)

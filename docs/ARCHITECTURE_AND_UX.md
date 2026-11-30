@@ -96,20 +96,31 @@ NanoNeuroSchedule/
 
 ---
 
-## 5. Stage 2（UI 美化与视觉设计）接手建议
+## 5. Stage 2（UI 美化与视觉设计）实现说明（`GeminiDesign` 分支）
 
-本阶段已将业务状态与页面解耦（所有核心数据与状态均在 `Services/` 中维护），Stage 2 进行 UI 改造时可直接从以下切入点入手，无需重写底层逻辑：
+Stage 2 已完整落地原生 Windows 11 **Fluent 2** 视觉体系，所有设计 Token 与控件样式集中管理，同时完整兼容浅色、深色与高对比度系统主题：
 
-1. **材质与窗口视觉**：在 `MainWindow` 与 `MiniTimerWindow` 中接入 `MicaBackdrop` / `DesktopAcrylicBackdrop` 与自定义标题栏（`ExtendsContentIntoTitleBar = true`）。
-2. **数据模板与样式抽离**：将目前在 `TasksPage.xaml.cs`、`SchedulePage.xaml.cs`、`DeadlinePage.xaml.cs` 中动态构建的 `Border` 卡片迁移为 XAML `DataTemplate` + 统一 `ResourceDictionary` 设计 Token（颜色、圆角、阴影、字体层级）。
-3. **时间轴圆角日期块**：在 `SchedulePage` 中用圆环进度条（Radial Progress）或柔和色调区分完成率与今日高亮。
-4. **Deadline 甘特条**：支持按文件夹着色、拖拽调整开始/截止时间，以及逾期高亮动效。
-5. **图标资产**：替换 `src/NanoNeuroSchedule/Assets/` 下的占位 PNG 为正式品牌图标，并将 `TrayIconService.CreateTomatoIcon` 升级为高 DPI 矢量/ICO 资源。
+1. **设计系统与图标资产**
+   - [Themes/Tokens.xaml](../src/NanoNeuroSchedule/Themes/Tokens.xaml)：统一圆角（`8 / 12 / 16 / 999`）、间距、字体层级（`Segoe UI Variable Display`），以及基于 `ThemeDictionaries` 的语义色（番茄红 `TomatoBrush`、智能列表色 `SmartAllBrush / SmartCompletedBrush / SmartMyDayBrush`、沉浸锁屏渐变 `ImmersiveBackgroundBrush`）。
+   - [Themes/Controls.xaml](../src/NanoNeuroSchedule/Themes/Controls.xaml)：可复用卡片样式（`CardBorderStyle` / `SettingsCardStyle`）、透明图标与胶囊按钮（`SubtleButtonStyle` / `IconButtonStyle` / `ChipButtonStyle`）、圆形主控按钮（`RoundAccentButtonStyle` / `RoundSecondaryButtonStyle`），以及 Microsoft To-Do 风格圆形核销复选框（`RoundCheckBoxStyle` / `SmallRoundCheckBoxStyle`）。
+   - `Assets/AppIcon.ico` 与 `Assets/AppIcon.png`：蓝绿渐变圆角矩形 + 白色勾选环 + 番茄红焦点点，已绑定为应用 EXE 图标及窗口图标。
+2. **窗口壳层与材质**
+   - `MainWindow` 启用 `MicaBackdrop (BaseAlt)` + 一体化自定义标题栏（`ExtendsContentIntoTitleBar = true`），运行番茄钟时在标题栏右侧动态显示实时倒计时胶囊。
+   - `MiniTimerWindow` 启用 `DesktopAcrylicBackdrop` + 顶部 3px 番茄红进度细条 + 圆形主控按钮。
+   - 强制全屏锁定覆盖层采用 `ImmersiveBackgroundBrush` 渐变背景、240px 环形倒计时 `ProgressRing` 与卡片化 Passkey / 6 位密码解锁面板。
+3. **四大核心视图与设置页**
+   - **项目清单**：左侧 Fluent 2 导航栏（选中项 3px 垂直指示条 + 语义彩色 `Segoe Fluent Icons` + 实时 `AutoSuggestBox` 搜索）、圆形复选框 + 完成删除线 + 内联元信息、底部悬浮快速添加栏、右侧任务详情抽屉。
+   - **时间安排**：7 列等宽响应式圆角日期块（`CornerRadius="16"`）、今日 Accent 胶囊、周末微着色、完成率进度条与块内迷你圆形核销框。
+   - **专注模式**：分段胶囊阶段切换、244px 环形倒计时、经典三连圆形控制组（重置 / 64px 启停 / 缩至托盘）、Windows 11 设置风格悬浮与锁屏开关卡片。
+   - **Deadline 展示**：一体化大事件周甘特卡片、四色紧急度图例（进行中 / 24h 内 / 已逾期 / 已完成）、周末微底纹、实时红线标记与悬停剩余时间提示。
+   - **设置页**：Windows 11 Settings 卡片布局，新增**实时明暗主题切换**（跟随系统 / 浅色 / 深色）。
 
 ---
 
 ## 6. 署名 / Sign-off
 
-- **文档与 UX 骨架作者**：Antigravity (Google DeepMind)
+- **Stage 1 架构与 UX 骨架**：Antigravity (Gemini 4)
+- **Stage 2 设计 Token 与品牌图标**：Antigravity (Claude Opus)
+- **Stage 2 全页面 Fluent 2 UI 实现（`GeminiDesign`）**：Antigravity (Gemini 4)
 - **审阅与产品方向**：NanoNeuroSchedule 项目发起人
 - **最后更新**：2026-11-30

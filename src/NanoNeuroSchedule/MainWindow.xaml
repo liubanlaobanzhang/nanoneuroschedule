@@ -3,103 +3,259 @@
     x:Class="NanoNeuroSchedule.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="NanoNeuroSchedule (UX Prototype)">
+    Title="NanoNeuroSchedule">
 
-    <Grid>
-        <!-- Main Navigation Shell -->
+    <Window.SystemBackdrop>
+        <MicaBackdrop Kind="BaseAlt" />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="RootContainer">
+        <!-- Main Fluent 2 Navigation Shell -->
         <Grid x:Name="MainShellGrid">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="44" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <InfoBar
-                x:Name="GlobalInfoBar"
+            <!-- Integrated Custom Title Bar -->
+            <Grid
+                x:Name="AppTitleBar"
                 Grid.Row="0"
-                IsOpen="False"
-                IsClosable="True"
-                Margin="8,8,8,0" />
+                Padding="16,0,148,0"
+                Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Image
+                        Source="ms-appx:///Assets/AppIcon.png"
+                        Width="18"
+                        Height="18"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="NanoNeuroSchedule"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Live Pomodoro Status Pill in Title Bar (shown when running or paused mid-session) -->
+                <Button
+                    x:Name="TitleBarFocusPill"
+                    Grid.Column="2"
+                    Visibility="Collapsed"
+                    Style="{StaticResource ChipButtonStyle}"
+                    Background="{ThemeResource TomatoSubtleBrush}"
+                    CornerRadius="{ThemeResource PillCornerRadius}"
+                    Height="28"
+                    Padding="10,0,12,0"
+                    Click="TitleBarFocusPill_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Ellipse Width="7" Height="7" Fill="{ThemeResource TomatoBrush}" VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="TitleBarFocusTimeText"
+                            Text="25:00"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TomatoBrush}"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="TitleBarFocusTaskText"
+                            Text=""
+                            MaxWidth="180"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextTrimming="CharacterEllipsis"
+                            VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- Top Tab NavigationView + Content Surface -->
             <NavigationView
                 x:Name="RootNavView"
                 Grid.Row="1"
                 PaneDisplayMode="Top"
                 IsBackButtonVisible="Collapsed"
                 IsSettingsVisible="True"
+                Background="Transparent"
                 SelectionChanged="RootNavView_SelectionChanged">
                 <NavigationView.MenuItems>
-                    <NavigationViewItem Content="项目清单" Tag="tasks" Icon="List" />
-                    <NavigationViewItem Content="时间安排" Tag="schedule" Icon="Calendar" />
-                    <NavigationViewItem Content="专注模式" Tag="focus" Icon="Clock" />
-                    <NavigationViewItem Content="Deadline 展示" Tag="deadline" Icon="Flag" />
+                    <NavigationViewItem Content="项目清单" Tag="tasks">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE762;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="时间安排" Tag="schedule">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE787;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="专注模式" Tag="focus">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE916;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="Deadline 展示" Tag="deadline">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE7C1;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
                 </NavigationView.MenuItems>
 
-                <Frame x:Name="ContentFrame" Padding="12" />
+                <Grid>
+                    <Frame x:Name="ContentFrame" Padding="24,14,24,20" />
+
+                    <!-- Floating Top-Center Toast InfoBar -->
+                    <InfoBar
+                        x:Name="GlobalInfoBar"
+                        IsOpen="False"
+                        IsClosable="True"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        MaxWidth="560"
+                        Margin="0,12,0,0" />
+                </Grid>
             </NavigationView>
         </Grid>
 
-        <!-- Forced Fullscreen Focus Lock Overlay -->
+        <!-- Immersive Forced Fullscreen Focus Lock Overlay -->
         <Grid
             x:Name="ForcedFullscreenOverlay"
             Visibility="Collapsed"
-            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+            Background="{ThemeResource ImmersiveBackgroundBrush}"
             Padding="32">
-            <StackPanel
+            <Grid
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Spacing="16"
-                MaxWidth="480">
-                <TextBlock
-                    Text="专注模式 · 强制全屏已锁定"
-                    Style="{ThemeResource TitleTextBlockStyle}"
-                    HorizontalAlignment="Center" />
+                MaxWidth="520"
+                Width="520"
+                RowSpacing="20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                <TextBlock
-                    x:Name="LockCountdownText"
-                    Text="25:00"
-                    FontSize="72"
-                    FontWeight="SemiBold"
-                    HorizontalAlignment="Center" />
-
+                <!-- Top Lock Badge -->
                 <Border
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="当前专注项目" Style="{ThemeResource CaptionTextBlockStyle}" />
+                    Grid.Row="0"
+                    HorizontalAlignment="Center"
+                    Background="{ThemeResource TomatoSubtleBrush}"
+                    CornerRadius="{ThemeResource PillCornerRadius}"
+                    Padding="14,6,14,6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE72E;" FontSize="13" Foreground="{ThemeResource TomatoBrush}" />
                         <TextBlock
-                            x:Name="LockFocusTaskTitleText"
-                            Text="未选择专注项目"
-                            Style="{ThemeResource SubtitleTextBlockStyle}"
-                            TextWrapping="Wrap" />
-                        <TextBlock
-                            x:Name="LockFocusTaskMetaText"
-                            Text=""
-                            Style="{ThemeResource CaptionTextBlockStyle}" />
+                            Text="专注模式 · 强制全屏已锁定"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource TomatoBrush}" />
                     </StackPanel>
                 </Border>
 
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
-                    <Button x:Name="LockTogglePauseButton" Content="暂停" Click="LockTogglePauseButton_Click" />
-                    <Button x:Name="LockCompleteTaskButton" Content="完成并核销当前任务" Click="LockCompleteTaskButton_Click" />
+                <!-- Circular Timer Ring Hero -->
+                <Grid Grid.Row="1" Width="240" Height="240" HorizontalAlignment="Center">
+                    <ProgressRing
+                        x:Name="LockProgressRing"
+                        Width="240"
+                        Height="240"
+                        IsIndeterminate="False"
+                        Minimum="0"
+                        Maximum="100"
+                        Value="0"
+                        Foreground="{ThemeResource TomatoBrush}"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                        <TextBlock
+                            x:Name="LockCountdownText"
+                            Text="25:00"
+                            FontSize="58"
+                            Style="{StaticResource TimerDisplayTextStyle}" />
+                        <TextBlock
+                            x:Name="LockPhaseLabelText"
+                            Text="专注计时中"
+                            FontSize="13"
+                            HorizontalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Current Focus Task Card -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" CornerRadius="{ThemeResource LargeCornerRadius}">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Grid.Column="0"
+                            Width="36"
+                            Height="36"
+                            CornerRadius="18"
+                            Background="{ThemeResource TomatoSubtleBrush}"
+                            VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE916;" FontSize="16" Foreground="{ThemeResource TomatoBrush}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock
+                                Text="当前专注项目"
+                                FontSize="11"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock
+                                x:Name="LockFocusTaskTitleText"
+                                Text="未选择专注项目"
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                x:Name="LockFocusTaskMetaText"
+                                Text=""
+                                Style="{StaticResource MetaTextStyle}" />
+                        </StackPanel>
+                        <Button
+                            x:Name="LockCompleteTaskButton"
+                            Grid.Column="2"
+                            Content="核销完成"
+                            VerticalAlignment="Center"
+                            Click="LockCompleteTaskButton_Click" />
+                    </Grid>
+                </Border>
+
+                <!-- Pause / Resume Button -->
+                <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                    <Button
+                        x:Name="LockTogglePauseButton"
+                        Content="暂停计时"
+                        MinWidth="128"
+                        Click="LockTogglePauseButton_Click" />
                 </StackPanel>
 
-                <Border
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16">
+                <!-- Unlock Verification Card -->
+                <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" CornerRadius="{ThemeResource LargeCornerRadius}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="解除强制全屏验证" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE8D7;" FontSize="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock Text="身份验证解除强制全屏" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        </StackPanel>
 
                         <Button
                             x:Name="UnlockWithPasskeyButton"
-                            Content="使用 Windows WebAuthn Passkey 验证解锁"
+                            Style="{StaticResource AccentButtonStyle}"
                             HorizontalAlignment="Stretch"
-                            Click="UnlockWithPasskeyButton_Click" />
-
-                        <TextBlock Text="或输入 6 位自定义密码：" Style="{ThemeResource CaptionTextBlockStyle}" />
+                            Height="38"
+                            Click="UnlockWithPasskeyButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE928;" FontSize="15" />
+                                <TextBlock Text="使用 Windows WebAuthn Passkey 验证解锁" />
+                            </StackPanel>
+                        </Button>
 
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -110,10 +266,10 @@
                                 x:Name="UnlockPinBox"
                                 Grid.Column="0"
                                 MaxLength="6"
-                                PlaceholderText="输入 6 位数字密码" />
+                                PlaceholderText="或输入 6 位自定义数字密码..." />
                             <Button
                                 Grid.Column="1"
-                                Content="验证解锁"
+                                Content="密码解锁"
                                 Click="UnlockWithPinButton_Click" />
                         </Grid>
 
@@ -121,10 +277,11 @@
                             x:Name="UnlockFeedbackText"
                             Text=""
                             TextWrapping="Wrap"
-                            Style="{ThemeResource CaptionTextBlockStyle}" />
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </Border>
-            </StackPanel>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

@@ -3,7 +3,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.UI.Xaml.Shapes;
 using NanoNeuroSchedule.Models;
+using Windows.UI;
+using Windows.UI.Text;
 
 namespace NanoNeuroSchedule.Views;
 
@@ -19,6 +22,7 @@ public sealed partial class DeadlinePage : Page
 
         Loaded += (_, _) =>
         {
+            SpanDaysCombo.SelectedIndex = 0;
             App.CurrentApp.DataService.DataChanged += OnDataChanged;
             RefreshView();
         };
@@ -35,6 +39,9 @@ public sealed partial class DeadlinePage : Page
     }
 
     private void OnDataChanged(object? sender, EventArgs e) => RefreshView();
+
+    private Brush GetBrush(string key) => (Brush)Application.Current.Resources[key];
+    private Style GetStyle(string key) => (Style)Application.Current.Resources[key];
 
     private static DateOnly GetMonday(DateOnly date)
     {
@@ -57,7 +64,7 @@ public sealed partial class DeadlinePage : Page
     private void RefreshView()
     {
         var windowEnd = _weekStartDate.AddDays(_spanDays - 1);
-        EventWeekSummaryText.Text = $"大事件周区间：{_weekStartDate:yyyy-MM-dd} 至 {windowEnd:yyyy-MM-dd}（横向条表示任务开始时间至 Deadline）";
+        EventWeekSummaryText.Text = $"{_weekStartDate:yyyy-MM-dd} 至 {windowEnd:yyyy-MM-dd}";
 
         BuildWeekHeaders();
         BuildDeadlineBars();
@@ -75,15 +82,44 @@ public sealed partial class DeadlinePage : Page
             var day = _weekStartDate.AddDays(i);
             bool isToday = day == today;
 
-            var label = new TextBlock
+            var cellStack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Spacing = 2 };
+            cellStack.Children.Add(new TextBlock
             {
-                Text = isToday ? $"周{ShortWeekday(day.DayOfWeek)}\n{day:MM/dd}*" : $"周{ShortWeekday(day.DayOfWeek)}\n{day:MM/dd}",
-                FontSize = 12,
-                TextAlignment = TextAlignment.Center,
-                FontWeight = isToday ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal
-            };
-            Grid.SetColumn(label, i);
-            WeekHeaderGrid.Children.Add(label);
+                Text = $"周{ShortWeekday(day.DayOfWeek)}",
+                FontSize = 11,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = isToday ? GetBrush("AccentTextFillColorPrimaryBrush") : GetBrush("TextFillColorSecondaryBrush")
+            });
+
+            if (isToday)
+            {
+                cellStack.Children.Add(new Border
+                {
+                    Background = GetBrush("AccentFillColorDefaultBrush"),
+                    CornerRadius = new CornerRadius(999),
+                    Padding = new Thickness(7, 1, 7, 2),
+                    Child = new TextBlock
+                    {
+                        Text = day.ToString("MM/dd"),
+                        FontSize = 11,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Foreground = GetBrush("TextOnAccentFillColorPrimaryBrush")
+                    }
+                });
+            }
+            else
+            {
+                cellStack.Children.Add(new TextBlock
+                {
+                    Text = day.ToString("MM/dd"),
+                    FontSize = 12,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                });
+            }
+
+            Grid.SetColumn(cellStack, i);
+            WeekHeaderGrid.Children.Add(cellStack);
         }
     }
 
@@ -100,11 +136,11 @@ public sealed partial class DeadlinePage : Page
 
         if (tasksWithDdl.Count == 0)
         {
-            DeadlineBarsPanel.Children.Add(new TextBlock
-            {
-                Text = "暂无设置了 Deadline 的任务。请在「项目清单」中为任务添加 DDL。",
-                Margin = new Thickness(4, 12, 4, 12)
-            });
+            var empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Spacing = 6, Margin = new Thickness(0, 56, 0, 32) };
+            empty.Children.Add(new FontIcon { Glyph = "\uE7C1", FontSize = 34, Foreground = GetBrush("TextFillColorTertiaryBrush"), HorizontalAlignment = HorizontalAlignment.Center });
+            empty.Children.Add(new TextBlock { Text = "暂无带 Deadline 的任务", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+            empty.Children.Add(new TextBlock { Text = "在「项目清单」中为任务设置截止日期后，将自动在这里绘制甘特条。", FontSize = 12.5, Foreground = GetBrush("TextFillColorSecondaryBrush"), HorizontalAlignment = HorizontalAlignment.Center });
+            DeadlineBarsPanel.Children.Add(empty);
             return;
         }
 
@@ -120,51 +156,74 @@ public sealed partial class DeadlinePage : Page
             if (start > ddl) start = ddl.AddHours(-2);
 
             bool intersects = ddl >= windowStartDt && start <= windowEndDt;
+            var barColor = ResolveBarColor(task, ddl, now);
 
-            // Left metadata column
+            // Left Task Info Column
+            var infoGrid = new Grid { ColumnSpacing = 8 };
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
             var cb = new CheckBox
             {
-                IsChecked = task.IsCompleted,
-                Content = task.Title,
-                MinWidth = 0
+                Style = GetStyle("SmallRoundCheckBoxStyle"),
+                IsChecked = task.IsCompleted
             };
             cb.Click += (_, _) => data.ToggleTaskCompleted(task.Id, cb.IsChecked == true);
 
-            var statusTag = task.IsCompleted
-                ? "已完成"
-                : (ddl < now ? "已逾期" : "进行中");
-            var rangeText = new TextBlock
+            var titleStack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+            titleStack.Children.Add(new TextBlock
             {
-                Text = $"{start.ToLocalTime():MM/dd} → {ddl.ToLocalTime():MM/dd HH:mm}  [{statusTag}]",
+                Text = task.Title,
+                FontSize = 13,
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextDecorations = task.IsCompleted ? TextDecorations.Strikethrough : TextDecorations.None,
+                Foreground = task.IsCompleted ? GetBrush("TextFillColorSecondaryBrush") : GetBrush("TextFillColorPrimaryBrush")
+            });
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = $"{data.GetFolderName(task.FolderId)} · {start.ToLocalTime():MM/dd} → {ddl.ToLocalTime():MM/dd HH:mm}",
                 FontSize = 11,
-                Opacity = 0.75
-            };
+                Foreground = GetBrush("TextFillColorSecondaryBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
 
-            var focusBtn = new Button { Content = "专注", FontSize = 11, Padding = new Thickness(6, 2, 6, 2) };
+            var focusBtn = new Button
+            {
+                Style = GetStyle("IconButtonStyle"),
+                Width = 28,
+                Height = 28,
+                Content = new FontIcon { Glyph = "\uE916", FontSize = 13, Foreground = GetBrush("TomatoBrush") }
+            };
+            ToolTipService.SetToolTip(focusBtn, "专注此任务");
             focusBtn.Click += (_, _) => App.CurrentApp.MainWindow?.NavigateToFocusWithTask(task.Id);
 
-            var infoStack = new StackPanel { Spacing = 2 };
-            infoStack.Children.Add(cb);
-            infoStack.Children.Add(rangeText);
-            infoStack.Children.Add(focusBtn);
+            Grid.SetColumn(cb, 0);
+            Grid.SetColumn(titleStack, 1);
+            Grid.SetColumn(focusBtn, 2);
+            infoGrid.Children.Add(cb);
+            infoGrid.Children.Add(titleStack);
+            infoGrid.Children.Add(focusBtn);
 
-            // Right Gantt track
-            var trackGrid = new Grid { Height = 44 };
-            // Background day grid lines
+            // Right Gantt Track
+            var trackGrid = new Grid { Height = 48 };
             for (int i = 0; i < _spanDays; i++)
             {
                 trackGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var day = _weekStartDate.AddDays(i);
+                bool isWeekend = day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+
                 var cell = new Border
                 {
-                    BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-                    BorderThickness = new Thickness(0, 0, 1, 0),
-                    Opacity = 0.35
+                    Background = isWeekend ? GetBrush("WeekendShadeBrush") : new SolidColorBrush(Colors.Transparent),
+                    BorderBrush = GetBrush("DividerStrokeColorDefaultBrush"),
+                    BorderThickness = new Thickness(i == 0 ? 1 : 0, 0, 1, 0)
                 };
                 Grid.SetColumn(cell, i);
                 trackGrid.Children.Add(cell);
             }
 
-            // Proportional bar overlay using a Canvas updated on SizeChanged
             var barCanvas = new Canvas();
             Grid.SetColumnSpan(barCanvas, _spanDays);
             trackGrid.Children.Add(barCanvas);
@@ -178,18 +237,18 @@ public sealed partial class DeadlinePage : Page
                 barCanvas.Children.Clear();
                 if (width <= 0) return;
 
-                // Today vertical marker line
+                // Today vertical indicator
                 if (now >= windowStartDt && now <= windowEndDt)
                 {
-                    double todayRatio = (now - windowStartDt).TotalSeconds / totalWindowSeconds;
-                    var todayLine = new Border
+                    double todayX = ((now - windowStartDt).TotalSeconds / totalWindowSeconds) * width;
+                    var todayLine = new Rectangle
                     {
-                        Width = 2,
-                        Height = 44,
-                        Background = new SolidColorBrush(Colors.OrangeRed),
-                        Opacity = 0.6
+                        Width = 1.5,
+                        Height = 48,
+                        Fill = GetBrush("TomatoBrush"),
+                        Opacity = 0.65
                     };
-                    Canvas.SetLeft(todayLine, todayRatio * width);
+                    Canvas.SetLeft(todayLine, todayX);
                     barCanvas.Children.Add(todayLine);
                 }
 
@@ -199,10 +258,10 @@ public sealed partial class DeadlinePage : Page
                     {
                         Text = capturedDdl < windowStartDt ? "← 早于当前视图" : "晚于当前视图 →",
                         FontSize = 11,
-                        Opacity = 0.55
+                        Foreground = GetBrush("TextFillColorTertiaryBrush")
                     };
-                    Canvas.SetLeft(offscreenLabel, 8);
-                    Canvas.SetTop(offscreenLabel, 13);
+                    Canvas.SetLeft(offscreenLabel, 10);
+                    Canvas.SetTop(offscreenLabel, 16);
                     barCanvas.Children.Add(offscreenLabel);
                     return;
                 }
@@ -212,59 +271,74 @@ public sealed partial class DeadlinePage : Page
 
                 double leftPx = ((clampedStart - windowStartDt).TotalSeconds / totalWindowSeconds) * width;
                 double rightPx = ((clampedEnd - windowStartDt).TotalSeconds / totalWindowSeconds) * width;
-                double barWidth = Math.Max(24, rightPx - leftPx);
+                double barWidth = Math.Max(32, rightPx - leftPx);
                 if (leftPx + barWidth > width)
                 {
                     leftPx = Math.Max(0, width - barWidth);
                 }
 
-                var barColor = capturedTask.IsCompleted
-                    ? Colors.SeaGreen
-                    : (capturedDdl < now ? Colors.Crimson : Colors.SteelBlue);
-
                 var bar = new Border
                 {
                     Width = barWidth,
-                    Height = 26,
-                    CornerRadius = new CornerRadius(6),
+                    Height = 28,
+                    CornerRadius = new CornerRadius(8),
                     Background = new SolidColorBrush(barColor),
-                    Padding = new Thickness(6, 0, 6, 0),
+                    Opacity = capturedTask.IsCompleted ? 0.65 : 0.94,
+                    Padding = new Thickness(9, 0, 9, 0),
                     Child = new TextBlock
                     {
                         Text = capturedTask.Title,
                         Foreground = new SolidColorBrush(Colors.White),
-                        FontSize = 11,
+                        FontSize = 11.5,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                         VerticalAlignment = VerticalAlignment.Center,
                         TextTrimming = TextTrimming.CharacterEllipsis
                     }
                 };
+
+                var remaining = capturedDdl - now;
+                var remainLabel = capturedTask.IsCompleted
+                    ? "已完成"
+                    : remaining.TotalSeconds < 0
+                        ? $"已逾期 {Math.Abs(remaining.TotalHours):F1} 小时"
+                        : remaining.TotalDays >= 1
+                            ? $"剩余 {remaining.TotalDays:F1} 天"
+                            : $"剩余 {remaining.TotalHours:F1} 小时";
+
                 ToolTipService.SetToolTip(bar,
-                    $"{capturedTask.Title}\n开始：{capturedStart.ToLocalTime():yyyy-MM-dd HH:mm}\nDDL：{capturedDdl.ToLocalTime():yyyy-MM-dd HH:mm}");
+                    $"{capturedTask.Title}\n开始：{capturedStart.ToLocalTime():yyyy-MM-dd HH:mm}\n截止：{capturedDdl.ToLocalTime():yyyy-MM-dd HH:mm}\n状态：{remainLabel}");
 
                 Canvas.SetLeft(bar, leftPx);
-                Canvas.SetTop(bar, 9);
+                Canvas.SetTop(bar, 10);
                 barCanvas.Children.Add(bar);
             }
 
             barCanvas.SizeChanged += (_, args) => RenderBar(args.NewSize.Width);
 
-            var rowGrid = new Grid { ColumnSpacing = 12 };
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
+            var rowGrid = new Grid { ColumnSpacing = 14 };
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(272) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(infoStack, 0);
+            Grid.SetColumn(infoGrid, 0);
             Grid.SetColumn(trackGrid, 1);
-            rowGrid.Children.Add(infoStack);
+            rowGrid.Children.Add(infoGrid);
             rowGrid.Children.Add(trackGrid);
 
             DeadlineBarsPanel.Children.Add(new Border
             {
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10),
+                BorderBrush = GetBrush("DividerStrokeColorDefaultBrush"),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(0, 4, 0, 4),
                 Child = rowGrid
             });
         }
+    }
+
+    private static Color ResolveBarColor(TaskItem task, DateTimeOffset ddl, DateTimeOffset now)
+    {
+        if (task.IsCompleted) return Color.FromArgb(255, 31, 138, 107);       // Calm emerald
+        if (ddl < now) return Color.FromArgb(255, 216, 59, 59);              // Tomato crimson
+        if ((ddl - now).TotalHours <= 24) return Color.FromArgb(255, 217, 119, 6); // Warm amber
+        return Color.FromArgb(255, 79, 91, 235);                             // Brand indigo
     }
 
     private void SpanDaysCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

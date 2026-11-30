@@ -10,8 +10,12 @@ public sealed partial class MiniTimerWindow : Window
     {
         InitializeComponent();
 
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(MiniTitleBar);
+        WindowHelper.ApplyBrandIcon(this);
+
         var appWindow = WindowHelper.GetAppWindow(this);
-        appWindow.Resize(new Windows.Graphics.SizeInt32(310, 150));
+        appWindow.Resize(new Windows.Graphics.SizeInt32(320, 128));
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsAlwaysOnTop = true;
@@ -31,15 +35,16 @@ public sealed partial class MiniTimerWindow : Window
     {
         var timer = App.CurrentApp.FocusTimerService;
         MiniTimeText.Text = timer.FormattedRemaining;
+        MiniProgressBar.Value = timer.ProgressPercent;
         MiniPhaseText.Text = timer.Phase switch
         {
-            Services.PomodoroPhase.Work => timer.IsRunning ? "🍅 专注中" : "🍅 专注 (已暂停)",
-            Services.PomodoroPhase.ShortBreak => "☕ 短休息",
-            Services.PomodoroPhase.LongBreak => "🌿 长休息",
-            _ => "🍅 番茄钟"
+            Services.PomodoroPhase.Work => timer.IsRunning ? "专注中" : "专注 · 已暂停",
+            Services.PomodoroPhase.ShortBreak => "短休息",
+            Services.PomodoroPhase.LongBreak => "长休息",
+            _ => "番茄钟"
         };
         MiniTaskTitleText.Text = timer.CurrentFocusTask?.Title ?? "未指定专注项目";
-        MiniStartPauseButton.Content = timer.IsRunning ? "暂停" : "开始";
+        MiniStartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
     }
 
     private void MiniStartPauseButton_Click(object sender, RoutedEventArgs e)

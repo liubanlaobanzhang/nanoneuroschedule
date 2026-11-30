@@ -1,9 +1,12 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using NanoNeuroSchedule.Models;
+using Windows.System;
+using Windows.UI.Text;
 
 namespace NanoNeuroSchedule.Views;
 
@@ -37,6 +40,9 @@ public sealed partial class SchedulePage : Page
 
     private void OnDataChanged(object? sender, EventArgs e) => RefreshView();
 
+    private Brush GetBrush(string key) => (Brush)Application.Current.Resources[key];
+    private Style GetStyle(string key) => (Style)Application.Current.Resources[key];
+
     private static DateOnly GetMonday(DateOnly date)
     {
         int diff = ((int)date.DayOfWeek + 6) % 7;
@@ -58,7 +64,7 @@ public sealed partial class SchedulePage : Page
     private void RefreshView()
     {
         var weekEnd = _weekStartDate.AddDays(6);
-        RangeTitleText.Text = $"当前时间轴区间：{_weekStartDate:yyyy-MM-dd} 至 {weekEnd:yyyy-MM-dd}（点击任意圆角日期块切换详情，或直接勾选核销）";
+        RangeTitleText.Text = $"{_weekStartDate:yyyy年MM月dd日} — {weekEnd:MM月dd日} · 点击圆角日期块切换详情，或直接勾选核销";
 
         BuildTimelineBlocks();
         BuildSelectedDayDetails();
@@ -68,10 +74,14 @@ public sealed partial class SchedulePage : Page
     {
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
-        TimelineBlocksPanel.Children.Clear();
+
+        TimelineGrid.ColumnDefinitions.Clear();
+        TimelineGrid.Children.Clear();
 
         for (int i = 0; i < 7; i++)
         {
+            TimelineGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
             var day = _weekStartDate.AddDays(i);
             var dayTasks = data.Store.Tasks.Where(t => t.IsAssignedToDate(day)).ToList();
             var completed = dayTasks.Count(t => t.IsCompleted);
@@ -80,92 +90,185 @@ public sealed partial class SchedulePage : Page
 
             bool isSelected = day == _selectedDate;
             bool isToday = day == today;
+            bool isWeekend = day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
 
-            var cardStack = new StackPanel { Spacing = 6 };
+            var cardStack = new StackPanel { Spacing = 8 };
 
-            // Date Header Button (clicking selects this day)
-            var headerText = isToday
-                ? $"{GetChineseWeekday(day.DayOfWeek)} · {day:MM/dd} (今天)"
-                : $"{GetChineseWeekday(day.DayOfWeek)} · {day:MM/dd}";
-            var selectDayBtn = new Button
+            // Top Date Header (clickable to select day)
+            var headerGrid = new Grid();
+            var leftDate = new StackPanel { Spacing = 0 };
+            leftDate.Children.Add(new TextBlock
             {
-                Content = headerText,
+                Text = GetChineseWeekday(day.DayOfWeek),
+                FontSize = 11,
+                Foreground = isToday ? GetBrush("AccentTextFillColorPrimaryBrush") : GetBrush("TextFillColorSecondaryBrush")
+            });
+            leftDate.Children.Add(new TextBlock
+            {
+                Text = day.Day.ToString("00"),
+                FontSize = 22,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = isToday ? GetBrush("AccentTextFillColorPrimaryBrush") : GetBrush("TextFillColorPrimaryBrush")
+            });
+            headerGrid.Children.Add(leftDate);
+
+            if (isToday)
+            {
+                var todayBadge = new Border
+                {
+                    Background = GetBrush("AccentFillColorDefaultBrush"),
+                    CornerRadius = new CornerRadius(999),
+                    Padding = new Thickness(7, 2, 7, 3),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Child = new TextBlock
+                    {
+                        Text = "今天",
+                        FontSize = 10,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Foreground = GetBrush("TextOnAccentFillColorPrimaryBrush")
+                    }
+                };
+                headerGrid.Children.Add(todayBadge);
+            }
+            else
+            {
+                headerGrid.Children.Add(new TextBlock
+                {
+                    Text = day.ToString("MM月"),
+                    FontSize = 11,
+                    Foreground = GetBrush("TextFillColorTertiaryBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top
+                });
+            }
+
+            var headerBtn = new Button
+            {
+                Style = GetStyle("SubtleButtonStyle"),
+                Content = headerGrid,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(2)
             };
             var capturedDay = day;
-            selectDayBtn.Click += (_, _) =>
+            headerBtn.Click += (_, _) =>
             {
                 _selectedDate = capturedDay;
                 RefreshView();
             };
-            cardStack.Children.Add(selectDayBtn);
+            cardStack.Children.Add(headerBtn);
 
-            // Completion Ratio + ProgressBar
-            cardStack.Children.Add(new TextBlock
+            // Completion Ratio Bar & Caption
+            var ratioStack = new StackPanel { Spacing = 4 };
+            var ratioRow = new Grid();
+            ratioRow.Children.Add(new TextBlock
             {
-                Text = total == 0 ? "完成率：暂无任务" : $"完成率：{completed}/{total} ({ratio:F0}%)",
-                FontSize = 12,
-                Opacity = 0.85
+                Text = total == 0 ? "无任务" : $"{completed}/{total}",
+                FontSize = 11,
+                Foreground = GetBrush("TextFillColorSecondaryBrush")
             });
-            cardStack.Children.Add(new ProgressBar
+            ratioRow.Children.Add(new TextBlock
+            {
+                Text = total == 0 ? "—" : $"{ratio:F0}%",
+                FontSize = 11,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = total > 0 && completed == total ? GetBrush("SmartAllBrush") : GetBrush("TextFillColorSecondaryBrush"),
+                HorizontalAlignment = HorizontalAlignment.Right
+            });
+            ratioStack.Children.Add(ratioRow);
+
+            var progress = new ProgressBar
             {
                 Minimum = 0,
                 Maximum = 100,
                 Value = ratio
-            });
+            };
+            if (total > 0 && completed == total)
+            {
+                progress.Foreground = GetBrush("SmartAllBrush");
+            }
+            ratioStack.Children.Add(progress);
+            cardStack.Children.Add(ratioStack);
 
-            // Assigned tasks right inside the date block (supports direct check-off!)
+            // Compact tasks inside the rounded date block (direct check-off!)
+            var tasksStack = new StackPanel { Spacing = 5 };
             if (dayTasks.Count == 0)
             {
-                cardStack.Children.Add(new TextBlock
+                tasksStack.Children.Add(new TextBlock
                 {
-                    Text = "（无分配任务）",
-                    FontSize = 12,
-                    Opacity = 0.55
+                    Text = "点击安排任务",
+                    FontSize = 11,
+                    Foreground = GetBrush("TextFillColorTertiaryBrush"),
+                    Margin = new Thickness(0, 6, 0, 0)
                 });
             }
             else
             {
-                foreach (var task in dayTasks.Take(4))
+                foreach (var task in dayTasks.OrderBy(t => t.IsCompleted).Take(4))
                 {
+                    var miniRow = new Grid { ColumnSpacing = 6 };
+                    miniRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    miniRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
                     var cb = new CheckBox
                     {
-                        IsChecked = task.IsCompleted,
-                        Content = task.Title,
-                        MinWidth = 0
+                        Style = GetStyle("SmallRoundCheckBoxStyle"),
+                        IsChecked = task.IsCompleted
                     };
                     var capturedTaskId = task.Id;
                     cb.Click += (_, _) => data.ToggleTaskCompleted(capturedTaskId, cb.IsChecked == true);
-                    cardStack.Children.Add(cb);
+
+                    var lbl = new TextBlock
+                    {
+                        Text = task.Title,
+                        FontSize = 11.5,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextDecorations = task.IsCompleted ? TextDecorations.Strikethrough : TextDecorations.None,
+                        Foreground = task.IsCompleted ? GetBrush("TextFillColorTertiaryBrush") : GetBrush("TextFillColorPrimaryBrush")
+                    };
+                    ToolTipService.SetToolTip(lbl, task.Title);
+
+                    Grid.SetColumn(cb, 0);
+                    Grid.SetColumn(lbl, 1);
+                    miniRow.Children.Add(cb);
+                    miniRow.Children.Add(lbl);
+                    tasksStack.Children.Add(miniRow);
                 }
 
                 if (dayTasks.Count > 4)
                 {
-                    cardStack.Children.Add(new TextBlock
+                    tasksStack.Children.Add(new TextBlock
                     {
-                        Text = $"还有 {dayTasks.Count - 4} 项...",
+                        Text = $"+{dayTasks.Count - 4} 项更多...",
                         FontSize = 11,
-                        Opacity = 0.65
+                        Foreground = GetBrush("AccentTextFillColorPrimaryBrush")
                     });
                 }
             }
+            cardStack.Children.Add(tasksStack);
 
-            // Rounded Date Block
+            // Rounded Date Block Card
+            var bg = isSelected
+                ? GetBrush("AccentSubtleBrush")
+                : (isWeekend ? GetBrush("WeekendShadeBrush") : GetBrush("CardBackgroundFillColorDefaultBrush"));
+
             var border = new Border
             {
-                Width = 195,
-                MinHeight = 200,
-                CornerRadius = new CornerRadius(12),
-                BorderThickness = new Thickness(isSelected ? 2 : 1),
+                MinHeight = 208,
+                CornerRadius = new CornerRadius(16),
+                Background = bg,
+                BorderThickness = new Thickness(isSelected ? 1.5 : 1),
                 BorderBrush = isSelected
-                    ? new SolidColorBrush(Colors.DodgerBlue)
-                    : (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-                Padding = new Thickness(10),
+                    ? GetBrush("AccentFillColorDefaultBrush")
+                    : GetBrush("CardStrokeColorDefaultBrush"),
+                Padding = new Thickness(12, 10, 12, 12),
                 Child = cardStack
             };
 
-            TimelineBlocksPanel.Children.Add(border);
+            Grid.SetColumn(border, i);
+            TimelineGrid.Children.Add(border);
         }
     }
 
@@ -177,13 +280,13 @@ public sealed partial class SchedulePage : Page
         var total = dayTasks.Count;
         var ratio = total == 0 ? 0.0 : (double)completed / total * 100.0;
 
-        SelectedDayHeaderText.Text = $"{_selectedDate:yyyy-MM-dd} ({GetChineseWeekday(_selectedDate.DayOfWeek)}) 的任务清单";
+        SelectedDayHeaderText.Text = $"{_selectedDate:yyyy年MM月dd日} · {GetChineseWeekday(_selectedDate.DayOfWeek)}";
         SelectedDayRatioText.Text = total == 0
-            ? "当天暂无分配任务"
-            : $"已完成 {completed} / {total} 项（完成比例 {ratio:F0}%）";
+            ? "当天暂无分配任务，可在下方快速新建或从已有待办中分配"
+            : $"已完成 {completed} / {total} 项任务";
         SelectedDayProgressBar.Value = ratio;
+        SelectedDayPercentPill.Text = total == 0 ? "0%" : $"{ratio:F0}%";
 
-        // Unscheduled tasks dropdown
         UnscheduledTaskCombo.ItemsSource = data.Store.Tasks
             .Where(t => !t.IsCompleted && !t.IsAssignedToDate(_selectedDate))
             .ToList();
@@ -193,8 +296,10 @@ public sealed partial class SchedulePage : Page
         {
             SelectedDayTasksPanel.Children.Add(new TextBlock
             {
-                Text = "当天没有分配任务，可在上方直接新建或从已有任务分配。",
-                Opacity = 0.7
+                Text = "这一天很轻松，还没有排期任务。",
+                FontSize = 13,
+                Foreground = GetBrush("TextFillColorSecondaryBrush"),
+                Margin = new Thickness(2, 12, 0, 8)
             });
             return;
         }
@@ -203,60 +308,82 @@ public sealed partial class SchedulePage : Page
         {
             var cb = new CheckBox
             {
-                IsChecked = task.IsCompleted,
-                Content = task.Title
+                Style = GetStyle("RoundCheckBoxStyle"),
+                IsChecked = task.IsCompleted
             };
             cb.Click += (_, _) => data.ToggleTaskCompleted(task.Id, cb.IsChecked == true);
 
+            var title = new TextBlock
+            {
+                Text = task.Title,
+                FontSize = 14,
+                TextDecorations = task.IsCompleted ? TextDecorations.Strikethrough : TextDecorations.None,
+                Foreground = task.IsCompleted ? GetBrush("TextFillColorSecondaryBrush") : GetBrush("TextFillColorPrimaryBrush")
+            };
+
             var folderName = data.GetFolderName(task.FolderId);
-            var ddlText = task.Deadline.HasValue ? $"DDL: {task.Deadline.Value.ToLocalTime():yyyy-MM-dd HH:mm}" : "无 DDL";
+            var ddlText = task.Deadline.HasValue ? $"DDL {task.Deadline.Value.ToLocalTime():MM/dd HH:mm}" : "无 DDL";
             var sub = new TextBlock
             {
-                Text = $"文件夹: {folderName}  |  {ddlText}",
-                FontSize = 12,
-                Opacity = 0.7
+                Text = $"{folderName}  ·  {ddlText}",
+                FontSize = 11.5,
+                Foreground = GetBrush("TextFillColorSecondaryBrush")
             };
 
-            var left = new StackPanel { Spacing = 2 };
-            left.Children.Add(cb);
-            left.Children.Add(sub);
+            var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            textStack.Children.Add(title);
+            textStack.Children.Add(sub);
 
-            var focusBtn = new Button { Content = "专注" };
-            focusBtn.Click += (_, _) => App.CurrentApp.MainWindow?.NavigateToFocusWithTask(task.Id);
-
-            var unassignBtn = new Button { Content = "移出当天" };
-            unassignBtn.Click += (_, _) =>
+            var focusBtn = new Button
             {
-                task.PlannedDate = null;
-                data.UpdateTask(task);
+                Style = GetStyle("IconButtonStyle"),
+                Content = new FontIcon { Glyph = "\uE916", FontSize = 14, Foreground = GetBrush("TomatoBrush") }
             };
+            ToolTipService.SetToolTip(focusBtn, "设为专注项目");
+            focusBtn.Click += (_, _) => App.CurrentApp.MainWindow?.NavigateToFocusWithTask(task.Id);
 
             var actions = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 6,
+                Spacing = 4,
                 VerticalAlignment = VerticalAlignment.Center
             };
             actions.Children.Add(focusBtn);
+
             if (task.PlannedDate.HasValue)
             {
+                var unassignBtn = new Button
+                {
+                    Style = GetStyle("IconButtonStyle"),
+                    Content = new FontIcon { Glyph = "\uE711", FontSize = 12 }
+                };
+                ToolTipService.SetToolTip(unassignBtn, "移出当天排期");
+                unassignBtn.Click += (_, _) =>
+                {
+                    task.PlannedDate = null;
+                    data.UpdateTask(task);
+                };
                 actions.Children.Add(unassignBtn);
             }
 
             var grid = new Grid { ColumnSpacing = 12 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(left, 0);
-            Grid.SetColumn(actions, 1);
-            grid.Children.Add(left);
+            Grid.SetColumn(cb, 0);
+            Grid.SetColumn(textStack, 1);
+            Grid.SetColumn(actions, 2);
+            grid.Children.Add(cb);
+            grid.Children.Add(textStack);
             grid.Children.Add(actions);
 
             SelectedDayTasksPanel.Children.Add(new Border
             {
-                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                Background = GetBrush("CardBackgroundFillColorDefaultBrush"),
+                BorderBrush = GetBrush("CardStrokeColorDefaultBrush"),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(14, 9, 10, 9),
                 Child = grid
             });
         }
@@ -283,7 +410,17 @@ public sealed partial class SchedulePage : Page
         RefreshView();
     }
 
-    private void AddDayTaskButton_Click(object sender, RoutedEventArgs e)
+    private void DayQuickTaskTitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            AddDayTask();
+        }
+    }
+
+    private void AddDayTaskButton_Click(object sender, RoutedEventArgs e) => AddDayTask();
+
+    private void AddDayTask()
     {
         var title = DayQuickTaskTitleBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(title)) return;

@@ -21,6 +21,22 @@ public static class WindowHelper
         return AppWindow.GetFromWindowId(windowId);
     }
 
+    public static void ApplyBrandIcon(Window window)
+    {
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+            if (File.Exists(iconPath))
+            {
+                GetAppWindow(window).SetIcon(iconPath);
+            }
+        }
+        catch
+        {
+            // Safe fallback if icon cannot be loaded.
+        }
+    }
+
     public static void SetAlwaysOnTop(Window window, bool isAlwaysOnTop)
     {
         var appWindow = GetAppWindow(window);

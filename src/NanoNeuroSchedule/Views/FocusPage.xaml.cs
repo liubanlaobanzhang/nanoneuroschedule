@@ -1,5 +1,7 @@
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Models;
 using NanoNeuroSchedule.Services;
 
@@ -28,6 +30,8 @@ public sealed partial class FocusPage : Page
 
     private void OnStateChanged(object? sender, EventArgs e) => RefreshUi();
 
+    private Brush GetBrush(string key) => (Brush)Application.Current.Resources[key];
+
     private void RefreshUi()
     {
         var timer = App.CurrentApp.FocusTimerService;
@@ -37,18 +41,27 @@ public sealed partial class FocusPage : Page
 
         _suppressUiEvents = true;
 
+        bool isWork = timer.Phase == PomodoroPhase.Work;
+        var phaseBrush = isWork ? GetBrush("TomatoBrush") : GetBrush("SmartAllBrush");
+        TimerProgressRing.Foreground = phaseBrush;
+        PhaseStatusText.Foreground = phaseBrush;
+
         PhaseStatusText.Text = timer.Phase switch
         {
-            PomodoroPhase.Work => "当前阶段：专注",
-            PomodoroPhase.ShortBreak => "当前阶段：短休息",
-            PomodoroPhase.LongBreak => "当前阶段：长休息",
-            _ => "当前阶段：专注"
+            PomodoroPhase.Work => timer.IsRunning ? "专注计时中" : "专注阶段",
+            PomodoroPhase.ShortBreak => timer.IsRunning ? "短休息中" : "短休息",
+            PomodoroPhase.LongBreak => timer.IsRunning ? "长休息中" : "长休息",
+            _ => "专注阶段"
         };
 
+        SetPhasePillState(PhaseWorkButton, timer.Phase == PomodoroPhase.Work);
+        SetPhasePillState(PhaseShortBreakButton, timer.Phase == PomodoroPhase.ShortBreak);
+        SetPhasePillState(PhaseLongBreakButton, timer.Phase == PomodoroPhase.LongBreak);
+
         CountdownText.Text = timer.FormattedRemaining;
-        TimerProgressBar.Value = timer.ProgressPercent;
-        CompletedCountText.Text = $"今日已完成番茄数：{timer.CompletedPomodorosToday}";
-        StartPauseButton.Content = timer.IsRunning ? "暂停" : "开始专注";
+        TimerProgressRing.Value = timer.ProgressPercent;
+        CompletedCountText.Text = $"今日已完成 {timer.CompletedPomodorosToday} 个番茄";
+        StartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
 
         WorkMinutesBox.Value = settings.WorkMinutes;
         ShortBreakMinutesBox.Value = settings.ShortBreakMinutes;
@@ -57,7 +70,6 @@ public sealed partial class FocusPage : Page
         TopMostMiniToggle.IsOn = App.CurrentApp.IsMiniTimerVisible;
         ForcedFullscreenToggle.IsOn = settings.EnableForcedFullscreen;
 
-        // Task list for focus selection
         var selectableTasks = data.Store.Tasks
             .OrderBy(t => t.IsCompleted)
             .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
@@ -69,25 +81,33 @@ public sealed partial class FocusPage : Page
         if (currentTask is not null)
         {
             var folder = data.GetFolderName(currentTask.FolderId);
-            var ddl = currentTask.Deadline.HasValue ? currentTask.Deadline.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "无 DDL";
+            var ddl = currentTask.Deadline.HasValue ? currentTask.Deadline.Value.ToLocalTime().ToString("MM/dd HH:mm") : "无 DDL";
             FocusTaskTitleText.Text = currentTask.Title;
-            FocusTaskMetaText.Text = $"文件夹：{folder}  |  DDL：{ddl}  |  状态：{(currentTask.IsCompleted ? "已完成" : "进行中")}";
-            FocusTaskNotesText.Text = string.IsNullOrWhiteSpace(currentTask.Notes) ? "" : $"备注：{currentTask.Notes}";
+            FocusTaskMetaText.Text = $"{folder}  ·  DDL {ddl}  ·  {(currentTask.IsCompleted ? "已完成" : "进行中")}";
+            FocusTaskNotesText.Text = string.IsNullOrWhiteSpace(currentTask.Notes) ? string.Empty : currentTask.Notes;
+            FocusTaskNotesText.Visibility = string.IsNullOrWhiteSpace(currentTask.Notes) ? Visibility.Collapsed : Visibility.Visible;
             CompleteFocusTaskButton.IsEnabled = !currentTask.IsCompleted;
         }
         else
         {
             FocusTaskTitleText.Text = "未选择专注项目";
-            FocusTaskMetaText.Text = "请在上方下拉框或项目清单中指定。";
+            FocusTaskMetaText.Text = "可在上方下拉框或项目清单中一键设为专注。";
             FocusTaskNotesText.Text = string.Empty;
+            FocusTaskNotesText.Visibility = Visibility.Collapsed;
             CompleteFocusTaskButton.IsEnabled = false;
         }
 
         var passkeyStatus = auth.HasRegisteredPasskey ? "Passkey 已注册" : "Passkey 未注册";
-        var pinStatus = settings.IsDefaultPin ? "6 位密码（默认 123456，建议修改）" : "6 位自定义密码已配置";
-        AuthStatusSummaryText.Text = $"解锁方式：{passkeyStatus} + {pinStatus}。锁定后仅支持通过验证解除。";
+        var pinStatus = settings.IsDefaultPin ? "6 位密码（初始默认 123456）" : "6 位自定义密码已就绪";
+        AuthStatusSummaryText.Text = $"当前解锁配置：{passkeyStatus}  +  {pinStatus}";
 
         _suppressUiEvents = false;
+    }
+
+    private void SetPhasePillState(Button button, bool active)
+    {
+        button.Background = active ? GetBrush("AccentFillColorDefaultBrush") : new SolidColorBrush(Colors.Transparent);
+        button.Foreground = active ? GetBrush("TextOnAccentFillColorPrimaryBrush") : GetBrush("TextFillColorSecondaryBrush");
     }
 
     private void PhaseWorkButton_Click(object sender, RoutedEventArgs e) =>
