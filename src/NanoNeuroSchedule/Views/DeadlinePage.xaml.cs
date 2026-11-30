@@ -269,6 +269,7 @@ public sealed partial class DeadlinePage : Page
 
     private void SpanDaysCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!IsLoaded) return;
         if (SpanDaysCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag as string, out var days))
         {
             _spanDays = days;

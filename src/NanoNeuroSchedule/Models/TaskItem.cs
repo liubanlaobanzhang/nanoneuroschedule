@@ -7,6 +7,7 @@ public sealed class TaskItem
     public string Notes { get; set; } = string.Empty;
     public Guid FolderId { get; set; }
     public bool IsCompleted { get; set; }
+    public bool IsImportant { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
     /// <summary>

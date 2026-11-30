@@ -83,20 +83,20 @@ public sealed class DataService
     {
         if (Store.Folders.Count == 0)
         {
-            Store.Folders.Add(new FolderItem { Name = "收件箱", SortOrder = 0 });
+            Store.Folders.Add(new FolderItem { Name = "任务", SortOrder = 0 });
         }
     }
 
     private void SeedSampleData()
     {
-        var inbox = new FolderItem { Name = "收件箱", SortOrder = 0 };
+        var defaultTasks = new FolderItem { Name = "任务", SortOrder = 0 };
         var study = new FolderItem { Name = "学习与研究", SortOrder = 1 };
         var work = new FolderItem { Name = "项目开发", SortOrder = 2 };
 
         var today = DateTimeOffset.Now.Date;
         Store = new AppDataStore
         {
-            Folders = [inbox, study, work],
+            Folders = [defaultTasks, study, work],
             Tasks =
             [
                 new TaskItem
@@ -104,6 +104,7 @@ public sealed class DataService
                     Title = "完成 NanoNeuroSchedule UX 交互验收",
                     Notes = "逐一测试项目清单、时间安排、专注模式、Deadline 视图与 URI 协议。",
                     FolderId = work.Id,
+                    IsImportant = true,
                     StartDate = new DateTimeOffset(today.AddDays(-1)),
                     PlannedDate = new DateTimeOffset(today),
                     Deadline = new DateTimeOffset(today.AddDays(2).AddHours(20))
@@ -121,7 +122,7 @@ public sealed class DataService
                 {
                     Title = "配置 Windows Hello / WebAuthn Passkey",
                     Notes = "在专注模式中验证强制全屏 Passkey 解锁流程。",
-                    FolderId = inbox.Id,
+                    FolderId = defaultTasks.Id,
                     IsCompleted = true,
                     CompletedAt = DateTimeOffset.Now.AddHours(-2),
                     StartDate = new DateTimeOffset(today.AddDays(-2)),
@@ -244,8 +245,18 @@ public sealed class DataService
         existing.PlannedDate = task.PlannedDate;
         existing.Deadline = task.Deadline;
         existing.IsCompleted = task.IsCompleted;
+        existing.IsImportant = task.IsImportant;
         existing.CompletedAt = task.CompletedAt;
         Save();
+    }
+
+    public bool ToggleTaskImportant(Guid taskId)
+    {
+        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null) return false;
+        task.IsImportant = !task.IsImportant;
+        Save();
+        return true;
     }
 
     public bool ToggleTaskCompleted(Guid taskId, bool? forceValue = null)

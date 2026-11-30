@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Win32;
 using Microsoft.Windows.AppLifecycle;
 using Windows.ApplicationModel.Activation;
 
@@ -12,20 +13,63 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        WinRT.ComWrappersSupport.InitializeComWrappers();
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log($"AppDomain.UnhandledException: {e.ExceptionObject}");
 
-        var isRedirect = DecideRedirection(args);
-        if (!isRedirect)
+        try
         {
-            Application.Start(p =>
+            WinRT.ComWrappersSupport.InitializeComWrappers();
+            EnsureUriProtocolRegistered();
+
+            var isRedirect = DecideRedirection(args);
+            if (!isRedirect)
             {
-                var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-                SynchronizationContext.SetSynchronizationContext(context);
-                _ = new App();
-            });
+                Application.Start(p =>
+                {
+                    var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                    SynchronizationContext.SetSynchronizationContext(context);
+                    _ = new App();
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"Main exception: {ex}");
         }
 
         return 0;
+    }
+
+    internal static void Log(string message)
+    {
+        try
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "nanoneuro_startup.log");
+            File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+        }
+        catch
+        {
+        }
+    }
+
+    private static void EnsureUriProtocolRegistered()
+    {
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exePath)) return;
+
+            using var key = Registry.CurrentUser.CreateSubKey(@"Software\Classes\nanoneuro");
+            key.SetValue(string.Empty, "URL:NanoNeuroSchedule Protocol");
+            key.SetValue("URL Protocol", string.Empty);
+
+            using var cmdKey = key.CreateSubKey(@"shell\open\command");
+            cmdKey.SetValue(string.Empty, $"\"{exePath}\" \"%1\"");
+        }
+        catch
+        {
+            // Ignore registry errors in restricted environments.
+        }
     }
 
     private static bool DecideRedirection(string[] args)
