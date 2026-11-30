@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="NanoNeuroSchedule.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="NanoNeuroSchedule (UX Prototype)">
+
+    <Grid>
+        <!-- Main Navigation Shell -->
+        <Grid x:Name="MainShellGrid">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <InfoBar
+                x:Name="GlobalInfoBar"
+                Grid.Row="0"
+                IsOpen="False"
+                IsClosable="True"
+                Margin="8,8,8,0" />
+
+            <NavigationView
+                x:Name="RootNavView"
+                Grid.Row="1"
+                PaneDisplayMode="Top"
+                IsBackButtonVisible="Collapsed"
+                IsSettingsVisible="True"
+                SelectionChanged="RootNavView_SelectionChanged">
+                <NavigationView.MenuItems>
+                    <NavigationViewItem Content="项目清单" Tag="tasks" Icon="List" />
+                    <NavigationViewItem Content="时间安排" Tag="schedule" Icon="Calendar" />
+                    <NavigationViewItem Content="专注模式" Tag="focus" Icon="Clock" />
+                    <NavigationViewItem Content="Deadline 展示" Tag="deadline" Icon="Flag" />
+                </NavigationView.MenuItems>
+
+                <Frame x:Name="ContentFrame" Padding="12" />
+            </NavigationView>
+        </Grid>
+
+        <!-- Forced Fullscreen Focus Lock Overlay -->
+        <Grid
+            x:Name="ForcedFullscreenOverlay"
+            Visibility="Collapsed"
+            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+            Padding="32">
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="16"
+                MaxWidth="480">
+                <TextBlock
+                    Text="专注模式 · 强制全屏已锁定"
+                    Style="{ThemeResource TitleTextBlockStyle}"
+                    HorizontalAlignment="Center" />
+
+                <TextBlock
+                    x:Name="LockCountdownText"
+                    Text="25:00"
+                    FontSize="72"
+                    FontWeight="SemiBold"
+                    HorizontalAlignment="Center" />
+
+                <Border
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="当前专注项目" Style="{ThemeResource CaptionTextBlockStyle}" />
+                        <TextBlock
+                            x:Name="LockFocusTaskTitleText"
+                            Text="未选择专注项目"
+                            Style="{ThemeResource SubtitleTextBlockStyle}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Name="LockFocusTaskMetaText"
+                            Text=""
+                            Style="{ThemeResource CaptionTextBlockStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                    <Button x:Name="LockTogglePauseButton" Content="暂停" Click="LockTogglePauseButton_Click" />
+                    <Button x:Name="LockCompleteTaskButton" Content="完成并核销当前任务" Click="LockCompleteTaskButton_Click" />
+                </StackPanel>
+
+                <Border
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="解除强制全屏验证" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+
+                        <Button
+                            x:Name="UnlockWithPasskeyButton"
+                            Content="使用 Windows WebAuthn Passkey 验证解锁"
+                            HorizontalAlignment="Stretch"
+                            Click="UnlockWithPasskeyButton_Click" />
+
+                        <TextBlock Text="或输入 6 位自定义密码：" Style="{ThemeResource CaptionTextBlockStyle}" />
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <PasswordBox
+                                x:Name="UnlockPinBox"
+                                Grid.Column="0"
+                                MaxLength="6"
+                                PlaceholderText="输入 6 位数字密码" />
+                            <Button
+                                Grid.Column="1"
+                                Content="验证解锁"
+                                Click="UnlockWithPinButton_Click" />
+                        </Grid>
+
+                        <TextBlock
+                            x:Name="UnlockFeedbackText"
+                            Text=""
+                            TextWrapping="Wrap"
+                            Style="{ThemeResource CaptionTextBlockStyle}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

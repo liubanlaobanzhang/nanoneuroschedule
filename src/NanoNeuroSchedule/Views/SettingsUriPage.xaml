@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="NanoNeuroSchedule.Views.SettingsUriPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" MaxWidth="860" HorizontalAlignment="Left" Padding="0,0,0,24">
+            <TextBlock Text="设置 · 安全验证与 URI 交互调试" Style="{ThemeResource TitleTextBlockStyle}" />
+
+            <!-- WebAuthn Passkey Section -->
+            <Border
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="1. Windows WebAuthn Passkey（强制全屏解锁主方案）" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <TextBlock x:Name="WebAuthnCapabilityText" Text="" TextWrapping="Wrap" FontSize="13" />
+                    <TextBlock x:Name="PasskeyStatusText" Text="" TextWrapping="Wrap" FontSize="13" Opacity="0.8" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="RegisterPasskeyButton" Content="注册 / 重新绑定 Passkey" Click="RegisterPasskeyButton_Click" />
+                        <Button x:Name="TestPasskeyButton" Content="测试验证 Passkey" Click="TestPasskeyButton_Click" />
+                        <Button x:Name="ClearPasskeyButton" Content="清除已绑定 Passkey" Click="ClearPasskeyButton_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="PasskeyResultText" Text="" TextWrapping="Wrap" FontSize="12" />
+                </StackPanel>
+            </Border>
+
+            <!-- 6-Digit PIN Fallback Section -->
+            <Border
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="2. 自定义 6 位数字密码（兜底解锁方案）" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <TextBlock x:Name="PinStatusText" Text="" FontSize="13" Opacity="0.85" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PasswordBox x:Name="NewPinBox" MaxLength="6" Width="180" PlaceholderText="输入新 6 位数字密码" />
+                        <PasswordBox x:Name="ConfirmPinBox" MaxLength="6" Width="180" PlaceholderText="再次确认 6 位密码" />
+                        <Button Content="保存新密码" Click="SavePinButton_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="PinResultText" Text="" FontSize="12" />
+                </StackPanel>
+            </Border>
+
+            <!-- URI Protocol Tester -->
+            <Border
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="3. URI 交互协议调试台 (nanoneuro://)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <TextBlock
+                        Text="应用已在 Package.appxmanifest 注册 nanoneuro:// 自定义协议，并支持单实例重定向。你可以在 Windows 运行框、浏览器或下方直接测试："
+                        TextWrapping="Wrap"
+                        FontSize="12"
+                        Opacity="0.8" />
+
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            x:Name="UriInputBox"
+                            Grid.Column="0"
+                            Text="nanoneuro://task/new?title=URI快速创建测试&amp;folder=项目开发&amp;ddl=2026-12-05T18:00" />
+                        <Button Grid.Column="1" Content="执行 URI" Click="ExecuteUriButton_Click" />
+                    </Grid>
+
+                    <TextBlock Text="一键快捷示例：" FontSize="12" Opacity="0.75" />
+                    <StackPanel Spacing="6">
+                        <Button Content="打开指定文件夹：nanoneuro://tasks?folder=学习与研究" Tag="nanoneuro://tasks?folder=学习与研究" Click="QuickUriPreset_Click" />
+                        <Button Content="新增任务：nanoneuro://task/new?title=准备周会PPT&amp;folder=项目开发" Tag="nanoneuro://task/new?title=准备周会PPT&amp;folder=项目开发" Click="QuickUriPreset_Click" />
+                        <Button Content="跳转今天时间轴：nanoneuro://schedule?date=today" Tag="nanoneuro://schedule" Click="QuickUriPreset_Click" />
+                        <Button Content="启动 25 分钟置顶番茄钟：nanoneuro://focus?minutes=25&amp;topmost=true&amp;autostart=true" Tag="nanoneuro://focus?minutes=25&amp;topmost=true&amp;autostart=true" Click="QuickUriPreset_Click" />
+                        <Button Content="打开 Deadline 大事件周：nanoneuro://deadline" Tag="nanoneuro://deadline" Click="QuickUriPreset_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Data Path Info -->
+            <Border
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="本地数据存储位置" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="StoragePathText" IsTextSelectionEnabled="True" FontSize="12" Opacity="0.8" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

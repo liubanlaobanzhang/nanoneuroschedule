@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="NanoNeuroSchedule.Views.MiniTimerWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="番茄钟 · 置顶">
+
+    <Grid Padding="12" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="MiniPhaseText"
+                Text="🍅 专注中"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                VerticalAlignment="Center" />
+            <TextBlock
+                x:Name="MiniTimeText"
+                Grid.Column="1"
+                Text="25:00"
+                FontSize="26"
+                FontWeight="Bold" />
+        </Grid>
+
+        <TextBlock
+            x:Name="MiniTaskTitleText"
+            Grid.Row="1"
+            Text="未指定专注项目"
+            TextTrimming="CharacterEllipsis"
+            Style="{ThemeResource BodyTextBlockStyle}" />
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="MiniStartPauseButton" Content="开始" Click="MiniStartPauseButton_Click" />
+            <Button Content="恢复主窗口" Click="MiniRestoreButton_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

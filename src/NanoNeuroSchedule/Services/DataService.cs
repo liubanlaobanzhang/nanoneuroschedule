@@ -1,0 +1,281 @@
+using System.Text.Json;
+using NanoNeuroSchedule.Models;
+using Windows.Storage;
+
+namespace NanoNeuroSchedule.Services;
+
+public sealed class DataService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true
+    };
+
+    private readonly string _storageFilePath;
+
+    public AppDataStore Store { get; private set; } = new();
+
+    public event EventHandler? DataChanged;
+
+    public DataService()
+    {
+        _storageFilePath = ResolveStoragePath();
+        LoadOrSeed();
+    }
+
+    public string StorageFilePath => _storageFilePath;
+
+    private static string ResolveStoragePath()
+    {
+        try
+        {
+            var localFolder = ApplicationData.Current.LocalFolder.Path;
+            return Path.Combine(localFolder, "nanoneuro_data.json");
+        }
+        catch
+        {
+            var fallback = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "NanoNeuroSchedule");
+            Directory.CreateDirectory(fallback);
+            return Path.Combine(fallback, "nanoneuro_data.json");
+        }
+    }
+
+    private void LoadOrSeed()
+    {
+        if (File.Exists(_storageFilePath))
+        {
+            try
+            {
+                var json = File.ReadAllText(_storageFilePath);
+                var loaded = JsonSerializer.Deserialize<AppDataStore>(json, JsonOptions);
+                if (loaded is not null)
+                {
+                    Store = loaded;
+                    EnsureDefaultPinInitialized();
+                    EnsureAtLeastOneFolder();
+                    return;
+                }
+            }
+            catch
+            {
+                // Fall back to fresh seed if file is corrupted.
+            }
+        }
+
+        SeedSampleData();
+        EnsureDefaultPinInitialized();
+        Save();
+    }
+
+    private void EnsureDefaultPinInitialized()
+    {
+        if (string.IsNullOrWhiteSpace(Store.FocusSettings.PinHashBase64) ||
+            string.IsNullOrWhiteSpace(Store.FocusSettings.PinSaltBase64))
+        {
+            SecurityAuthService.ApplyPin(Store.FocusSettings, "123456", isDefault: true);
+        }
+    }
+
+    private void EnsureAtLeastOneFolder()
+    {
+        if (Store.Folders.Count == 0)
+        {
+            Store.Folders.Add(new FolderItem { Name = "收件箱", SortOrder = 0 });
+        }
+    }
+
+    private void SeedSampleData()
+    {
+        var inbox = new FolderItem { Name = "收件箱", SortOrder = 0 };
+        var study = new FolderItem { Name = "学习与研究", SortOrder = 1 };
+        var work = new FolderItem { Name = "项目开发", SortOrder = 2 };
+
+        var today = DateTimeOffset.Now.Date;
+        Store = new AppDataStore
+        {
+            Folders = [inbox, study, work],
+            Tasks =
+            [
+                new TaskItem
+                {
+                    Title = "完成 NanoNeuroSchedule UX 交互验收",
+                    Notes = "逐一测试项目清单、时间安排、专注模式、Deadline 视图与 URI 协议。",
+                    FolderId = work.Id,
+                    StartDate = new DateTimeOffset(today.AddDays(-1)),
+                    PlannedDate = new DateTimeOffset(today),
+                    Deadline = new DateTimeOffset(today.AddDays(2).AddHours(20))
+                },
+                new TaskItem
+                {
+                    Title = "整理本周课程论文阅读笔记",
+                    Notes = "重点标注实验设计与消融对比表格。",
+                    FolderId = study.Id,
+                    StartDate = new DateTimeOffset(today),
+                    PlannedDate = new DateTimeOffset(today),
+                    Deadline = new DateTimeOffset(today.AddDays(4).AddHours(23))
+                },
+                new TaskItem
+                {
+                    Title = "配置 Windows Hello / WebAuthn Passkey",
+                    Notes = "在专注模式中验证强制全屏 Passkey 解锁流程。",
+                    FolderId = inbox.Id,
+                    IsCompleted = true,
+                    CompletedAt = DateTimeOffset.Now.AddHours(-2),
+                    StartDate = new DateTimeOffset(today.AddDays(-2)),
+                    PlannedDate = new DateTimeOffset(today),
+                    Deadline = new DateTimeOffset(today.AddDays(1).AddHours(18))
+                },
+                new TaskItem
+                {
+                    Title = "第二阶段 UI 视觉方案收集",
+                    Notes = "参考 Fluent Design / Mica 材质与圆角日期块排版。",
+                    FolderId = work.Id,
+                    StartDate = new DateTimeOffset(today.AddDays(1)),
+                    PlannedDate = new DateTimeOffset(today.AddDays(1)),
+                    Deadline = new DateTimeOffset(today.AddDays(6).AddHours(19))
+                }
+            ],
+            FocusSettings = new FocusSettings()
+        };
+    }
+
+    public void Save()
+    {
+        var dir = Path.GetDirectoryName(_storageFilePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var json = JsonSerializer.Serialize(Store, JsonOptions);
+        File.WriteAllText(_storageFilePath, json);
+        DataChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public FolderItem AddFolder(string name)
+    {
+        var trimmed = name.Trim();
+        var folder = new FolderItem
+        {
+            Name = trimmed,
+            SortOrder = Store.Folders.Count
+        };
+        Store.Folders.Add(folder);
+        Save();
+        return folder;
+    }
+
+    public void RenameFolder(Guid folderId, string newName)
+    {
+        var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
+        if (folder is null || string.IsNullOrWhiteSpace(newName)) return;
+        folder.Name = newName.Trim();
+        Save();
+    }
+
+    public bool DeleteFolder(Guid folderId)
+    {
+        if (Store.Folders.Count <= 1) return false;
+        var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
+        if (folder is null) return false;
+
+        var fallback = Store.Folders.First(f => f.Id != folderId);
+        foreach (var task in Store.Tasks.Where(t => t.FolderId == folderId))
+        {
+            task.FolderId = fallback.Id;
+        }
+
+        Store.Folders.Remove(folder);
+        Save();
+        return true;
+    }
+
+    public FolderItem? FindFolderByNameOrId(string? nameOrId)
+    {
+        if (string.IsNullOrWhiteSpace(nameOrId)) return null;
+        if (Guid.TryParse(nameOrId, out var id))
+        {
+            return Store.Folders.FirstOrDefault(f => f.Id == id);
+        }
+
+        return Store.Folders.FirstOrDefault(f =>
+            f.Name.Equals(nameOrId.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    public TaskItem AddTask(
+        string title,
+        Guid? folderId = null,
+        DateTimeOffset? startDate = null,
+        DateTimeOffset? plannedDate = null,
+        DateTimeOffset? deadline = null,
+        string? notes = null)
+    {
+        var targetFolderId = folderId.HasValue && Store.Folders.Any(f => f.Id == folderId.Value)
+            ? folderId.Value
+            : Store.Folders[0].Id;
+
+        var task = new TaskItem
+        {
+            Title = title.Trim(),
+            Notes = notes?.Trim() ?? string.Empty,
+            FolderId = targetFolderId,
+            StartDate = startDate ?? DateTimeOffset.Now,
+            PlannedDate = plannedDate,
+            Deadline = deadline
+        };
+
+        Store.Tasks.Insert(0, task);
+        Save();
+        return task;
+    }
+
+    public void UpdateTask(TaskItem task)
+    {
+        var existing = Store.Tasks.FirstOrDefault(t => t.Id == task.Id);
+        if (existing is null) return;
+
+        existing.Title = task.Title.Trim();
+        existing.Notes = task.Notes?.Trim() ?? string.Empty;
+        existing.FolderId = task.FolderId;
+        existing.StartDate = task.StartDate;
+        existing.PlannedDate = task.PlannedDate;
+        existing.Deadline = task.Deadline;
+        existing.IsCompleted = task.IsCompleted;
+        existing.CompletedAt = task.CompletedAt;
+        Save();
+    }
+
+    public bool ToggleTaskCompleted(Guid taskId, bool? forceValue = null)
+    {
+        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null) return false;
+
+        var next = forceValue ?? !task.IsCompleted;
+        task.IsCompleted = next;
+        task.CompletedAt = next ? DateTimeOffset.Now : null;
+        Save();
+        return true;
+    }
+
+    public bool DeleteTask(Guid taskId)
+    {
+        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task is null) return false;
+        Store.Tasks.Remove(task);
+        if (Store.FocusSettings.LastFocusTaskId == taskId)
+        {
+            Store.FocusSettings.LastFocusTaskId = null;
+        }
+        Save();
+        return true;
+    }
+
+    public string GetFolderName(Guid folderId) =>
+        Store.Folders.FirstOrDefault(f => f.Id == folderId)?.Name ?? "未分类";
+
+    public TaskItem? GetTaskById(Guid? taskId) =>
+        taskId.HasValue ? Store.Tasks.FirstOrDefault(t => t.Id == taskId.Value) : null;
+}
