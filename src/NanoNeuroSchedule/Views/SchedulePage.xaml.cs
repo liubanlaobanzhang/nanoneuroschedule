@@ -64,7 +64,7 @@ public sealed partial class SchedulePage : Page
     private void RefreshView()
     {
         var weekEnd = _weekStartDate.AddDays(6);
-        RangeTitleText.Text = $"{_weekStartDate:yyyy年MM月dd日} — {weekEnd:MM月dd日} · 点击圆角日期块切换详情，或直接勾选核销";
+        RangeTitleText.Text = $"{_weekStartDate:yyyy年MM月dd日} — {weekEnd:MM月dd日}";
 
         BuildTimelineBlocks();
         BuildSelectedDayDetails();
@@ -281,9 +281,7 @@ public sealed partial class SchedulePage : Page
         var ratio = total == 0 ? 0.0 : (double)completed / total * 100.0;
 
         SelectedDayHeaderText.Text = $"{_selectedDate:yyyy年MM月dd日} · {GetChineseWeekday(_selectedDate.DayOfWeek)}";
-        SelectedDayRatioText.Text = total == 0
-            ? "当天暂无分配任务，可在下方快速新建或从已有待办中分配"
-            : $"已完成 {completed} / {total} 项任务";
+        SelectedDayRatioText.Text = total == 0 ? string.Empty : $"{completed} / {total}";
         SelectedDayProgressBar.Value = ratio;
         SelectedDayPercentPill.Text = total == 0 ? "0%" : $"{ratio:F0}%";
 
@@ -296,7 +294,7 @@ public sealed partial class SchedulePage : Page
         {
             SelectedDayTasksPanel.Children.Add(new TextBlock
             {
-                Text = "这一天很轻松，还没有排期任务。",
+                Text = "暂无任务",
                 FontSize = 13,
                 Foreground = GetBrush("TextFillColorSecondaryBrush"),
                 Margin = new Thickness(2, 12, 0, 8)

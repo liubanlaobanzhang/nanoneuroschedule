@@ -14,36 +14,44 @@
         <!-- Header & Week Navigation -->
         <Grid Grid.Row="0" Padding="2,4,2,0">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Spacing="2">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE787;" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
-                    <TextBlock Text="时间安排" Style="{StaticResource PageTitleTextStyle}" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock x:Name="RangeTitleText" Text="" Style="{StaticResource MetaTextStyle}" Margin="32,2,0,0" />
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE787;" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="时间安排" Style="{StaticResource PageTitleTextStyle}" VerticalAlignment="Center" />
             </StackPanel>
 
-            <Border
-                Grid.Column="1"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="4"
-                VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                    <Button Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="上一周" Click="PrevWeekButton_Click">
-                        <FontIcon Glyph="&#xE76B;" FontSize="12" />
-                    </Button>
-                    <Button Style="{StaticResource SubtleButtonStyle}" Content="今天" Height="32" Padding="12,0" Click="TodayButton_Click" />
-                    <Button Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="下一周" Click="NextWeekButton_Click">
-                        <FontIcon Glyph="&#xE76C;" FontSize="12" />
-                    </Button>
-                </StackPanel>
-            </Border>
+            <!-- Date Range Beside Left/Right Week Switchers (Large Font) -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                <TextBlock
+                    x:Name="RangeTitleText"
+                    Text=""
+                    FontFamily="{StaticResource DisplayFontFamily}"
+                    FontSize="20"
+                    FontWeight="SemiBold"
+                    VerticalAlignment="Center" />
+
+                <Border
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="4"
+                    VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="上一周" Click="PrevWeekButton_Click">
+                            <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                        </Button>
+                        <Button Style="{StaticResource SubtleButtonStyle}" Content="今天" Height="32" Padding="12,0" Click="TodayButton_Click" />
+                        <Button Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="下一周" Click="NextWeekButton_Click">
+                            <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </Grid>
 
         <!-- 7-Day Rounded Calendar Timeline Grid -->
@@ -93,14 +101,14 @@
                     <TextBox
                         x:Name="DayQuickTaskTitleBox"
                         Grid.Column="0"
-                        PlaceholderText="+ 为选中日期快速新建任务（按 Enter）..."
+                        PlaceholderText="新建任务"
                         KeyDown="DayQuickTaskTitleBox_KeyDown" />
-                    <Button Grid.Column="1" Content="新增到当天" Style="{StaticResource AccentButtonStyle}" Click="AddDayTaskButton_Click" />
+                    <Button Grid.Column="1" Content="新增" Style="{StaticResource AccentButtonStyle}" Click="AddDayTaskButton_Click" />
                     <ComboBox
                         x:Name="UnscheduledTaskCombo"
                         Grid.Column="2"
                         HorizontalAlignment="Stretch"
-                        PlaceholderText="或分配已有任务..."
+                        PlaceholderText="分配已有任务"
                         DisplayMemberPath="Title" />
                     <Button Grid.Column="3" Content="分配" Click="AssignExistingTaskButton_Click" />
                 </Grid>

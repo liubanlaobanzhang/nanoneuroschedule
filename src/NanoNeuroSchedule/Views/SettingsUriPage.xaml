@@ -7,17 +7,14 @@
     <ScrollViewer>
         <StackPanel Spacing="20" MaxWidth="920" HorizontalAlignment="Left" Padding="2,4,16,28">
             <!-- Header -->
-            <StackPanel Spacing="2">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE713;" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
-                    <TextBlock Text="设置" Style="{StaticResource PageTitleTextStyle}" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock Text="主题外观、专注安全验证（WebAuthn Passkey / 6 位密码）与 nanoneuro:// URI 协议调试" Style="{StaticResource MetaTextStyle}" Margin="32,2,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE713;" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="设置" Style="{StaticResource PageTitleTextStyle}" VerticalAlignment="Center" />
             </StackPanel>
 
-            <!-- Section 1: Appearance -->
+            <!-- Section 1: Appearance & Custom Font -->
             <StackPanel Spacing="8">
-                <TextBlock Text="外观与主题" Style="{StaticResource SectionHeaderTextStyle}" />
+                <TextBlock Text="外观" Style="{StaticResource SectionHeaderTextStyle}" />
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -26,10 +23,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <FontIcon Grid.Column="0" Glyph="&#xE790;" Style="{StaticResource SettingsIconStyle}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                            <TextBlock Text="应用色彩主题" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                            <TextBlock Text="实时切换 Fluent 2 浅色 / 深色或跟随 Windows 系统设置" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="主题" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                         <ComboBox x:Name="ThemeCombo" Grid.Column="2" Width="148" VerticalAlignment="Center" SelectionChanged="ThemeCombo_SelectionChanged">
                             <ComboBoxItem Content="跟随系统" Tag="Default" />
                             <ComboBoxItem Content="浅色模式" Tag="Light" />
@@ -37,15 +31,47 @@
                         </ComboBox>
                     </Grid>
                 </Border>
+
+                <Border Style="{StaticResource SettingsCardStyle}">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Grid.Column="0" Glyph="&#xE8D2;" Style="{StaticResource SettingsIconStyle}" />
+                        <TextBlock Grid.Column="1" Text="字体" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <ComboBox
+                            x:Name="FontCombo"
+                            Grid.Column="2"
+                            Width="210"
+                            IsEditable="True"
+                            PlaceholderText="系统默认"
+                            VerticalAlignment="Center">
+                            <x:String>Segoe UI Variable Text</x:String>
+                            <x:String>Microsoft YaHei UI</x:String>
+                            <x:String>DengXian</x:String>
+                            <x:String>SimHei</x:String>
+                            <x:String>SimSun</x:String>
+                            <x:String>KaiTi</x:String>
+                            <x:String>Cascadia Code</x:String>
+                            <x:String>Consolas</x:String>
+                        </ComboBox>
+                        <Button Grid.Column="3" Style="{StaticResource AccentButtonStyle}" Content="应用" VerticalAlignment="Center" Click="ApplyFontButton_Click" />
+                        <Button Grid.Column="4" Content="默认" VerticalAlignment="Center" Click="ResetFontButton_Click" />
+                    </Grid>
+                </Border>
             </StackPanel>
 
             <!-- Section 2: Focus Security -->
             <StackPanel Spacing="8">
-                <TextBlock Text="强制全屏安全解锁" Style="{StaticResource SectionHeaderTextStyle}" />
+                <TextBlock Text="安全验证" Style="{StaticResource SectionHeaderTextStyle}" />
 
                 <!-- WebAuthn Passkey Card -->
                 <Border Style="{StaticResource SettingsCardStyle}">
-                    <StackPanel Spacing="12">
+                    <StackPanel Spacing="10">
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -54,13 +80,12 @@
                             </Grid.ColumnDefinitions>
                             <FontIcon Grid.Column="0" Glyph="&#xE928;" Style="{StaticResource SettingsIconStyle}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="Windows WebAuthn Passkey（主方案）" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                <TextBlock x:Name="WebAuthnCapabilityText" Text="" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                <TextBlock x:Name="PasskeyStatusText" Text="" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="Windows WebAuthn Passkey" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="PasskeyStatusText" Text="" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <Button x:Name="RegisterPasskeyButton" Style="{StaticResource AccentButtonStyle}" Content="注册 Passkey" Click="RegisterPasskeyButton_Click" />
-                                <Button x:Name="TestPasskeyButton" Content="验证测试" Click="TestPasskeyButton_Click" />
+                                <Button x:Name="RegisterPasskeyButton" Style="{StaticResource AccentButtonStyle}" Content="注册" Click="RegisterPasskeyButton_Click" />
+                                <Button x:Name="TestPasskeyButton" Content="验证" Click="TestPasskeyButton_Click" />
                                 <Button x:Name="ClearPasskeyButton" Content="清除" Click="ClearPasskeyButton_Click" />
                             </StackPanel>
                         </Grid>
@@ -70,7 +95,7 @@
 
                 <!-- 6-Digit PIN Fallback Card -->
                 <Border Style="{StaticResource SettingsCardStyle}">
-                    <StackPanel Spacing="12">
+                    <StackPanel Spacing="10">
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -78,14 +103,14 @@
                             </Grid.ColumnDefinitions>
                             <FontIcon Grid.Column="0" Glyph="&#xE8D7;" Style="{StaticResource SettingsIconStyle}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="自定义 6 位数字密码（兜底方案）" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="6 位数字密码" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                 <TextBlock x:Name="PinStatusText" Text="" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="8" Margin="40,0,0,0">
-                            <PasswordBox x:Name="NewPinBox" MaxLength="6" Width="172" PlaceholderText="输入新 6 位数字密码" />
-                            <PasswordBox x:Name="ConfirmPinBox" MaxLength="6" Width="172" PlaceholderText="确认新密码" />
-                            <Button Style="{StaticResource AccentButtonStyle}" Content="保存密码" Click="SavePinButton_Click" />
+                            <PasswordBox x:Name="NewPinBox" MaxLength="6" Width="172" PlaceholderText="新密码" />
+                            <PasswordBox x:Name="ConfirmPinBox" MaxLength="6" Width="172" PlaceholderText="确认密码" />
+                            <Button Style="{StaticResource AccentButtonStyle}" Content="保存" Click="SavePinButton_Click" />
                         </StackPanel>
                         <TextBlock x:Name="PinResultText" Text="" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="40,0,0,0" />
                     </StackPanel>
@@ -94,22 +119,10 @@
 
             <!-- Section 3: URI Protocol Lab -->
             <StackPanel Spacing="8">
-                <TextBlock Text="URI 交互协议调试台 (nanoneuro://)" Style="{StaticResource SectionHeaderTextStyle}" />
+                <TextBlock Text="URI 调试" Style="{StaticResource SectionHeaderTextStyle}" />
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <StackPanel Spacing="12">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Grid.Column="0" Glyph="&#xE71B;" Style="{StaticResource SettingsIconStyle}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Text="自定义协议路由测试" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="支持外部链接、Win+R 运行框单实例唤起，也可在此直接模拟执行" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid ColumnSpacing="8" Margin="40,0,0,0">
+                        <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -119,27 +132,24 @@
                                 Grid.Column="0"
                                 FontFamily="Cascadia Code, Consolas, Courier New"
                                 FontSize="12.5"
-                                Text="nanoneuro://task/new?title=URI快速创建测试&amp;folder=项目开发&amp;ddl=2026-12-05T18:00" />
-                            <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Content="执行 URI" Click="ExecuteUriButton_Click" />
+                                Text="nanoneuro://task/new?title=URI测试&amp;folder=项目开发" />
+                            <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Content="执行" Click="ExecuteUriButton_Click" />
                         </Grid>
 
-                        <StackPanel Spacing="6" Margin="40,4,0,0">
-                            <TextBlock Text="一键测试示例" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Button Style="{StaticResource ChipButtonStyle}" Content="打开「学习与研究」" Tag="nanoneuro://tasks?folder=学习与研究" Click="QuickUriPreset_Click" />
-                                <Button Style="{StaticResource ChipButtonStyle}" Content="快速新增任务" Tag="nanoneuro://task/new?title=准备周会PPT&amp;folder=项目开发" Click="QuickUriPreset_Click" />
-                                <Button Style="{StaticResource ChipButtonStyle}" Content="打开今天时间轴" Tag="nanoneuro://schedule" Click="QuickUriPreset_Click" />
-                                <Button Style="{StaticResource ChipButtonStyle}" Content="25分钟置顶番茄钟" Tag="nanoneuro://focus?minutes=25&amp;topmost=true&amp;autostart=true" Click="QuickUriPreset_Click" />
-                                <Button Style="{StaticResource ChipButtonStyle}" Content="Deadline 大事件周" Tag="nanoneuro://deadline" Click="QuickUriPreset_Click" />
-                            </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Style="{StaticResource ChipButtonStyle}" Content="学习与研究" Tag="nanoneuro://tasks?folder=学习与研究" Click="QuickUriPreset_Click" />
+                            <Button Style="{StaticResource ChipButtonStyle}" Content="新增任务" Tag="nanoneuro://task/new?title=准备周会PPT&amp;folder=项目开发" Click="QuickUriPreset_Click" />
+                            <Button Style="{StaticResource ChipButtonStyle}" Content="今天时间轴" Tag="nanoneuro://schedule" Click="QuickUriPreset_Click" />
+                            <Button Style="{StaticResource ChipButtonStyle}" Content="25m 番茄钟" Tag="nanoneuro://focus?minutes=25&amp;topmost=true&amp;autostart=true" Click="QuickUriPreset_Click" />
+                            <Button Style="{StaticResource ChipButtonStyle}" Content="Deadline" Tag="nanoneuro://deadline" Click="QuickUriPreset_Click" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>
 
-            <!-- Section 4: Data & About -->
+            <!-- Section 4: Data -->
             <StackPanel Spacing="8">
-                <TextBlock Text="数据与关于" Style="{StaticResource SectionHeaderTextStyle}" />
+                <TextBlock Text="数据" Style="{StaticResource SectionHeaderTextStyle}" />
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -148,7 +158,7 @@
                         </Grid.ColumnDefinitions>
                         <FontIcon Grid.Column="0" Glyph="&#xE8B7;" Style="{StaticResource SettingsIconStyle}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                            <TextBlock Text="本地数据存储位置" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="数据路径" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                             <TextBlock x:Name="StoragePathText" IsTextSelectionEnabled="True" FontFamily="Cascadia Code, Consolas" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>

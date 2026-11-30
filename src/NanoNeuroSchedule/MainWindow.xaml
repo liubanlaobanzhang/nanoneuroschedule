@@ -152,7 +152,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE72E;" FontSize="13" Foreground="{ThemeResource TomatoBrush}" />
                         <TextBlock
-                            Text="专注模式 · 强制全屏已锁定"
+                            Text="专注锁定"
                             FontSize="13"
                             FontWeight="SemiBold"
                             Foreground="{ThemeResource TomatoBrush}" />
@@ -205,10 +205,6 @@
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                             <TextBlock
-                                Text="当前专注项目"
-                                FontSize="11"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock
                                 x:Name="LockFocusTaskTitleText"
                                 Text="未选择专注项目"
                                 FontSize="15"
@@ -242,7 +238,7 @@
                     <StackPanel Spacing="12">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8D7;" FontSize="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                            <TextBlock Text="身份验证解除强制全屏" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="解锁验证" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
                         <Button
@@ -253,7 +249,7 @@
                             Click="UnlockWithPasskeyButton_Click">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE928;" FontSize="15" />
-                                <TextBlock Text="使用 Windows WebAuthn Passkey 验证解锁" />
+                                <TextBlock Text="Passkey 解锁" />
                             </StackPanel>
                         </Button>
 
@@ -266,7 +262,7 @@
                                 x:Name="UnlockPinBox"
                                 Grid.Column="0"
                                 MaxLength="6"
-                                PlaceholderText="或输入 6 位自定义数字密码..." />
+                                PlaceholderText="6 位密码" />
                             <Button
                                 Grid.Column="1"
                                 Content="密码解锁"

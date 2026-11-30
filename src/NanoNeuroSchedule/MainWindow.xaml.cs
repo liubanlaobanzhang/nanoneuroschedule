@@ -22,13 +22,16 @@ public sealed partial class MainWindow : Window
         WindowHelper.ApplyBrandIcon(this);
 
         var appWindow = WindowHelper.GetAppWindow(this);
-        appWindow.Resize(new Windows.Graphics.SizeInt32(1240, 800));
+        appWindow.Resize(new Windows.Graphics.SizeInt32(1100, 800));
         appWindow.Closing += OnAppWindowClosing;
 
         var timer = App.CurrentApp.FocusTimerService;
         timer.StateChanged += OnFocusTimerStateChanged;
         timer.ForcedFullscreenLockChanged += OnForcedFullscreenLockChanged;
         timer.PhaseCompleted += OnFocusPhaseCompleted;
+
+        ContentFrame.Navigated += (_, _) => ApplyFontToCurrentPage();
+        ApplyCustomFont(App.CurrentApp.DataService.Store.FocusSettings.CustomFontFamily);
 
         RootNavView.SelectedItem = RootNavView.MenuItems[0];
         ContentFrame.Navigate(typeof(TasksPage));
@@ -39,6 +42,31 @@ public sealed partial class MainWindow : Window
     {
         get => RootContainer.RequestedTheme;
         set => RootContainer.RequestedTheme = value;
+    }
+
+    public void ApplyCustomFont(string? fontFamilyName)
+    {
+        var font = string.IsNullOrWhiteSpace(fontFamilyName)
+            ? new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI Variable Text, Segoe UI")
+            : new Microsoft.UI.Xaml.Media.FontFamily(fontFamilyName.Trim());
+
+        Application.Current.Resources["ContentControlThemeFontFamily"] = font;
+        Application.Current.Resources["DisplayFontFamily"] = font;
+        RootNavView.FontFamily = font;
+        ApplyFontToCurrentPage();
+    }
+
+    private void ApplyFontToCurrentPage()
+    {
+        var fontName = App.CurrentApp.DataService.Store.FocusSettings.CustomFontFamily;
+        var font = string.IsNullOrWhiteSpace(fontName)
+            ? new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI Variable Text, Segoe UI")
+            : new Microsoft.UI.Xaml.Media.FontFamily(fontName.Trim());
+
+        if (ContentFrame.Content is Control page)
+        {
+            page.FontFamily = font;
+        }
     }
 
     public void ForceClose()

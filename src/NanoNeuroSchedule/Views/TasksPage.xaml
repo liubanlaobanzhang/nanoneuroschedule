@@ -113,25 +113,21 @@
                     <StackPanel x:Name="FolderListPanel" Spacing="2" />
                 </ScrollViewer>
 
-                <!-- Bottom-Anchored "+ 新建列表" -->
-                <Grid Grid.Row="4" ColumnSpacing="6" Margin="0,4,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox
-                        x:Name="NewFolderNameBox"
-                        Grid.Column="0"
-                        PlaceholderText="+ 新建列表 (回车)"
-                        KeyDown="NewFolderNameBox_KeyDown" />
-                    <Button
-                        Grid.Column="1"
-                        Style="{StaticResource IconButtonStyle}"
-                        Click="AddFolderButton_Click"
-                        ToolTipService.ToolTip="新建列表">
-                        <FontIcon Glyph="&#xE710;" FontSize="14" />
-                    </Button>
-                </Grid>
+                <!-- Bottom-Anchored "+ 新建列表" Button -->
+                <Button
+                    Grid.Row="4"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Height="36"
+                    Padding="12,0"
+                    Margin="0,4,0,0"
+                    Click="AddFolderButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="新建列表" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 
@@ -149,25 +145,18 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Spacing="2">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <FontIcon
-                            x:Name="CurrentHeaderIcon"
-                            Glyph="&#xE762;"
-                            FontSize="22"
-                            Foreground="{ThemeResource SmartAllBrush}"
-                            VerticalAlignment="Center" />
-                        <TextBlock
-                            x:Name="CurrentHeaderText"
-                            Text="全部任务"
-                            Style="{StaticResource PageTitleTextStyle}"
-                            VerticalAlignment="Center" />
-                    </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <FontIcon
+                        x:Name="CurrentHeaderIcon"
+                        Glyph="&#xE762;"
+                        FontSize="22"
+                        Foreground="{ThemeResource SmartAllBrush}"
+                        VerticalAlignment="Center" />
                     <TextBlock
-                        x:Name="CurrentSummaryText"
-                        Text=""
-                        Style="{StaticResource MetaTextStyle}"
-                        Margin="32,2,0,0" />
+                        x:Name="CurrentHeaderText"
+                        Text="全部任务"
+                        Style="{StaticResource PageTitleTextStyle}"
+                        VerticalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -230,7 +219,7 @@
                     <TextBox
                         x:Name="QuickAddTitleBox"
                         Grid.Column="1"
-                        PlaceholderText="添加任务，按 Enter 快速保存..."
+                        PlaceholderText="添加任务"
                         BorderThickness="0"
                         Background="Transparent"
                         VerticalAlignment="Center"
@@ -374,7 +363,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <CalendarDatePicker x:Name="DetailStartPicker" Grid.Column="0" Header="开始日期 (甘特条起点)" HorizontalAlignment="Stretch" />
+                            <CalendarDatePicker x:Name="DetailStartPicker" Grid.Column="0" Header="开始日期" HorizontalAlignment="Stretch" />
                             <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Bottom" ToolTipService.ToolTip="清除" Click="DetailClearStart_Click">
                                 <FontIcon Glyph="&#xE711;" FontSize="11" />
                             </Button>
@@ -385,7 +374,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <CalendarDatePicker x:Name="DetailPlannedPicker" Grid.Column="0" Header="排期日期 (时间轴)" HorizontalAlignment="Stretch" />
+                            <CalendarDatePicker x:Name="DetailPlannedPicker" Grid.Column="0" Header="排期日期" HorizontalAlignment="Stretch" />
                             <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Bottom" ToolTipService.ToolTip="清除" Click="DetailClearPlanned_Click">
                                 <FontIcon Glyph="&#xE711;" FontSize="11" />
                             </Button>
@@ -406,11 +395,11 @@
 
                         <TextBox
                             x:Name="DetailNotesBox"
-                            Header="添加备注"
+                            Header="备注"
                             AcceptsReturn="True"
                             TextWrapping="Wrap"
                             MinHeight="84"
-                            PlaceholderText="输入任务说明或细节..." />
+                            PlaceholderText="添加备注" />
 
                         <Grid ColumnSpacing="8" Margin="0,4,0,0">
                             <Grid.ColumnDefinitions>

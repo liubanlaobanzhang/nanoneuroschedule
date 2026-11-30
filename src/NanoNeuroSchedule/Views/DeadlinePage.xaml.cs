@@ -64,7 +64,7 @@ public sealed partial class DeadlinePage : Page
     private void RefreshView()
     {
         var windowEnd = _weekStartDate.AddDays(_spanDays - 1);
-        EventWeekSummaryText.Text = $"{_weekStartDate:yyyy-MM-dd} 至 {windowEnd:yyyy-MM-dd}";
+        EventWeekSummaryText.Text = $"{_weekStartDate:yyyy年MM月dd日} — {windowEnd:MM月dd日}";
 
         BuildWeekHeaders();
         BuildDeadlineBars();
@@ -138,8 +138,7 @@ public sealed partial class DeadlinePage : Page
         {
             var empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Spacing = 6, Margin = new Thickness(0, 56, 0, 32) };
             empty.Children.Add(new FontIcon { Glyph = "\uE7C1", FontSize = 34, Foreground = GetBrush("TextFillColorTertiaryBrush"), HorizontalAlignment = HorizontalAlignment.Center });
-            empty.Children.Add(new TextBlock { Text = "暂无带 Deadline 的任务", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
-            empty.Children.Add(new TextBlock { Text = "在「项目清单」中为任务设置截止日期后，将自动在这里绘制甘特条。", FontSize = 12.5, Foreground = GetBrush("TextFillColorSecondaryBrush"), HorizontalAlignment = HorizontalAlignment.Center });
+            empty.Children.Add(new TextBlock { Text = "暂无带 Deadline 的任务", FontSize = 15, Foreground = GetBrush("TextFillColorSecondaryBrush"), HorizontalAlignment = HorizontalAlignment.Center });
             DeadlineBarsPanel.Children.Add(empty);
             return;
         }

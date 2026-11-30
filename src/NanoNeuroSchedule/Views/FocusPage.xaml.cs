@@ -91,15 +91,15 @@ public sealed partial class FocusPage : Page
         else
         {
             FocusTaskTitleText.Text = "未选择专注项目";
-            FocusTaskMetaText.Text = "可在上方下拉框或项目清单中一键设为专注。";
+            FocusTaskMetaText.Text = string.Empty;
             FocusTaskNotesText.Text = string.Empty;
             FocusTaskNotesText.Visibility = Visibility.Collapsed;
             CompleteFocusTaskButton.IsEnabled = false;
         }
 
         var passkeyStatus = auth.HasRegisteredPasskey ? "Passkey 已注册" : "Passkey 未注册";
-        var pinStatus = settings.IsDefaultPin ? "6 位密码（初始默认 123456）" : "6 位自定义密码已就绪";
-        AuthStatusSummaryText.Text = $"当前解锁配置：{passkeyStatus}  +  {pinStatus}";
+        var pinStatus = settings.IsDefaultPin ? "默认密码 123456" : "自定义密码";
+        AuthStatusSummaryText.Text = $"{passkeyStatus} · {pinStatus}";
 
         _suppressUiEvents = false;
     }

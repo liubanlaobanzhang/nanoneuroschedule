@@ -8,6 +8,7 @@ public sealed class FocusSettings
     public bool EnableForcedFullscreen { get; set; }
     public bool AlwaysOnTopMini { get; set; }
     public Guid? LastFocusTaskId { get; set; }
+    public string? CustomFontFamily { get; set; }
 
     // 6-digit PIN fallback (salted SHA-256)
     public string PinSaltBase64 { get; set; } = string.Empty;

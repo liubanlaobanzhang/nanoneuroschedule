@@ -29,23 +29,35 @@ public sealed partial class SettingsUriPage : Page
         };
         _suppressThemeEvent = false;
 
-        var (apiAvailable, platformAvailable, version) = auth.GetWebAuthnCapabilities();
-        WebAuthnCapabilityText.Text = apiAvailable
-            ? $"Windows WebAuthn API v{version} 可用 · 平台验证器 (Windows Hello)：{(platformAvailable ? "就绪" : "未检测到，可接入外部密钥")}"
-            : "当前环境未检测到 webauthn.dll 支持，将自动回退至 6 位数字密码。";
+        FontCombo.Text = settings.CustomFontFamily ?? string.Empty;
 
+        var (apiAvailable, _, version) = auth.GetWebAuthnCapabilities();
         PasskeyStatusText.Text = auth.HasRegisteredPasskey
-            ? $"已注册 Passkey（RP ID：{settings.PasskeyRpId} · 注册时间：{settings.PasskeyRegisteredAt?.ToLocalTime():yyyy-MM-dd HH:mm}）"
-            : "当前尚未注册 Passkey";
+            ? $"已注册 · {settings.PasskeyRegisteredAt?.ToLocalTime():yyyy-MM-dd HH:mm}"
+            : (apiAvailable ? $"未注册 · WebAuthn v{version}" : "不可用");
 
         TestPasskeyButton.IsEnabled = auth.HasRegisteredPasskey;
         ClearPasskeyButton.IsEnabled = auth.HasRegisteredPasskey;
 
-        PinStatusText.Text = settings.IsDefaultPin
-            ? "当前仍在使用初始默认密码 123456，建议尽快修改为自定义密码。"
-            : "已启用自定义 6 位数字密码（加盐 SHA-256 哈希本地保存）。";
+        PinStatusText.Text = settings.IsDefaultPin ? "默认密码 123456" : "已自定义";
 
         StoragePathText.Text = App.CurrentApp.DataService.StorageFilePath;
+    }
+
+    private void ApplyFontButton_Click(object sender, RoutedEventArgs e)
+    {
+        var fontName = FontCombo.Text?.Trim();
+        App.CurrentApp.DataService.Store.FocusSettings.CustomFontFamily = string.IsNullOrWhiteSpace(fontName) ? null : fontName;
+        App.CurrentApp.DataService.Save();
+        App.CurrentApp.MainWindow?.ApplyCustomFont(App.CurrentApp.DataService.Store.FocusSettings.CustomFontFamily);
+    }
+
+    private void ResetFontButton_Click(object sender, RoutedEventArgs e)
+    {
+        FontCombo.Text = string.Empty;
+        App.CurrentApp.DataService.Store.FocusSettings.CustomFontFamily = null;
+        App.CurrentApp.DataService.Save();
+        App.CurrentApp.MainWindow?.ApplyCustomFont(null);
     }
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

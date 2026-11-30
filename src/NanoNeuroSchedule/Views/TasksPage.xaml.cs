@@ -155,6 +155,23 @@ public sealed partial class TasksPage : Page
                 RefreshAll();
             };
 
+            // Right-click context menu: Rename & Delete folder
+            var menu = new MenuFlyout();
+            var renameItem = new MenuFlyoutItem { Text = "重命名", Icon = new FontIcon { Glyph = "\uE8AC" } };
+            renameItem.Click += async (_, _) => await RenameFolderByIdAsync(capturedId);
+            menu.Items.Add(renameItem);
+
+            var deleteItem = new MenuFlyoutItem
+            {
+                Text = "删除列表",
+                Icon = new FontIcon { Glyph = "\uE74D" },
+                IsEnabled = data.Store.Folders.Count > 1
+            };
+            deleteItem.Click += (_, _) => DeleteFolderById(capturedId);
+            menu.Items.Add(deleteItem);
+
+            btn.ContextFlyout = menu;
+
             FolderListPanel.Children.Add(btn);
         }
 
@@ -264,11 +281,10 @@ public sealed partial class TasksPage : Page
             CurrentHeaderIcon.Foreground = GetBrush("SmartAllBrush");
             CurrentHeaderText.Text = "全部任务";
             var pending = ApplySearchAndSort(data.Store.Tasks.Where(t => !t.IsCompleted)).ToList();
-            CurrentSummaryText.Text = $"待办 {pending.Count} 项 · 按列表分组展示";
 
             if (pending.Count == 0)
             {
-                AddEmptyPlaceholder("\uE73E", "所有待办已清空", "在下方输入框添加新任务，按 Enter 即可快速保存。");
+                AddEmptyPlaceholder("\uE73E", "暂无待办");
                 return;
             }
 
@@ -315,11 +331,10 @@ public sealed partial class TasksPage : Page
             var completed = ApplySearchAndSort(data.Store.Tasks.Where(t => t.IsCompleted))
                 .OrderByDescending(t => t.CompletedAt ?? t.CreatedAt)
                 .ToList();
-            CurrentSummaryText.Text = $"共已完成 {completed.Count} 项 · 取消勾选即可恢复待办";
 
             if (completed.Count == 0)
             {
-                AddEmptyPlaceholder("\uE73E", "暂无已完成任务", "完成任意待办后，任务会自动归档到这里。");
+                AddEmptyPlaceholder("\uE73E", "暂无已完成任务");
                 return;
             }
 
@@ -338,11 +353,10 @@ public sealed partial class TasksPage : Page
             var dayAll = data.Store.Tasks.Where(t => t.IsAssignedToDate(today)).ToList();
             var pending = ApplySearchAndSort(dayAll.Where(t => !t.IsCompleted)).ToList();
             var completed = dayAll.Where(t => t.IsCompleted).ToList();
-            CurrentSummaryText.Text = $"{today:MM月dd日} · 待办 {pending.Count} 项 · 已完成 {completed.Count} 项";
 
             if (pending.Count == 0 && completed.Count == 0)
             {
-                AddEmptyPlaceholder("\uE706", "今天还没有安排任务", "在下方直接添加任务，将自动排期到今天。");
+                AddEmptyPlaceholder("\uE706", "今天暂无任务");
                 return;
             }
 
@@ -363,11 +377,10 @@ public sealed partial class TasksPage : Page
         var folderTasks = data.Store.Tasks.Where(t => t.FolderId == _selectedFolderId).ToList();
         var folderPending = ApplySearchAndSort(folderTasks.Where(t => !t.IsCompleted)).ToList();
         var folderCompleted = folderTasks.Where(t => t.IsCompleted).ToList();
-        CurrentSummaryText.Text = $"待办 {folderPending.Count} 项 · 已完成 {folderCompleted.Count} 项";
 
         if (folderPending.Count == 0 && folderCompleted.Count == 0)
         {
-            AddEmptyPlaceholder("\uE8FD", $"「{folderName}」中暂无任务", "在下方快速输入标题并按回车添加第一条任务。");
+            AddEmptyPlaceholder("\uE8FD", "暂无任务");
             return;
         }
 
@@ -401,7 +414,7 @@ public sealed partial class TasksPage : Page
         });
     }
 
-    private void AddEmptyPlaceholder(string glyph, string title, string subtitle)
+    private void AddEmptyPlaceholder(string glyph, string title)
     {
         var panel = new StackPanel
         {
@@ -412,21 +425,14 @@ public sealed partial class TasksPage : Page
         panel.Children.Add(new FontIcon
         {
             Glyph = glyph,
-            FontSize = 36,
+            FontSize = 34,
             Foreground = GetBrush("TextFillColorTertiaryBrush"),
             HorizontalAlignment = HorizontalAlignment.Center
         });
         panel.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = 16,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = subtitle,
-            FontSize = 13,
+            FontSize = 15,
             Foreground = GetBrush("TextFillColorSecondaryBrush"),
             HorizontalAlignment = HorizontalAlignment.Center
         });
@@ -591,7 +597,7 @@ public sealed partial class TasksPage : Page
 
         var today = DateOnly.FromDateTime(DateTime.Now);
         bool inMyDay = task.PlannedDate.HasValue && DateOnly.FromDateTime(task.PlannedDate.Value.LocalDateTime) == today;
-        DetailMyDayLabel.Text = inMyDay ? "已添加到「我的一天」（点击移出）" : "添加到「我的一天」";
+        DetailMyDayLabel.Text = inMyDay ? "已添加到「我的一天」" : "添加到「我的一天」";
 
         var folders = data.Store.Folders.OrderBy(f => f.SortOrder).ToList();
         DetailFolderCombo.ItemsSource = folders;
@@ -715,33 +721,40 @@ public sealed partial class TasksPage : Page
         }
     }
 
-    private void NewFolderNameBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    private async void AddFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter)
+        var input = new TextBox { PlaceholderText = "列表名称" };
+        var dialog = new ContentDialog
         {
-            CreateFolderFromInput();
+            XamlRoot = XamlRoot,
+            Title = "新建列表",
+            Content = input,
+            PrimaryButtonText = "创建",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(input.Text))
+        {
+            var created = App.CurrentApp.DataService.AddFolder(input.Text.Trim());
+            _viewMode = SmartViewMode.Folder;
+            _selectedFolderId = created.Id;
+            _quickAddFolderId = created.Id;
+            RefreshAll();
         }
-    }
-
-    private void AddFolderButton_Click(object sender, RoutedEventArgs e) => CreateFolderFromInput();
-
-    private void CreateFolderFromInput()
-    {
-        var name = NewFolderNameBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        var created = App.CurrentApp.DataService.AddFolder(name);
-        NewFolderNameBox.Text = string.Empty;
-        _viewMode = SmartViewMode.Folder;
-        _selectedFolderId = created.Id;
-        _quickAddFolderId = created.Id;
-        RefreshAll();
     }
 
     private async void RenameFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_selectedFolderId.HasValue) return;
-        var currentName = App.CurrentApp.DataService.GetFolderName(_selectedFolderId.Value);
+        if (_selectedFolderId.HasValue)
+        {
+            await RenameFolderByIdAsync(_selectedFolderId.Value);
+        }
+    }
+
+    private async Task RenameFolderByIdAsync(Guid folderId)
+    {
+        var currentName = App.CurrentApp.DataService.GetFolderName(folderId);
         var input = new TextBox { Text = currentName };
 
         var dialog = new ContentDialog
@@ -750,22 +763,33 @@ public sealed partial class TasksPage : Page
             Title = "重命名列表",
             Content = input,
             PrimaryButtonText = "保存",
-            CloseButtonText = "取消"
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary
         };
 
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(input.Text))
         {
-            App.CurrentApp.DataService.RenameFolder(_selectedFolderId.Value, input.Text);
+            App.CurrentApp.DataService.RenameFolder(folderId, input.Text);
         }
     }
 
     private void DeleteFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_selectedFolderId.HasValue) return;
-        if (App.CurrentApp.DataService.DeleteFolder(_selectedFolderId.Value))
+        if (_selectedFolderId.HasValue)
         {
-            _viewMode = SmartViewMode.All;
-            _selectedFolderId = null;
+            DeleteFolderById(_selectedFolderId.Value);
+        }
+    }
+
+    private void DeleteFolderById(Guid folderId)
+    {
+        if (App.CurrentApp.DataService.DeleteFolder(folderId))
+        {
+            if (_selectedFolderId == folderId)
+            {
+                _viewMode = SmartViewMode.All;
+                _selectedFolderId = null;
+            }
             RefreshAll();
         }
     }
