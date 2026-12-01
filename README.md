@@ -53,7 +53,8 @@ src\NanoNeuroSchedule\bin\x64\Debug\net10.0-windows10.0.26100.0\NanoNeuroSchedul
 
 ## 项目文档
 
-- 详细架构、数据模型、URI 协议规范、WebAuthn 实现细节与 **Stage 2 NanoNeuro Calm UI 设计说明** 请参阅：[docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
+- 详细架构、数据模型、URI 协议规范与 **Stage 2 NanoNeuro Calm UI 设计说明** 请参阅：[docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
+- **Stage 3 动画设计交接文档**（代码接入点、WinUI 3 / Composition 避坑红线、分层路线与验证方式）请参阅：[docs/STAGE3_ANIMATION_HANDOFF.md](docs/STAGE3_ANIMATION_HANDOFF.md)。
 
 ---
 

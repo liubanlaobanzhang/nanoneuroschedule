@@ -25,7 +25,8 @@ NanoNeuroSchedule/
 ├── plans/
 │   └── task.md                       # Stage 2 NanoNeuro Calm UI 实施计划
 ├── docs/
-│   └── ARCHITECTURE_AND_UX.md
+│   ├── ARCHITECTURE_AND_UX.md
+│   └── STAGE3_ANIMATION_HANDOFF.md   # Stage 3 动画设计交接文档（接入点、避坑约束、验收指南）
 └── src/NanoNeuroSchedule/
     ├── NanoNeuroSchedule.csproj
     ├── Package.appxmanifest          # MSIX 清单与 nanoneuro:// 协议声明
