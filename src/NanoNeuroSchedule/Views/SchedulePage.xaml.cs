@@ -12,14 +12,15 @@ namespace NanoNeuroSchedule.Views;
 
 public sealed partial class SchedulePage : Page
 {
+    private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Now);
     private DateOnly _weekStartDate;
-    private DateOnly? _highlightedDate;
+    private bool _isWeekMode;
     private bool _showBacklog = true;
 
     public SchedulePage()
     {
         InitializeComponent();
-        _weekStartDate = GetMonday(DateOnly.FromDateTime(DateTime.Now));
+        _weekStartDate = GetMonday(_selectedDate);
 
         Loaded += (_, _) =>
         {
@@ -45,7 +46,7 @@ public sealed partial class SchedulePage : Page
         base.OnNavigatedTo(e);
         if (e.Parameter is DateOnly targetDate)
         {
-            _highlightedDate = targetDate;
+            _selectedDate = targetDate;
             _weekStartDate = GetMonday(targetDate);
         }
     }
@@ -60,6 +61,16 @@ public sealed partial class SchedulePage : Page
         return date.AddDays(-diff);
     }
 
+    private List<TaskItem> GetTasksForDay(DateOnly day)
+    {
+        return App.CurrentApp.DataService.Store.Tasks
+            .Where(t => t.IsAssignedToDate(day))
+            .OrderBy(t => t.IsCompleted)
+            .ThenByDescending(t => t.IsImportant)
+            .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
+            .ToList();
+    }
+
     private void RefreshView()
     {
         var weekEnd = _weekStartDate.AddDays(6);
@@ -67,11 +78,334 @@ public sealed partial class SchedulePage : Page
             ? $"{_weekStartDate:M月d日} – {weekEnd:M月d日}"
             : $"{_weekStartDate:yyyy/M/d} – {weekEnd:yyyy/M/d}";
 
-        BacklogColumn.Width = _showBacklog ? new GridLength(228) : new GridLength(0);
+        ModeDayButton.Style = Ui.S(!_isWeekMode ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+        ModeWeekButton.Style = Ui.S(_isWeekMode ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+
+        BacklogColumn.Width = _showBacklog ? new GridLength(280) : new GridLength(0);
         BacklogRailBorder.Visibility = _showBacklog ? Visibility.Visible : Visibility.Collapsed;
 
+        BuildWeekStrip();
+        BuildAgendaPane();
         BuildBacklogRail();
-        BuildWeekBoard();
+    }
+
+    private void BuildWeekStrip()
+    {
+        var data = App.CurrentApp.DataService;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        WeekStripGrid.Children.Clear();
+
+        for (int i = 0; i < 7; i++)
+        {
+            var day = _weekStartDate.AddDays(i);
+            var dayTasks = GetTasksForDay(day);
+            int completed = dayTasks.Count(t => t.IsCompleted);
+            int total = dayTasks.Count;
+            double ratio = total == 0 ? 0.0 : (double)completed / total * 100.0;
+
+            bool isSelected = day == _selectedDate;
+            bool isToday = day == today;
+            bool isWeekend = day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+
+            var tileGrid = new Grid { RowSpacing = 6 };
+            tileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            tileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            tileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            // Row 0: Weekday + Completion ring
+            var topRow = new Grid();
+            topRow.Children.Add(new TextBlock
+            {
+                Text = Ui.WeekdayCn(day.DayOfWeek),
+                Style = Ui.S(isToday ? "MetaAccentTextStyle" : "MetaTextStyle"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            if (total > 0)
+            {
+                var ringStack = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 4,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                ringStack.Children.Add(new ProgressRing
+                {
+                    Width = 15,
+                    Height = 15,
+                    IsIndeterminate = false,
+                    Minimum = 0,
+                    Maximum = 100,
+                    Value = ratio
+                });
+                ringStack.Children.Add(new TextBlock
+                {
+                    Text = $"{completed}/{total}",
+                    Style = Ui.S("MetaTextStyle"),
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                topRow.Children.Add(ringStack);
+            }
+            Grid.SetRow(topRow, 0);
+            tileGrid.Children.Add(topRow);
+
+            // Row 1: Big day number
+            FrameworkElement dayNum = isToday
+                ? new Border
+                {
+                    Style = Ui.S("TodayBadgeStyle"),
+                    Width = 28,
+                    Height = 28,
+                    CornerRadius = new CornerRadius(14),
+                    Child = new TextBlock
+                    {
+                        Text = day.Day.ToString(),
+                        Style = Ui.S("TodayNumberTextStyle"),
+                        FontSize = 15
+                    }
+                }
+                : new TextBlock
+                {
+                    Text = day.Day.ToString(),
+                    Style = Ui.S("DayNumberTextStyle"),
+                    FontSize = 22
+                };
+            Grid.SetRow(dayNum, 1);
+            tileGrid.Children.Add(dayNum);
+
+            // Row 2: Colored task dots (never truncated text)
+            var dotsPanel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 4,
+                MinHeight = 12,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            foreach (var t in dayTasks.Take(6))
+            {
+                var folder = data.GetFolderById(t.FolderId);
+                var dot = Ui.Dot(Ui.FolderColor(folder), 7);
+                dot.Opacity = t.IsCompleted ? 0.35 : 1.0;
+                ToolTipService.SetToolTip(dot, t.Title);
+                dotsPanel.Children.Add(dot);
+            }
+            if (dayTasks.Count > 6)
+            {
+                dotsPanel.Children.Add(new TextBlock
+                {
+                    Text = $"+{dayTasks.Count - 6}",
+                    Style = Ui.S("MetaTextStyle"),
+                    FontSize = 10
+                });
+            }
+            Grid.SetRow(dotsPanel, 2);
+            tileGrid.Children.Add(dotsPanel);
+
+            string normalStyle = isSelected
+                ? "DayCardSelectedStyle"
+                : (isWeekend ? "DayCardWeekendStyle" : "DayCardStyle");
+
+            var tile = new Border
+            {
+                Style = Ui.S(normalStyle),
+                AllowDrop = true,
+                Child = tileGrid
+            };
+
+            var capturedDay = day;
+            tile.Tapped += (_, _) =>
+            {
+                _selectedDate = capturedDay;
+                RefreshView();
+            };
+
+            tile.DragOver += (_, e) =>
+            {
+                e.AcceptedOperation = DataPackageOperation.Move;
+                tile.Style = Ui.S("DayCardSelectedStyle");
+            };
+            tile.DragLeave += (_, _) => tile.Style = Ui.S(normalStyle);
+            tile.Drop += async (_, e) =>
+            {
+                tile.Style = Ui.S(normalStyle);
+                if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+                var raw = await e.DataView.GetTextAsync();
+                if (!Guid.TryParse(raw, out var taskId)) return;
+                var task = data.GetTaskById(taskId);
+                if (task is null) return;
+                task.PlannedDate = new DateTimeOffset(capturedDay.ToDateTime(new TimeOnly(9, 0)));
+                data.UpdateTask(task);
+            };
+
+            Grid.SetColumn(tile, i);
+            WeekStripGrid.Children.Add(tile);
+        }
+    }
+
+    private void BuildAgendaPane()
+    {
+        var data = App.CurrentApp.DataService;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        AgendaTasksPanel.Children.Clear();
+
+        if (!_isWeekMode)
+        {
+            DayAgendaHeader.Visibility = Visibility.Visible;
+            DayQuickAddBar.Visibility = Visibility.Visible;
+            DayQuickTaskTitleBox.PlaceholderText = $"添加到 {_selectedDate:M月d日}";
+
+            var dayTasks = GetTasksForDay(_selectedDate);
+            int completed = dayTasks.Count(t => t.IsCompleted);
+            int total = dayTasks.Count;
+            double ratio = total == 0 ? 0.0 : (double)completed / total * 100.0;
+
+            SelectedDayHeaderText.Text = $"{_selectedDate:M月d日} {Ui.FullWeekdayCn(_selectedDate.DayOfWeek)}";
+
+            int diff = _selectedDate.DayNumber - today.DayNumber;
+            if (diff is -1 or 0 or 1)
+            {
+                SelectedDayBadgeText.Text = diff == 0 ? "今天" : (diff == 1 ? "明天" : "昨天");
+                SelectedDayBadge.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                SelectedDayBadge.Visibility = Visibility.Collapsed;
+            }
+
+            SelectedDayRatioText.Text = total == 0 ? string.Empty : $"{completed}/{total}";
+            SelectedDayProgressBar.Value = ratio;
+
+            if (dayTasks.Count == 0)
+            {
+                AgendaTasksPanel.Children.Add(Ui.BuildEmptyState("\uE8BF", "暂无安排"));
+                return;
+            }
+
+            foreach (var task in dayTasks)
+            {
+                AgendaTasksPanel.Children.Add(BuildDraggableAgendaRow(task));
+            }
+            return;
+        }
+
+        // Week mode: spacious vertical list grouped by day
+        DayAgendaHeader.Visibility = Visibility.Collapsed;
+        DayQuickAddBar.Visibility = Visibility.Collapsed;
+
+        for (int i = 0; i < 7; i++)
+        {
+            var day = _weekStartDate.AddDays(i);
+            var dayTasks = GetTasksForDay(day);
+            bool isToday = day == today;
+            bool isSelected = day == _selectedDate;
+
+            var sectionHeader = new Grid
+            {
+                Padding = new Thickness(6, i == 0 ? 0 : 10, 6, 4),
+                AllowDrop = true
+            };
+
+            var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+            left.Children.Add(new TextBlock
+            {
+                Text = $"{Ui.WeekdayCn(day.DayOfWeek)} {day:M/d}",
+                Style = Ui.S(isToday || isSelected ? "MetaAccentTextStyle" : "MetaTextStyle"),
+                FontSize = 13,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+            if (isToday)
+            {
+                left.Children.Add(new Border
+                {
+                    Style = Ui.S("TodayPillStyle"),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    Child = new TextBlock { Text = "今天", Style = Ui.S("BarTextStyle"), FontSize = 10 }
+                });
+            }
+            if (dayTasks.Count > 0)
+            {
+                int done = dayTasks.Count(t => t.IsCompleted);
+                left.Children.Add(new TextBlock
+                {
+                    Text = $"{done}/{dayTasks.Count}",
+                    Style = Ui.S("CountTextStyle")
+                });
+            }
+
+            var capturedDay = day;
+            var quickBtn = Ui.IconButton("\uE710", "添加", () =>
+            {
+                _selectedDate = capturedDay;
+                _isWeekMode = false;
+                RefreshView();
+                DayQuickTaskTitleBox.Focus(FocusState.Programmatic);
+            }, "IconSecondaryStyle", 12);
+            quickBtn.HorizontalAlignment = HorizontalAlignment.Right;
+
+            sectionHeader.Children.Add(left);
+            sectionHeader.Children.Add(quickBtn);
+
+            sectionHeader.DragOver += (_, e) => e.AcceptedOperation = DataPackageOperation.Move;
+            sectionHeader.Drop += async (_, e) =>
+            {
+                if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+                var raw = await e.DataView.GetTextAsync();
+                if (!Guid.TryParse(raw, out var taskId)) return;
+                var task = data.GetTaskById(taskId);
+                if (task is null) return;
+                task.PlannedDate = new DateTimeOffset(capturedDay.ToDateTime(new TimeOnly(9, 0)));
+                data.UpdateTask(task);
+            };
+
+            AgendaTasksPanel.Children.Add(sectionHeader);
+
+            if (dayTasks.Count == 0)
+            {
+                AgendaTasksPanel.Children.Add(new Border
+                {
+                    Style = Ui.S("DividerStyle"),
+                    Margin = new Thickness(6, 2, 6, 4)
+                });
+            }
+            else
+            {
+                foreach (var task in dayTasks)
+                {
+                    AgendaTasksPanel.Children.Add(BuildDraggableAgendaRow(task));
+                }
+            }
+        }
+    }
+
+    private Border BuildDraggableAgendaRow(TaskItem task)
+    {
+        var data = App.CurrentApp.DataService;
+        var row = TaskRowFactory.BuildRow(task, new TaskRowOptions
+        {
+            IsSelected = App.CurrentApp.MainWindow?.ActiveDetailTaskId == task.Id,
+            ShowFolderBadge = true,
+            ShowStar = true,
+            ShowUnassignAction = true,
+            ShowNotesIndicator = true,
+            EnableContextMenu = true,
+            OnRowClicked = t => App.CurrentApp.MainWindow?.OpenTaskDetail(t.Id),
+            OnUnassign = t =>
+            {
+                t.PlannedDate = null;
+                data.UpdateTask(t);
+            }
+        });
+
+        row.CanDrag = true;
+        var capturedId = task.Id;
+        row.DragStarting += (_, e) =>
+        {
+            e.Data.SetText(capturedId.ToString());
+            e.Data.RequestedOperation = DataPackageOperation.Move;
+        };
+        return row;
     }
 
     private void BuildBacklogRail()
@@ -101,202 +435,26 @@ public sealed partial class SchedulePage : Page
 
         foreach (var task in backlog)
         {
-            BacklogTasksPanel.Children.Add(BuildScheduleCard(task, isBacklog: true));
+            BacklogTasksPanel.Children.Add(BuildBacklogCard(task));
         }
     }
 
-    private void BuildWeekBoard()
-    {
-        var data = App.CurrentApp.DataService;
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        WeekBoardGrid.Children.Clear();
-
-        for (int i = 0; i < 7; i++)
-        {
-            var day = _weekStartDate.AddDays(i);
-            var dayTasks = data.Store.Tasks
-                .Where(t => t.PlannedDate.HasValue
-                    ? DateOnly.FromDateTime(t.PlannedDate.Value.ToLocalTime().DateTime) == day
-                    : (t.Deadline.HasValue && DateOnly.FromDateTime(t.Deadline.Value.ToLocalTime().DateTime) == day))
-                .OrderBy(t => t.IsCompleted)
-                .ThenByDescending(t => t.IsImportant)
-                .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
-                .ToList();
-
-            int completed = dayTasks.Count(t => t.IsCompleted);
-            int total = dayTasks.Count;
-            double ratio = total == 0 ? 0.0 : (double)completed / total * 100.0;
-
-            bool isToday = day == today;
-            bool isWeekend = day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
-            bool isHighlighted = _highlightedDate == day;
-
-            var colGrid = new Grid { RowSpacing = 8 };
-            colGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            colGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            colGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            colGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            // Row 0: Weekday + Progress Ring
-            var topRow = new Grid();
-            topRow.Children.Add(new TextBlock
-            {
-                Text = Ui.WeekdayCn(day.DayOfWeek),
-                Style = Ui.S(isToday ? "MetaAccentTextStyle" : "MetaTextStyle"),
-                VerticalAlignment = VerticalAlignment.Center
-            });
-
-            if (total > 0)
-            {
-                var ringStack = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 4,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                ringStack.Children.Add(new ProgressRing
-                {
-                    Width = 16,
-                    Height = 16,
-                    IsIndeterminate = false,
-                    Minimum = 0,
-                    Maximum = 100,
-                    Value = ratio
-                });
-                ringStack.Children.Add(new TextBlock
-                {
-                    Text = $"{completed}/{total}",
-                    Style = Ui.S("MetaTextStyle"),
-                    FontSize = 11,
-                    VerticalAlignment = VerticalAlignment.Center
-                });
-                topRow.Children.Add(ringStack);
-            }
-            Grid.SetRow(topRow, 0);
-            colGrid.Children.Add(topRow);
-
-            // Row 1: Day number
-            FrameworkElement dayNumberEl = isToday
-                ? new Border
-                {
-                    Style = Ui.S("TodayBadgeStyle"),
-                    Child = new TextBlock
-                    {
-                        Text = day.Day.ToString(),
-                        Style = Ui.S("TodayNumberTextStyle")
-                    }
-                }
-                : new TextBlock
-                {
-                    Text = day.Day.ToString(),
-                    Style = Ui.S("DayNumberTextStyle")
-                };
-            Grid.SetRow(dayNumberEl, 1);
-            colGrid.Children.Add(dayNumberEl);
-
-            // Row 2: Full scrollable task cards for this day
-            var taskStack = new StackPanel { Spacing = 6, Padding = new Thickness(0, 0, 2, 4) };
-            foreach (var task in dayTasks)
-            {
-                taskStack.Children.Add(BuildScheduleCard(task, isBacklog: false));
-            }
-            var scroller = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = taskStack
-            };
-            Grid.SetRow(scroller, 2);
-            colGrid.Children.Add(scroller);
-
-            // Row 3: Inline quick-add to this specific day
-            var capturedDay = day;
-            var quickAddPanel = new StackPanel { Spacing = 4 };
-            quickAddPanel.Children.Add(new Border { Style = Ui.S("DividerStyle") });
-            var quickBox = new TextBox
-            {
-                Style = Ui.S("BorderlessTextBoxStyle"),
-                FontSize = 12,
-                PlaceholderText = "+ 添加",
-                Padding = new Thickness(2, 4, 2, 4)
-            };
-            quickBox.KeyDown += (_, args) =>
-            {
-                if (args.Key == VirtualKey.Enter)
-                {
-                    var text = quickBox.Text?.Trim();
-                    if (!string.IsNullOrWhiteSpace(text))
-                    {
-                        quickBox.Text = string.Empty;
-                        var planned = new DateTimeOffset(capturedDay.ToDateTime(new TimeOnly(9, 0)));
-                        App.CurrentApp.DataService.AddTask(title: text, plannedDate: planned);
-                    }
-                }
-            };
-            quickAddPanel.Children.Add(quickBox);
-            Grid.SetRow(quickAddPanel, 3);
-            colGrid.Children.Add(quickAddPanel);
-
-            string normalStyle = isHighlighted
-                ? "DayCardSelectedStyle"
-                : (isWeekend ? "DayCardWeekendStyle" : "DayCardStyle");
-
-            var border = new Border
-            {
-                Style = Ui.S(normalStyle),
-                Padding = isHighlighted ? new Thickness(9) : new Thickness(10),
-                AllowDrop = true,
-                Child = colGrid
-            };
-
-            border.DragOver += (_, e) =>
-            {
-                e.AcceptedOperation = DataPackageOperation.Move;
-                border.Style = Ui.S("DayCardSelectedStyle");
-                border.Padding = new Thickness(9);
-            };
-            border.DragLeave += (_, _) =>
-            {
-                border.Style = Ui.S(normalStyle);
-                border.Padding = isHighlighted ? new Thickness(9) : new Thickness(10);
-            };
-            border.Drop += async (_, e) =>
-            {
-                border.Style = Ui.S(normalStyle);
-                border.Padding = isHighlighted ? new Thickness(9) : new Thickness(10);
-                if (!e.DataView.Contains(StandardDataFormats.Text)) return;
-                var raw = await e.DataView.GetTextAsync();
-                if (!Guid.TryParse(raw, out var taskId)) return;
-                var task = App.CurrentApp.DataService.GetTaskById(taskId);
-                if (task is null) return;
-                task.PlannedDate = new DateTimeOffset(capturedDay.ToDateTime(new TimeOnly(9, 0)));
-                App.CurrentApp.DataService.UpdateTask(task);
-            };
-
-            Grid.SetColumn(border, i);
-            WeekBoardGrid.Children.Add(border);
-        }
-    }
-
-    private Border BuildScheduleCard(TaskItem task, bool isBacklog)
+    private Border BuildBacklogCard(TaskItem task)
     {
         var data = App.CurrentApp.DataService;
         var folder = data.GetFolderById(task.FolderId);
         bool isSelected = App.CurrentApp.MainWindow?.ActiveDetailTaskId == task.Id;
 
-        var cardGrid = new Grid { ColumnSpacing = 7 };
-        cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var cb = Ui.RoundCheck(task.IsCompleted, completed =>
+        var checkBox = Ui.RoundCheck(task.IsCompleted, completed =>
             data.ToggleTaskCompleted(task.Id, completed), small: true);
-        cb.VerticalAlignment = VerticalAlignment.Top;
-        cb.Margin = new Thickness(0, 1, 0, 0);
+        checkBox.VerticalAlignment = VerticalAlignment.Top;
+        checkBox.Margin = new Thickness(0, 2, 0, 0);
 
         var titleText = new TextBlock
         {
             Text = task.Title,
             Style = Ui.S(task.IsCompleted ? "SmallTaskTitleDoneStyle" : "SmallTaskTitleStyle"),
+            FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 2
         };
@@ -305,16 +463,15 @@ public sealed partial class SchedulePage : Page
         {
             Orientation = Orientation.Horizontal,
             Spacing = 6,
-            Margin = new Thickness(0, 3, 0, 0)
+            Margin = new Thickness(0, 4, 0, 0)
         };
-        metaRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 6));
-
-        if (!isBacklog && !task.PlannedDate.HasValue && task.Deadline.HasValue)
+        metaRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 7));
+        metaRow.Children.Add(new TextBlock
         {
-            // Shown on day column due to Deadline only
-            metaRow.Children.Add(Ui.Icon("\uE7C1", "IconWarningStyle", 10));
-        }
-
+            Text = folder?.Name ?? "未分类",
+            Style = Ui.S("MetaTextStyle"),
+            FontSize = 11
+        });
         if (task.Deadline.HasValue)
         {
             var urgency = Ui.DeadlineUrgency(task);
@@ -326,32 +483,53 @@ public sealed partial class SchedulePage : Page
             };
             metaRow.Children.Add(new TextBlock
             {
-                Text = $"{task.Deadline.Value.ToLocalTime():M/d HH:mm}",
+                Text = Ui.RelativeDateText(task.Deadline.Value),
                 Style = Ui.S(ddlStyle),
                 FontSize = 11
             });
-        }
-
-        if (task.IsImportant)
-        {
-            metaRow.Children.Add(Ui.Icon("\uE735", "IconStarStyle", 10));
         }
 
         var contentStack = new StackPanel();
         contentStack.Children.Add(titleText);
         contentStack.Children.Add(metaRow);
 
-        Grid.SetColumn(cb, 0);
+        var capturedTask = task;
+        var quickAssignBtn = Ui.IconButton("\uE76B", $"安排到 {_selectedDate:M/d}", () =>
+        {
+            capturedTask.PlannedDate = new DateTimeOffset(_selectedDate.ToDateTime(new TimeOnly(9, 0)));
+            data.UpdateTask(capturedTask);
+        }, "IconAccentStyle", 12);
+        quickAssignBtn.Opacity = 0;
+        quickAssignBtn.IsHitTestVisible = false;
+
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(checkBox, 0);
         Grid.SetColumn(contentStack, 1);
-        cardGrid.Children.Add(cb);
-        cardGrid.Children.Add(contentStack);
+        Grid.SetColumn(quickAssignBtn, 2);
+        grid.Children.Add(checkBox);
+        grid.Children.Add(contentStack);
+        grid.Children.Add(quickAssignBtn);
 
         var card = new Border
         {
             Style = Ui.S(isSelected ? "ScheduleTaskCardSelectedStyle" : "ScheduleTaskCardStyle"),
             CanDrag = true,
-            Child = cardGrid,
-            ContextFlyout = BuildCardContextMenu(task)
+            Child = grid,
+            ContextFlyout = BuildBacklogContextMenu(task)
+        };
+
+        card.PointerEntered += (_, _) =>
+        {
+            quickAssignBtn.Opacity = 1;
+            quickAssignBtn.IsHitTestVisible = true;
+        };
+        card.PointerExited += (_, _) =>
+        {
+            quickAssignBtn.Opacity = 0;
+            quickAssignBtn.IsHitTestVisible = false;
         };
 
         var capturedId = task.Id;
@@ -370,7 +548,7 @@ public sealed partial class SchedulePage : Page
         return card;
     }
 
-    private MenuFlyout BuildCardContextMenu(TaskItem task)
+    private MenuFlyout BuildBacklogContextMenu(TaskItem task)
     {
         var data = App.CurrentApp.DataService;
         var flyout = new MenuFlyout();
@@ -398,17 +576,6 @@ public sealed partial class SchedulePage : Page
         }
         flyout.Items.Add(moveSub);
 
-        if (task.PlannedDate.HasValue)
-        {
-            var unscheduleItem = new MenuFlyoutItem { Text = "移回待排期", Icon = Ui.Icon("\uE711") };
-            unscheduleItem.Click += (_, _) =>
-            {
-                task.PlannedDate = null;
-                data.UpdateTask(task);
-            };
-            flyout.Items.Add(unscheduleItem);
-        }
-
         flyout.Items.Add(new MenuFlyoutSeparator());
 
         var deleteItem = new MenuFlyoutItem { Text = "删除", Icon = Ui.Icon("\uE74D", "IconDangerStyle") };
@@ -418,29 +585,60 @@ public sealed partial class SchedulePage : Page
         return flyout;
     }
 
+    private void ModeDayButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isWeekMode) return;
+        _isWeekMode = false;
+        RefreshView();
+    }
+
+    private void ModeWeekButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isWeekMode) return;
+        _isWeekMode = true;
+        RefreshView();
+    }
+
     private void BacklogToggleButton_Click(object sender, RoutedEventArgs e)
     {
         _showBacklog = BacklogToggleButton.IsChecked == true;
         RefreshView();
     }
 
+    private void AgendaCardBorder_DragOver(object sender, DragEventArgs e)
+    {
+        e.AcceptedOperation = DataPackageOperation.Move;
+    }
+
+    private void AgendaCardBorder_DragLeave(object sender, DragEventArgs e)
+    {
+    }
+
+    private async void AgendaCardBorder_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+        var raw = await e.DataView.GetTextAsync();
+        if (!Guid.TryParse(raw, out var taskId)) return;
+        var task = App.CurrentApp.DataService.GetTaskById(taskId);
+        if (task is null) return;
+        task.PlannedDate = new DateTimeOffset(_selectedDate.ToDateTime(new TimeOnly(9, 0)));
+        App.CurrentApp.DataService.UpdateTask(task);
+    }
+
     private void BacklogRailBorder_DragOver(object sender, DragEventArgs e)
     {
         e.AcceptedOperation = DataPackageOperation.Move;
-        BacklogRailBorder.Style = Ui.S("DayCardSelectedStyle");
-        BacklogRailBorder.Padding = new Thickness(9);
+        BacklogRailBorder.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
     }
 
     private void BacklogRailBorder_DragLeave(object sender, DragEventArgs e)
     {
-        BacklogRailBorder.Style = Ui.S("DayCardStyle");
-        BacklogRailBorder.Padding = new Thickness(10);
+        BacklogRailBorder.ClearValue(Border.BorderBrushProperty);
     }
 
     private async void BacklogRailBorder_Drop(object sender, DragEventArgs e)
     {
-        BacklogRailBorder.Style = Ui.S("DayCardStyle");
-        BacklogRailBorder.Padding = new Thickness(10);
+        BacklogRailBorder.ClearValue(Border.BorderBrushProperty);
         if (!e.DataView.Contains(StandardDataFormats.Text)) return;
         var raw = await e.DataView.GetTextAsync();
         if (!Guid.TryParse(raw, out var taskId)) return;
@@ -448,6 +646,16 @@ public sealed partial class SchedulePage : Page
         if (task is null) return;
         task.PlannedDate = null;
         App.CurrentApp.DataService.UpdateTask(task);
+    }
+
+    private void DayQuickTaskTitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter) return;
+        var title = DayQuickTaskTitleBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(title)) return;
+        DayQuickTaskTitleBox.Text = string.Empty;
+        var planned = new DateTimeOffset(_selectedDate.ToDateTime(new TimeOnly(9, 0)));
+        App.CurrentApp.DataService.AddTask(title: title, plannedDate: planned);
     }
 
     private void BacklogQuickAddBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -462,21 +670,21 @@ public sealed partial class SchedulePage : Page
     private void PrevWeekButton_Click(object sender, RoutedEventArgs e)
     {
         _weekStartDate = _weekStartDate.AddDays(-7);
-        _highlightedDate = null;
+        _selectedDate = _selectedDate.AddDays(-7);
         RefreshView();
     }
 
     private void TodayButton_Click(object sender, RoutedEventArgs e)
     {
-        _weekStartDate = GetMonday(DateOnly.FromDateTime(DateTime.Now));
-        _highlightedDate = null;
+        _selectedDate = DateOnly.FromDateTime(DateTime.Now);
+        _weekStartDate = GetMonday(_selectedDate);
         RefreshView();
     }
 
     private void NextWeekButton_Click(object sender, RoutedEventArgs e)
     {
         _weekStartDate = _weekStartDate.AddDays(7);
-        _highlightedDate = null;
+        _selectedDate = _selectedDate.AddDays(7);
         RefreshView();
     }
 }
