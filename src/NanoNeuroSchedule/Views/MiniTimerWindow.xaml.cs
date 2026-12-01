@@ -28,7 +28,11 @@ public sealed partial class MiniTimerWindow : Window
             presenter.IsResizable = false;
         }
 
-        MiniRootGrid.Loaded += (_, _) => ApplyTheme(App.CurrentApp.DataService.Store.AppTheme);
+        MiniRootGrid.Loaded += (_, _) =>
+        {
+            ApplyTheme(App.CurrentApp.DataService.Store.AppTheme);
+            ApplyFont(App.CurrentApp.DataService.Store.CustomFontFamily);
+        };
         MiniRootGrid.ActualThemeChanged += (_, _) => WindowHelper.ApplyTitleBarColors(this, MiniRootGrid.ActualTheme);
 
         App.CurrentApp.FocusTimerService.StateChanged += OnTimerStateChanged;
@@ -40,6 +44,14 @@ public sealed partial class MiniTimerWindow : Window
     {
         MiniRootGrid.RequestedTheme = Ui.ParseTheme(theme);
         WindowHelper.ApplyTitleBarColors(this, MiniRootGrid.ActualTheme);
+    }
+
+    public void ApplyFont(string? fontFamilyName)
+    {
+        var hasCustom = !string.IsNullOrWhiteSpace(fontFamilyName);
+        var uiFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultUiFontSource);
+        var displayFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultDisplayFontSource);
+        FontHelper.ApplyFontToTree(MiniRootGrid, uiFont, displayFont);
     }
 
     private void OnTimerStateChanged(object? sender, EventArgs e) => RefreshUi();

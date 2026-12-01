@@ -101,7 +101,7 @@ public sealed class DataService
             [
                 new TaskItem
                 {
-                    Title = "完成 NanoNeuroSchedule UX 交互验收",
+                    Title = "完成 NanoNeuro WorkBench 交互验收",
                     Notes = "逐一测试项目清单、时间安排、专注模式、Deadline 视图与 URI 协议。",
                     FolderId = work.Id,
                     IsImportant = true,
@@ -183,6 +183,14 @@ public sealed class DataService
         var normalized = theme is "Light" or "Dark" ? theme : "Default";
         if (Store.AppTheme == normalized) return;
         Store.AppTheme = normalized;
+        Save();
+    }
+
+    public void SetCustomFontFamily(string fontFamily)
+    {
+        var normalized = fontFamily?.Trim() ?? string.Empty;
+        if (string.Equals(Store.CustomFontFamily, normalized, StringComparison.Ordinal)) return;
+        Store.CustomFontFamily = normalized;
         Save();
     }
 

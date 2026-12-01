@@ -76,6 +76,11 @@ public partial class App : Application
         _miniTimerWindow?.ApplyTheme(DataService.Store.AppTheme);
     }
 
+    public void SyncMiniTimerFont()
+    {
+        _miniTimerWindow?.ApplyFont(DataService.Store.CustomFontFamily);
+    }
+
     public void MinimizeToTray()
     {
         if (MainWindow is null) return;

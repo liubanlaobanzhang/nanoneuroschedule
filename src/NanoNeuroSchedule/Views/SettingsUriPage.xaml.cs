@@ -9,7 +9,7 @@ namespace NanoNeuroSchedule.Views;
 
 public sealed partial class SettingsUriPage : Page
 {
-    private bool _suppressThemeEvent;
+    private bool _suppressAppearanceEvents;
 
     private static readonly (string Label, string Uri)[] UriPresets =
     [
@@ -41,6 +41,7 @@ public sealed partial class SettingsUriPage : Page
             textStack.Children.Add(new TextBlock
             {
                 Text = uri,
+                Tag = "MonoFont",
                 Style = Ui.S("MetaTextStyle"),
                 FontFamily = monoFont,
                 IsTextSelectionEnabled = true
@@ -87,7 +88,7 @@ public sealed partial class SettingsUriPage : Page
         var auth = App.CurrentApp.SecurityAuthService;
         var settings = data.Store.FocusSettings;
 
-        _suppressThemeEvent = true;
+        _suppressAppearanceEvents = true;
         try
         {
             var currentTheme = data.Store.AppTheme;
@@ -99,10 +100,13 @@ public sealed partial class SettingsUriPage : Page
                     break;
                 }
             }
+
+            FontSearchBox.Text = data.Store.CustomFontFamily ?? string.Empty;
+            ResetFontButton.IsEnabled = !string.IsNullOrWhiteSpace(data.Store.CustomFontFamily);
         }
         finally
         {
-            _suppressThemeEvent = false;
+            _suppressAppearanceEvents = false;
         }
 
         var (apiAvailable, platformAvailable, version) = auth.GetWebAuthnCapabilities();
@@ -126,12 +130,83 @@ public sealed partial class SettingsUriPage : Page
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressThemeEvent) return;
+        if (_suppressAppearanceEvents) return;
         if (ThemeCombo.SelectedItem is ComboBoxItem item && item.Tag is string theme)
         {
             App.CurrentApp.DataService.SetAppTheme(theme);
             App.CurrentApp.MainWindow?.ApplyTheme(theme);
         }
+    }
+
+    private void FontSearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        FontSearchBox.ItemsSource = FontHelper.FilterFonts(FontSearchBox.Text);
+        FontSearchBox.IsSuggestionListOpen = true;
+    }
+
+    private void FontSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (_suppressAppearanceEvents) return;
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+        {
+            sender.ItemsSource = FontHelper.FilterFonts(sender.Text);
+            sender.IsSuggestionListOpen = true;
+        }
+    }
+
+    private void FontSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is FontOption opt)
+        {
+            ApplyFontSelection(opt.FamilyName);
+        }
+    }
+
+    private void FontSearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is FontOption opt)
+        {
+            ApplyFontSelection(opt.FamilyName);
+            return;
+        }
+
+        var query = args.QueryText?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(query))
+        {
+            ApplyFontSelection(string.Empty);
+            return;
+        }
+
+        var matches = FontHelper.FilterFonts(query);
+        var exact = matches.FirstOrDefault(m => m.FamilyName.Equals(query, StringComparison.OrdinalIgnoreCase));
+        var target = exact ?? matches.FirstOrDefault();
+        if (target is not null)
+        {
+            ApplyFontSelection(target.FamilyName);
+        }
+    }
+
+    private void ResetFontButton_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyFontSelection(string.Empty);
+    }
+
+    private void ApplyFontSelection(string familyName)
+    {
+        _suppressAppearanceEvents = true;
+        try
+        {
+            FontSearchBox.Text = familyName;
+            FontSearchBox.IsSuggestionListOpen = false;
+            ResetFontButton.IsEnabled = !string.IsNullOrWhiteSpace(familyName);
+        }
+        finally
+        {
+            _suppressAppearanceEvents = false;
+        }
+
+        App.CurrentApp.DataService.SetCustomFontFamily(familyName);
+        App.CurrentApp.MainWindow?.ApplyFont(familyName);
     }
 
     private void ShowPasskeyResult(string text, bool isError = false)

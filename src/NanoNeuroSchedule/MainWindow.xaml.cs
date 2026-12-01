@@ -49,9 +49,11 @@ public sealed partial class MainWindow : Window
         RootContainer.Loaded += (_, _) =>
         {
             ApplyTheme(App.CurrentApp.DataService.Store.AppTheme);
+            ApplyFont(App.CurrentApp.DataService.Store.CustomFontFamily);
             UpdateTitleBarMetrics();
             UpdateTimerCapsule();
         };
+        ContentFrame.Navigated += (_, _) => ApplyCurrentFontToFrame();
         RootContainer.ActualThemeChanged += (_, _) =>
         {
             WindowHelper.ApplyTitleBarColors(this, RootContainer.ActualTheme);
@@ -101,6 +103,43 @@ public sealed partial class MainWindow : Window
         RootContainer.RequestedTheme = Ui.ParseTheme(theme);
         WindowHelper.ApplyTitleBarColors(this, RootContainer.ActualTheme);
         App.CurrentApp.SyncMiniTimerTheme();
+    }
+
+    public void ApplyFont(string? fontFamilyName)
+    {
+        var hasCustom = !string.IsNullOrWhiteSpace(fontFamilyName);
+        var uiFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultUiFontSource);
+        var displayFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultDisplayFontSource);
+
+        Application.Current.Resources["ContentControlThemeFontFamily"] = uiFont;
+        Application.Current.Resources["DisplayFontFamily"] = displayFont;
+
+        RootNavView.FontFamily = uiFont;
+        GlobalDetailDrawer.FontFamily = uiFont;
+        if (ContentFrame.Content is Control pageCtrl)
+        {
+            pageCtrl.FontFamily = uiFont;
+        }
+
+        FontHelper.ApplyFontToTree(RootContainer, uiFont, displayFont);
+        App.CurrentApp.SyncMiniTimerFont();
+    }
+
+    private void ApplyCurrentFontToFrame()
+    {
+        var fontName = App.CurrentApp.DataService.Store.CustomFontFamily;
+        var hasCustom = !string.IsNullOrWhiteSpace(fontName);
+        var uiFont = new FontFamily(hasCustom ? fontName : FontHelper.DefaultUiFontSource);
+        var displayFont = new FontFamily(hasCustom ? fontName : FontHelper.DefaultDisplayFontSource);
+
+        if (ContentFrame.Content is Control pageCtrl)
+        {
+            pageCtrl.FontFamily = uiFont;
+        }
+        if (ContentFrame.Content is DependencyObject dobj)
+        {
+            DispatcherQueue.TryEnqueue(() => FontHelper.ApplyFontToTree(dobj, uiFont, displayFont));
+        }
     }
 
     private void UpdateTitleBarMetrics()

@@ -1,0 +1,171 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace NanoNeuroSchedule.Helpers;
+
+public sealed record FontOption(string DisplayName, string FamilyName)
+{
+    public override string ToString() => DisplayName;
+}
+
+public static class FontHelper
+{
+    public const string DefaultUiFontSource = "Segoe UI Variable Text, Segoe UI";
+    public const string DefaultDisplayFontSource = "Segoe UI Variable Display, Segoe UI";
+
+    private static List<string>? _cachedFonts;
+
+    public static IReadOnlyList<string> GetInstalledFontFamilies()
+    {
+        if (_cachedFonts is not null) return _cachedFonts;
+
+        var set = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        var hdc = GetDC(IntPtr.Zero);
+        try
+        {
+            var logFont = new LOGFONTW
+            {
+                lfCharSet = DEFAULT_CHARSET
+            };
+
+            EnumFontFamiliesExW(hdc, ref logFont, (ref LOGFONTW lpelfe, IntPtr _, uint _, IntPtr _) =>
+            {
+                var name = lpelfe.lfFaceName?.Trim();
+                if (!string.IsNullOrEmpty(name) && !name.StartsWith('@'))
+                {
+                    set.Add(name);
+                }
+                return 1;
+            }, IntPtr.Zero, 0);
+        }
+        finally
+        {
+            if (hdc != IntPtr.Zero)
+            {
+                ReleaseDC(IntPtr.Zero, hdc);
+            }
+        }
+
+        _cachedFonts = set
+            .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        return _cachedFonts;
+    }
+
+    public static List<FontOption> FilterFonts(string? query)
+    {
+        var all = GetInstalledFontFamilies();
+        var results = new List<FontOption>();
+        var q = query?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrEmpty(q))
+        {
+            results.Add(new FontOption("默认字体 (Segoe UI Variable)", string.Empty));
+            foreach (var name in all)
+            {
+                results.Add(new FontOption(name, name));
+            }
+            return results;
+        }
+
+        if ("默认字体".Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            "default".Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            "segoe".Contains(q, StringComparison.OrdinalIgnoreCase))
+        {
+            results.Add(new FontOption("默认字体 (Segoe UI Variable)", string.Empty));
+        }
+
+        var prefixMatches = all.Where(n => n.StartsWith(q, StringComparison.OrdinalIgnoreCase));
+        var substringMatches = all.Where(n =>
+            !n.StartsWith(q, StringComparison.OrdinalIgnoreCase) &&
+            n.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var name in prefixMatches.Concat(substringMatches))
+        {
+            results.Add(new FontOption(name, name));
+        }
+
+        return results;
+    }
+
+    public static void ApplyFontToTree(DependencyObject root, FontFamily uiFont, FontFamily displayFont)
+    {
+        if (root is null) return;
+
+        if (root is FontIcon) return;
+
+        if (root is FrameworkElement fe)
+        {
+            if (string.Equals(fe.Tag as string, "MonoFont", StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
+        if (root is TextBlock tb)
+        {
+            var currentSrc = tb.FontFamily?.Source ?? string.Empty;
+            if (!IsMonoOrIconFont(currentSrc))
+            {
+                tb.FontFamily = tb.FontSize >= 24 ? displayFont : uiFont;
+            }
+        }
+        else if (root is Control ctrl)
+        {
+            var currentSrc = ctrl.FontFamily?.Source ?? string.Empty;
+            if (!IsMonoOrIconFont(currentSrc))
+            {
+                ctrl.FontFamily = uiFont;
+            }
+        }
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            ApplyFontToTree(child, uiFont, displayFont);
+        }
+    }
+
+    private static bool IsMonoOrIconFont(string source) =>
+        source.Contains("Cascadia Mono", StringComparison.OrdinalIgnoreCase) ||
+        source.Contains("Consolas", StringComparison.OrdinalIgnoreCase) ||
+        source.Contains("Segoe Fluent Icons", StringComparison.OrdinalIgnoreCase) ||
+        source.Contains("Segoe MDL2 Assets", StringComparison.OrdinalIgnoreCase);
+
+    private const byte DEFAULT_CHARSET = 1;
+    private const int LF_FACESIZE = 32;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct LOGFONTW
+    {
+        public int lfHeight;
+        public int lfWidth;
+        public int lfEscapement;
+        public int lfOrientation;
+        public int lfWeight;
+        public byte lfItalic;
+        public byte lfUnderline;
+        public byte lfStrikeOut;
+        public byte lfCharSet;
+        public byte lfOutPrecision;
+        public byte lfClipPrecision;
+        public byte lfQuality;
+        public byte lfPitchAndFamily;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = LF_FACESIZE)]
+        public string lfFaceName;
+    }
+
+    private delegate int EnumFontFamExProc(ref LOGFONTW lpelfe, IntPtr lpntme, uint fontType, IntPtr lParam);
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int EnumFontFamiliesExW(IntPtr hdc, ref LOGFONTW lpLogfont, EnumFontFamExProc lpProc, IntPtr lParam, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+}
