@@ -1,24 +1,57 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Models;
 using NanoNeuroSchedule.Services;
 using NanoNeuroSchedule.Views;
+using Windows.Foundation;
+using Windows.Graphics;
+using Windows.System;
 
 namespace NanoNeuroSchedule;
 
 public sealed partial class MainWindow : Window
 {
     private bool _allowForcedClose;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _toastTimer;
 
     public MainWindow()
     {
         InitializeComponent();
 
+        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+
+        WindowHelper.ResizeAndCenter(this, 1200, 800);
+        WindowHelper.TrySetAppIcon(this);
+
         var appWindow = WindowHelper.GetAppWindow(this);
-        appWindow.Resize(new Windows.Graphics.SizeInt32(1180, 760));
         appWindow.Closing += OnAppWindowClosing;
+
+        _toastTimer = DispatcherQueue.CreateTimer();
+        _toastTimer.Interval = TimeSpan.FromSeconds(4);
+        _toastTimer.IsRepeating = false;
+        _toastTimer.Tick += (_, _) => HideToast();
+
+        RootContainer.Loaded += (_, _) =>
+        {
+            ApplyTheme(App.CurrentApp.DataService.Store.AppTheme);
+            UpdateTitleBarMetrics();
+            UpdateTimerCapsule();
+        };
+        RootContainer.ActualThemeChanged += (_, _) =>
+        {
+            WindowHelper.ApplyTitleBarColors(this, RootContainer.ActualTheme);
+        };
+        AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarMetrics();
+        TitleTimerCapsuleButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
 
         var timer = App.CurrentApp.FocusTimerService;
         timer.StateChanged += OnFocusTimerStateChanged;
@@ -27,6 +60,57 @@ public sealed partial class MainWindow : Window
 
         RootNavView.SelectedItem = RootNavView.MenuItems[0];
         NavigateToTag("tasks");
+    }
+
+    public void ApplyTheme(string theme)
+    {
+        RootContainer.RequestedTheme = Ui.ParseTheme(theme);
+        WindowHelper.ApplyTitleBarColors(this, RootContainer.ActualTheme);
+        App.CurrentApp.SyncMiniTimerTheme();
+    }
+
+    private void UpdateTitleBarMetrics()
+    {
+        if (RootContainer.XamlRoot is null) return;
+        var scale = RootContainer.XamlRoot.RasterizationScale;
+        if (scale <= 0) scale = 1.0;
+
+        var titleBar = WindowHelper.GetAppWindow(this).TitleBar;
+        if (titleBar.RightInset > 0)
+        {
+            RightPaddingColumn.Width = new GridLength(titleBar.RightInset / scale);
+        }
+        UpdateTitleBarPassthrough();
+    }
+
+    private void UpdateTitleBarPassthrough()
+    {
+        try
+        {
+            if (RootContainer.XamlRoot is null) return;
+            var appWindow = WindowHelper.GetAppWindow(this);
+            var nonClient = InputNonClientPointerSource.GetForWindowId(appWindow.Id);
+
+            if (TitleTimerCapsuleButton.Visibility != Visibility.Visible || TitleTimerCapsuleButton.ActualWidth <= 0)
+            {
+                nonClient.ClearRegionRects(NonClientRegionKind.Passthrough);
+                return;
+            }
+
+            var scale = RootContainer.XamlRoot.RasterizationScale;
+            var transform = TitleTimerCapsuleButton.TransformToVisual(null);
+            var bounds = transform.TransformBounds(new Rect(0, 0, TitleTimerCapsuleButton.ActualWidth, TitleTimerCapsuleButton.ActualHeight));
+            var rect = new RectInt32(
+                (int)Math.Floor(bounds.X * scale),
+                (int)Math.Floor(bounds.Y * scale),
+                (int)Math.Ceiling(bounds.Width * scale),
+                (int)Math.Ceiling(bounds.Height * scale));
+            nonClient.SetRegionRects(NonClientRegionKind.Passthrough, [rect]);
+        }
+        catch
+        {
+            // Passthrough is optional enhancement; ignore on unsupported configurations.
+        }
     }
 
     public void ForceClose()
@@ -40,7 +124,7 @@ public sealed partial class MainWindow : Window
         if (!_allowForcedClose && App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
         {
             args.Cancel = true;
-            UnlockFeedbackText.Text = "强制全屏已锁定：请通过 Passkey 或 6 位密码验证后解除，再关闭窗口。";
+            SetUnlockFeedback("强制全屏已锁定，请通过 Passkey 或 6 位密码验证后解除。", isError: true);
             return;
         }
 
@@ -49,10 +133,30 @@ public sealed partial class MainWindow : Window
 
     public void ShowBanner(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
     {
+        _toastTimer.Stop();
         GlobalInfoBar.Title = title;
         GlobalInfoBar.Message = message;
         GlobalInfoBar.Severity = severity;
         GlobalInfoBar.IsOpen = true;
+        ToastHost.Visibility = Visibility.Visible;
+
+        if (severity != InfoBarSeverity.Error)
+        {
+            _toastTimer.Start();
+        }
+    }
+
+    private void HideToast()
+    {
+        _toastTimer.Stop();
+        GlobalInfoBar.IsOpen = false;
+        ToastHost.Visibility = Visibility.Collapsed;
+    }
+
+    private void GlobalInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        _toastTimer.Stop();
+        ToastHost.Visibility = Visibility.Collapsed;
     }
 
     public void NavigateToTag(string tag, object? parameter = null)
@@ -69,7 +173,6 @@ public sealed partial class MainWindow : Window
 
         if (targetType is null) return;
 
-        // Sync NavigationView selection without re-triggering duplicate navigation if needed
         if (tag == "settings")
         {
             RootNavView.SelectedItem = RootNavView.SettingsItem;
@@ -89,7 +192,7 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        ContentFrame.Navigate(targetType, parameter);
+        ContentFrame.Navigate(targetType, parameter, new EntranceNavigationTransitionInfo());
     }
 
     public void NavigateToFocusWithTask(Guid taskId)
@@ -140,11 +243,11 @@ public sealed partial class MainWindow : Window
                 var taskId = cmd.GetGuidParam("id");
                 if (taskId.HasValue && data.ToggleTaskCompleted(taskId.Value, forceValue: true))
                 {
-                    ShowBanner("URI 核销成功", $"已将任务 {taskId.Value} 标记为完成。", InfoBarSeverity.Success);
+                    ShowBanner("URI 完成任务", $"已将任务 {taskId.Value} 标记为完成。", InfoBarSeverity.Success);
                 }
                 else
                 {
-                    ShowBanner("URI 核销失败", "未找到对应的任务 ID。", InfoBarSeverity.Warning);
+                    ShowBanner("URI 操作失败", "未找到对应的任务 ID。", InfoBarSeverity.Warning);
                 }
                 break;
             }
@@ -196,7 +299,7 @@ public sealed partial class MainWindow : Window
                 var dt = cmd.GetDateTimeOffsetParam("week");
                 DateOnly? weekDate = dt.HasValue ? DateOnly.FromDateTime(dt.Value.LocalDateTime) : null;
                 NavigateToTag("deadline", weekDate);
-                ShowBanner("URI 导航", "已打开 Deadline 展示。", InfoBarSeverity.Success);
+                ShowBanner("URI 导航", "已打开 Deadline 视图。", InfoBarSeverity.Success);
                 break;
             }
 
@@ -216,7 +319,7 @@ public sealed partial class MainWindow : Window
         {
             if (ContentFrame.CurrentSourcePageType != typeof(SettingsUriPage))
             {
-                ContentFrame.Navigate(typeof(SettingsUriPage));
+                ContentFrame.Navigate(typeof(SettingsUriPage), null, new EntranceNavigationTransitionInfo());
             }
             return;
         }
@@ -234,13 +337,40 @@ public sealed partial class MainWindow : Window
 
             if (expected is not null && ContentFrame.CurrentSourcePageType != expected)
             {
-                ContentFrame.Navigate(expected);
+                ContentFrame.Navigate(expected, null, new EntranceNavigationTransitionInfo());
             }
+        }
+    }
+
+    private void TitleTimerCapsuleButton_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateToTag("focus");
+    }
+
+    private void UpdateTimerCapsule()
+    {
+        var timer = App.CurrentApp.FocusTimerService;
+        bool midSession = timer.IsRunning || (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero);
+        bool show = midSession && !timer.IsForcedFullscreenLocked;
+
+        var prevVis = TitleTimerCapsuleButton.Visibility;
+        TitleTimerCapsuleButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            TitleTimerText.Text = timer.FormattedRemaining;
+            TitleTimerStateText.Text = "已暂停";
+            TitleTimerStateText.Visibility = timer.IsRunning ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        if (prevVis != TitleTimerCapsuleButton.Visibility)
+        {
+            DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
         }
     }
 
     private void OnFocusTimerStateChanged(object? sender, EventArgs e)
     {
+        UpdateTimerCapsule();
         if (ForcedFullscreenOverlay.Visibility == Visibility.Visible)
         {
             RefreshLockOverlayUi();
@@ -252,13 +382,16 @@ public sealed partial class MainWindow : Window
         WindowHelper.SetFullScreen(this, isLocked);
         ForcedFullscreenOverlay.Visibility = isLocked ? Visibility.Visible : Visibility.Collapsed;
         MainShellGrid.Visibility = isLocked ? Visibility.Collapsed : Visibility.Visible;
+        AppTitleBar.Visibility = isLocked ? Visibility.Collapsed : Visibility.Visible;
+        UpdateTimerCapsule();
 
         if (isLocked)
         {
             UnlockPinBox.Password = string.Empty;
-            UnlockFeedbackText.Text = App.CurrentApp.SecurityAuthService.HasRegisteredPasskey
-                ? "已绑定 Passkey，也可使用 6 位数字密码解锁。"
-                : "尚未绑定 Passkey，请使用 6 位数字密码解锁（初始默认密码 123456）。";
+            var msg = App.CurrentApp.SecurityAuthService.HasRegisteredPasskey
+                ? "可使用 Passkey 或 6 位数字密码解锁。"
+                : "尚未绑定 Passkey，请使用 6 位数字密码解锁（默认 123456）。";
+            SetUnlockFeedback(msg, isError: false);
             RefreshLockOverlayUi();
         }
     }
@@ -268,25 +401,48 @@ public sealed partial class MainWindow : Window
         ShowBanner("番茄钟完成", "本轮计时已结束！", InfoBarSeverity.Success);
     }
 
+    private void SetUnlockFeedback(string text, bool isError)
+    {
+        UnlockFeedbackText.Text = text;
+        UnlockFeedbackText.Style = Ui.S(isError ? "MetaDangerTextStyle" : "MetaTextStyle");
+    }
+
     private void RefreshLockOverlayUi()
     {
         var timer = App.CurrentApp.FocusTimerService;
         LockCountdownText.Text = timer.FormattedRemaining;
-        LockTogglePauseButton.Content = timer.IsRunning ? "暂停" : "继续";
+        LockProgressRing.Value = timer.ProgressPercent;
+        LockPhaseText.Text = timer.Phase switch
+        {
+            PomodoroPhase.Work => timer.IsRunning ? "专注中" : "已暂停",
+            PomodoroPhase.ShortBreak => "短休息",
+            PomodoroPhase.LongBreak => "长休息",
+            _ => "专注中"
+        };
+
+        LockTogglePauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
+        ToolTipService.SetToolTip(LockTogglePauseButton, timer.IsRunning ? "暂停" : "继续");
 
         var task = timer.CurrentFocusTask;
         if (task is not null)
         {
+            var folder = App.CurrentApp.DataService.GetFolderById(task.FolderId);
+            LockFocusTaskDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
+            LockFocusTaskDot.Visibility = Visibility.Visible;
             LockFocusTaskTitleText.Text = task.Title;
-            var folder = App.CurrentApp.DataService.GetFolderName(task.FolderId);
-            var ddl = task.Deadline.HasValue ? task.Deadline.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "无 DDL";
-            LockFocusTaskMetaText.Text = $"文件夹：{folder}  |  Deadline：{ddl}  |  状态：{(task.IsCompleted ? "已完成" : "进行中")}";
+
+            var folderName = folder?.Name ?? "未分类";
+            var ddlPart = task.Deadline.HasValue
+                ? $"截止 {Ui.RelativeDateTimeText(task.Deadline.Value)} · {Ui.RemainingDescription(task)}"
+                : "无截止时间";
+            LockFocusTaskMetaText.Text = $"{folderName} · {ddlPart}";
             LockCompleteTaskButton.IsEnabled = !task.IsCompleted;
         }
         else
         {
+            LockFocusTaskDot.Visibility = Visibility.Collapsed;
             LockFocusTaskTitleText.Text = "未选择专注项目";
-            LockFocusTaskMetaText.Text = "可在专注模式中选择任意待办任务进行绑定。";
+            LockFocusTaskMetaText.Text = "保持专注，完成当前目标";
             LockCompleteTaskButton.IsEnabled = false;
         }
     }
@@ -302,13 +458,13 @@ public sealed partial class MainWindow : Window
         if (task is null) return;
         App.CurrentApp.DataService.ToggleTaskCompleted(task.Id, forceValue: true);
         RefreshLockOverlayUi();
-        UnlockFeedbackText.Text = $"任务「{task.Title}」已核销完成！";
+        SetUnlockFeedback($"任务「{task.Title}」已完成。", isError: false);
     }
 
     private async void UnlockWithPasskeyButton_Click(object sender, RoutedEventArgs e)
     {
         UnlockWithPasskeyButton.IsEnabled = false;
-        UnlockFeedbackText.Text = "正在调用 Windows WebAuthn Passkey 验证...";
+        SetUnlockFeedback("正在调用 Windows Hello / Passkey 验证...", isError: false);
         try
         {
             var hwnd = WindowHelper.GetWindowHandle(this);
@@ -320,7 +476,7 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                UnlockFeedbackText.Text = result.Message;
+                SetUnlockFeedback(result.Message, isError: true);
             }
         }
         finally
@@ -329,7 +485,17 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void UnlockWithPinButton_Click(object sender, RoutedEventArgs e)
+    private void UnlockPinBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            TryUnlockWithPin();
+        }
+    }
+
+    private void UnlockWithPinButton_Click(object sender, RoutedEventArgs e) => TryUnlockWithPin();
+
+    private void TryUnlockWithPin()
     {
         var pin = UnlockPinBox.Password;
         if (App.CurrentApp.SecurityAuthService.VerifyPin(pin))
@@ -340,7 +506,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            UnlockFeedbackText.Text = "6 位密码不正确，请重试。";
+            SetUnlockFeedback("6 位密码不正确，请重试。", isError: true);
         }
     }
 }

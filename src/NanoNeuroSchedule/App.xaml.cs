@@ -68,7 +68,12 @@ public partial class App : Application
     {
         var taskTitle = FocusTimerService.CurrentFocusTask?.Title ?? "未指定专注项目";
         var status = FocusTimerService.IsRunning ? "专注中" : "已暂停";
-        return $"🍅 {FocusTimerService.FormattedRemaining} ({status}) - {taskTitle}";
+        return $"NanoNeuro · {FocusTimerService.FormattedRemaining} ({status}) - {taskTitle}";
+    }
+
+    public void SyncMiniTimerTheme()
+    {
+        _miniTimerWindow?.ApplyTheme(DataService.Store.AppTheme);
     }
 
     public void MinimizeToTray()
