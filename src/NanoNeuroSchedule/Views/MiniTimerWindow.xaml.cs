@@ -18,8 +18,8 @@ public sealed partial class MiniTimerWindow : Window
         SetTitleBar(MiniTitleBar);
         WindowHelper.TrySetAppIcon(this);
 
+        WindowHelper.ResizeDip(this, 320, 132);
         var appWindow = WindowHelper.GetAppWindow(this);
-        appWindow.Resize(new Windows.Graphics.SizeInt32(320, 132));
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsAlwaysOnTop = true;

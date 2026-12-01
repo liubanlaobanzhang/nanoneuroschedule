@@ -23,20 +23,52 @@ public static class WindowHelper
         return AppWindow.GetFromWindowId(windowId);
     }
 
-    public static void ResizeAndCenter(Window window, int width, int height)
+    public static double GetDpiScale(Window window)
+    {
+        try
+        {
+            var dpi = GetDpiForWindow(GetWindowHandle(window));
+            return dpi > 0 ? dpi / 96.0 : 1.0;
+        }
+        catch
+        {
+            return 1.0;
+        }
+    }
+
+    /// <summary>
+    /// Resizes window using logical DIP dimensions adapted to monitor DPI and clamped to the DisplayArea work area.
+    /// </summary>
+    public static void ResizeDip(Window window, int logicalWidth, int logicalHeight, bool center = false)
     {
         var appWindow = GetAppWindow(window);
-        appWindow.Resize(new SizeInt32(width, height));
+        var scale = GetDpiScale(window);
+        int physWidth = (int)Math.Round(logicalWidth * scale);
+        int physHeight = (int)Math.Round(logicalHeight * scale);
 
         var displayArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary);
         if (displayArea is not null)
         {
             var work = displayArea.WorkArea;
-            var x = work.X + Math.Max(0, (work.Width - width) / 2);
-            var y = work.Y + Math.Max(0, (work.Height - height) / 2);
-            appWindow.Move(new PointInt32(x, y));
+            physWidth = Math.Min(physWidth, (int)Math.Floor(work.Width * 0.94));
+            physHeight = Math.Min(physHeight, (int)Math.Floor(work.Height * 0.94));
+            appWindow.Resize(new SizeInt32(physWidth, physHeight));
+
+            if (center)
+            {
+                var x = work.X + Math.Max(0, (work.Width - physWidth) / 2);
+                var y = work.Y + Math.Max(0, (work.Height - physHeight) / 2);
+                appWindow.Move(new PointInt32(x, y));
+            }
+        }
+        else
+        {
+            appWindow.Resize(new SizeInt32(physWidth, physHeight));
         }
     }
+
+    public static void ResizeAndCenter(Window window, int logicalWidth, int logicalHeight) =>
+        ResizeDip(window, logicalWidth, logicalHeight, center: true);
 
     public static void TrySetAppIcon(Window window)
     {
@@ -118,6 +150,9 @@ public static class WindowHelper
         SetForegroundWindow(hwnd);
         window.Activate();
     }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
