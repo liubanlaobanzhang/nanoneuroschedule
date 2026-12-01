@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <ScrollViewer>
-        <Grid Padding="24,16,24,24" RowSpacing="16">
+        <Grid Padding="32,24,32,32" RowSpacing="20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -167,11 +167,12 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" Spacing="4">
+                                        <StackPanel Grid.Column="0" Spacing="6">
                                             <TextBlock
                                                 x:Name="FocusTaskTitleText"
                                                 Text=""
                                                 Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                LineHeight="23"
                                                 TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -189,6 +190,7 @@
                                                 x:Name="FocusTaskNotesText"
                                                 Text=""
                                                 Style="{StaticResource MetaTextStyle}"
+                                                LineHeight="20"
                                                 MaxLines="3"
                                                 TextWrapping="Wrap"
                                                 TextTrimming="WordEllipsis"
@@ -289,7 +291,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xEA18;" FontSize="16" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock Text="解锁安全" />
                                     <TextBlock
                                         x:Name="AuthStatusSummaryText"

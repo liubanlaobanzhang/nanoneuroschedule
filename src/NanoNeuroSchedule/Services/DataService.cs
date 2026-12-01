@@ -321,7 +321,7 @@ public sealed class DataService
         return true;
     }
 
-    public bool ToggleTaskCompleted(Guid taskId, bool? forceValue = null)
+    public bool ToggleTaskCompleted(Guid taskId, bool? forceValue = null, bool suppressCompletionSound = false)
     {
         var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
         if (task is null) return false;
@@ -331,7 +331,7 @@ public sealed class DataService
         task.IsCompleted = next;
         task.CompletedAt = next ? DateTimeOffset.Now : null;
         Save();
-        if (!wasCompleted && next)
+        if (!suppressCompletionSound && !wasCompleted && next)
         {
             TaskCompleted?.Invoke(this, task);
         }

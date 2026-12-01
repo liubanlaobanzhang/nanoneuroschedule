@@ -5,70 +5,82 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="番茄钟">
 
-    <Grid x:Name="MiniRootGrid">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="32" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid
+        x:Name="MiniRootGrid"
+        Background="Transparent"
+        Padding="12,10,10,10"
+        ColumnSpacing="10"
+        PointerPressed="MiniRootGrid_PointerPressed">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
 
-        <!-- Custom Draggable Title Bar -->
-        <Grid x:Name="MiniTitleBar" Grid.Row="0" Background="Transparent" Padding="12,0,46,0">
+        <ProgressRing
+            x:Name="MiniProgressRing"
+            Grid.Column="0"
+            Width="34"
+            Height="34"
+            Style="{StaticResource FocusProgressRingStyle}"
+            Value="0"
+            VerticalAlignment="Center" />
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <FontIcon Style="{StaticResource IconFocusStyle}" Glyph="&#xE916;" FontSize="12" />
-                <TextBlock
-                    x:Name="MiniPhaseText"
-                    Text="专注中"
-                    Style="{StaticResource MetaTextStyle}"
-                    VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Compact Timer Body -->
-        <Grid Grid.Row="1" Padding="14,4,12,12" ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <ProgressRing
-                x:Name="MiniProgressRing"
-                Grid.Column="0"
-                Width="40"
-                Height="40"
-                Style="{StaticResource FocusProgressRingStyle}"
-                Value="0"
-                VerticalAlignment="Center" />
-
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <TextBlock
                     x:Name="MiniTimeText"
                     Text="25:00"
                     FontFamily="{StaticResource DisplayFontFamily}"
-                    FontSize="26"
+                    FontSize="22"
                     FontWeight="SemiBold"
-                    TextLineBounds="Tight" />
+                    LineHeight="26" />
                 <TextBlock
-                    x:Name="MiniTaskTitleText"
-                    Text="未指定专注项目"
-                    Style="{StaticResource MetaTextStyle}" />
+                    x:Name="MiniPhaseText"
+                    Text="专注中"
+                    Style="{StaticResource MetaTextStyle}"
+                    FontSize="11"
+                    LineHeight="16"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,2" />
             </StackPanel>
+            <TextBlock
+                x:Name="MiniTaskTitleText"
+                Text="未指定专注项目"
+                Style="{StaticResource MetaTextStyle}"
+                FontSize="11.5"
+                LineHeight="17"
+                TextTrimming="CharacterEllipsis" />
+        </StackPanel>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Button
-                    x:Name="MiniStartPauseButton"
-                    Style="{StaticResource IconButtonStyle}"
-                    Click="MiniStartPauseButton_Click"
-                    ToolTipService.ToolTip="开始 / 暂停">
-                    <FontIcon x:Name="MiniStartPauseIcon" Style="{StaticResource IconAccentStyle}" Glyph="&#xE768;" FontSize="14" />
-                </Button>
-                <Button
-                    Style="{StaticResource IconButtonStyle}"
-                    Click="MiniRestoreButton_Click"
-                    ToolTipService.ToolTip="回到主窗口">
-                    <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="14" />
-                </Button>
-            </StackPanel>
-        </Grid>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <Button
+                x:Name="MiniStartPauseButton"
+                Style="{StaticResource IconButtonStyle}"
+                Width="28"
+                Height="28"
+                Click="MiniStartPauseButton_Click"
+                ToolTipService.ToolTip="开始 / 暂停">
+                <FontIcon x:Name="MiniStartPauseIcon" Style="{StaticResource IconAccentStyle}" Glyph="&#xE768;" FontSize="13" />
+            </Button>
+            <Button
+                x:Name="MiniRestoreButton"
+                Style="{StaticResource IconButtonStyle}"
+                Width="28"
+                Height="28"
+                Click="MiniRestoreButton_Click"
+                ToolTipService.ToolTip="回到主窗口">
+                <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="13" />
+            </Button>
+            <Button
+                x:Name="MiniCloseButton"
+                Style="{StaticResource IconButtonStyle}"
+                Width="28"
+                Height="28"
+                Click="MiniCloseButton_Click"
+                ToolTipService.ToolTip="关闭小窗">
+                <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="11" />
+            </Button>
+        </StackPanel>
     </Grid>
 </Window>

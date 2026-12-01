@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Services;
@@ -9,19 +12,27 @@ namespace NanoNeuroSchedule.Views;
 
 public sealed partial class MiniTimerWindow : Window
 {
+    private const uint WM_NCLBUTTONDOWN = 0x00A1;
+    private const int HTCAPTION = 2;
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
     public MiniTimerWindow()
     {
         InitializeComponent();
 
         SystemBackdrop = new DesktopAcrylicBackdrop();
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(MiniTitleBar);
         WindowHelper.TrySetAppIcon(this);
 
-        WindowHelper.ResizeDip(this, 320, 132);
+        WindowHelper.ResizeDip(this, 276, 76);
         var appWindow = WindowHelper.GetAppWindow(this);
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
+            presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
             presenter.IsAlwaysOnTop = true;
             presenter.IsMaximizable = false;
             presenter.IsMinimizable = false;
@@ -48,9 +59,8 @@ public sealed partial class MiniTimerWindow : Window
 
     public void ApplyFont(string? fontFamilyName)
     {
-        var hasCustom = !string.IsNullOrWhiteSpace(fontFamilyName);
-        var uiFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultUiFontSource);
-        var displayFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultDisplayFontSource);
+        var uiFont = FontHelper.CreateSafeFontFamily(fontFamilyName, FontHelper.DefaultUiFontSource);
+        var displayFont = FontHelper.CreateSafeFontFamily(fontFamilyName, FontHelper.DefaultDisplayFontSource);
         FontHelper.ApplyFontToTree(MiniRootGrid, uiFont, displayFont);
     }
 
@@ -67,7 +77,7 @@ public sealed partial class MiniTimerWindow : Window
 
         MiniPhaseText.Text = timer.Phase switch
         {
-            PomodoroPhase.Work => timer.IsRunning ? "专注中" : "已暂停",
+            PomodoroPhase.Work => timer.IsRunning ? "专注中" : "专注",
             PomodoroPhase.ShortBreak => "短休息",
             PomodoroPhase.LongBreak => "长休息",
             _ => "番茄钟"
@@ -78,6 +88,17 @@ public sealed partial class MiniTimerWindow : Window
         ToolTipService.SetToolTip(MiniStartPauseButton, timer.IsRunning ? "暂停" : "开始");
     }
 
+    private void MiniRootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (TaskRowFactory.IsInsideButtonBase(e.OriginalSource as DependencyObject, MiniRootGrid)) return;
+        var point = e.GetCurrentPoint(MiniRootGrid);
+        if (point.Properties.IsLeftButtonPressed)
+        {
+            ReleaseCapture();
+            SendMessage(WindowHelper.GetWindowHandle(this), WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        }
+    }
+
     private void MiniStartPauseButton_Click(object sender, RoutedEventArgs e)
     {
         App.CurrentApp.FocusTimerService.ToggleStartPause();
@@ -86,5 +107,10 @@ public sealed partial class MiniTimerWindow : Window
     private void MiniRestoreButton_Click(object sender, RoutedEventArgs e)
     {
         App.CurrentApp.RestoreFromTray();
+    }
+
+    private void MiniCloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
     }
 }

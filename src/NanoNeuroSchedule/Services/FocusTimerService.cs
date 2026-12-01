@@ -12,11 +12,14 @@ public enum PomodoroPhase
 
 public sealed class FocusTimerService
 {
+    public const int PomodorosBeforeLongBreak = 4;
+
     private readonly DataService _dataService;
     private readonly DispatcherQueue _dispatcherQueue;
     private readonly DispatcherQueueTimer _timer;
 
     public PomodoroPhase Phase { get; private set; } = PomodoroPhase.Work;
+    public PomodoroPhase LastCompletedPhase { get; private set; } = PomodoroPhase.Work;
     public TimeSpan TotalDuration { get; private set; }
     public TimeSpan Remaining { get; private set; }
     public bool IsRunning { get; private set; }
@@ -113,7 +116,8 @@ public sealed class FocusTimerService
             ApplyPhaseDuration(Phase);
         }
 
-        var useForcedFullscreen = enableForcedFullscreenOverride ?? _dataService.Store.FocusSettings.EnableForcedFullscreen;
+        var useForcedFullscreen = enableForcedFullscreenOverride
+            ?? (Phase == PomodoroPhase.Work && _dataService.Store.FocusSettings.EnableForcedFullscreen);
         IsRunning = true;
         _timer.Start();
 
@@ -177,6 +181,13 @@ public sealed class FocusTimerService
         RaiseStateChanged();
     }
 
+    private PomodoroPhase GetNextPhase(PomodoroPhase completedPhase) =>
+        completedPhase == PomodoroPhase.Work
+            ? (CompletedPomodorosToday > 0 && CompletedPomodorosToday % PomodorosBeforeLongBreak == 0
+                ? PomodoroPhase.LongBreak
+                : PomodoroPhase.ShortBreak)
+            : PomodoroPhase.Work;
+
     private void OnTimerTick(DispatcherQueueTimer sender, object args)
     {
         if (!IsRunning) return;
@@ -184,11 +195,12 @@ public sealed class FocusTimerService
         Remaining -= TimeSpan.FromSeconds(1);
         if (Remaining <= TimeSpan.Zero)
         {
-            Remaining = TimeSpan.Zero;
             IsRunning = false;
             _timer.Stop();
 
-            if (Phase == PomodoroPhase.Work)
+            var finishedPhase = Phase;
+            LastCompletedPhase = finishedPhase;
+            if (finishedPhase == PomodoroPhase.Work)
             {
                 CompletedPomodorosToday++;
             }
@@ -199,7 +211,8 @@ public sealed class FocusTimerService
                 ForcedFullscreenLockChanged?.Invoke(this, false);
             }
 
-            RaiseStateChanged();
+            Phase = GetNextPhase(finishedPhase);
+            ApplyPhaseDuration(Phase);
             PhaseCompleted?.Invoke(this, EventArgs.Empty);
             return;
         }

@@ -94,6 +94,27 @@ public static class Ui
         return btn;
     }
 
+    public static bool TryMatchFolderPrefix(string? input, out FolderItem? folder, out string remainder)
+    {
+        folder = null;
+        remainder = string.Empty;
+        if (string.IsNullOrWhiteSpace(input)) return false;
+
+        int idx = input.IndexOfAny([':', '：']);
+        if (idx <= 0) return false;
+
+        var prefix = input[..idx].Trim();
+        if (string.IsNullOrEmpty(prefix)) return false;
+
+        var match = App.CurrentApp.DataService.Store.Folders.FirstOrDefault(f =>
+            string.Equals(f.Name.Trim(), prefix, StringComparison.OrdinalIgnoreCase));
+        if (match is null) return false;
+
+        folder = match;
+        remainder = input[(idx + 1)..].TrimStart();
+        return true;
+    }
+
     public static Border Dot(Color color, double size = 10) => new()
     {
         Width = size,

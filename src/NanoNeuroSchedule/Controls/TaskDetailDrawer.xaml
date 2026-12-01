@@ -35,7 +35,7 @@
 
             <!-- Drawer Body -->
             <ScrollViewer Grid.Row="1">
-                <StackPanel Spacing="12" Padding="16,0,16,16">
+                <StackPanel Spacing="14" Padding="18,0,18,18">
                     <!-- Title + Complete + Star -->
                     <Border Style="{StaticResource CardStyle}" Padding="12">
                         <Grid ColumnSpacing="8">

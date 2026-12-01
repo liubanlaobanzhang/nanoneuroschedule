@@ -7,6 +7,7 @@ namespace NanoNeuroSchedule.Helpers;
 
 public sealed record FontOption(string DisplayName, string FamilyName)
 {
+    public FontFamily PreviewFontFamily => FontHelper.CreateSafeFontFamily(FamilyName);
     public override string ToString() => DisplayName;
 }
 
@@ -15,22 +16,52 @@ public static class FontHelper
     public const string DefaultUiFontSource = "Segoe UI Variable Text, Segoe UI";
     public const string DefaultDisplayFontSource = "Segoe UI Variable Display, Segoe UI";
 
+    private static readonly Dictionary<string, FontFamily> _fontFamilyCache = new(StringComparer.OrdinalIgnoreCase);
     private static List<string>? _cachedFonts;
+
+    public static FontFamily CreateSafeFontFamily(string? fontSource, string fallbackSource = DefaultUiFontSource)
+    {
+        var fallback = string.IsNullOrWhiteSpace(fallbackSource) ? DefaultUiFontSource : fallbackSource.Trim();
+        var source = string.IsNullOrWhiteSpace(fontSource) ? fallback : fontSource.Trim();
+
+        if (_fontFamilyCache.TryGetValue(source, out var cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            var created = new FontFamily(source);
+            _fontFamilyCache[source] = created;
+            return created;
+        }
+        catch
+        {
+            if (_fontFamilyCache.TryGetValue(fallback, out var cachedFallback))
+            {
+                return cachedFallback;
+            }
+            var fallbackFont = new FontFamily(fallback);
+            _fontFamilyCache[fallback] = fallbackFont;
+            return fallbackFont;
+        }
+    }
 
     public static IReadOnlyList<string> GetInstalledFontFamilies()
     {
         if (_cachedFonts is not null) return _cachedFonts;
 
         var set = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
-        var hdc = GetDC(IntPtr.Zero);
+        var hdc = IntPtr.Zero;
         try
         {
+            hdc = GetDC(IntPtr.Zero);
             var logFont = new LOGFONTW
             {
                 lfCharSet = DEFAULT_CHARSET
             };
 
-            EnumFontFamiliesExW(hdc, ref logFont, (ref LOGFONTW lpelfe, IntPtr _, uint _, IntPtr _) =>
+            EnumFontFamExProc callback = (ref LOGFONTW lpelfe, IntPtr _, uint _, IntPtr _) =>
             {
                 var name = lpelfe.lfFaceName?.Trim();
                 if (!string.IsNullOrEmpty(name) && !name.StartsWith('@'))
@@ -38,7 +69,14 @@ public static class FontHelper
                     set.Add(name);
                 }
                 return 1;
-            }, IntPtr.Zero, 0);
+            };
+
+            EnumFontFamiliesExW(hdc, ref logFont, callback, IntPtr.Zero, 0);
+            GC.KeepAlive(callback);
+        }
+        catch
+        {
+            // Fall back to common Windows UI fonts below if GDI enumeration fails.
         }
         finally
         {
@@ -46,6 +84,15 @@ public static class FontHelper
             {
                 ReleaseDC(IntPtr.Zero, hdc);
             }
+        }
+
+        if (set.Count == 0)
+        {
+            set.Add("Segoe UI Variable Text");
+            set.Add("Segoe UI");
+            set.Add("Microsoft YaHei UI");
+            set.Add("Consolas");
+            set.Add("Cascadia Mono");
         }
 
         _cachedFonts = set

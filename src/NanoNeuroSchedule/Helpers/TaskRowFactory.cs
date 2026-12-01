@@ -26,15 +26,23 @@ public static class TaskRowFactory
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
 
-        var checkBox = Ui.RoundCheck(task.IsCompleted, completed =>
-            data.ToggleTaskCompleted(task.Id, completed));
-
-        // Title + compact metadata
         var titleText = new TextBlock
         {
             Text = task.Title,
             Style = Ui.S(task.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle")
         };
+
+        Border? rowBorder = null;
+        CheckBox checkBox = null!;
+        checkBox = Ui.RoundCheck(task.IsCompleted, completed =>
+            TaskCompletionAnimator.HandleToggle(
+                task.Id,
+                completed,
+                checkBox,
+                titleText,
+                "TaskTitleStyle",
+                "TaskTitleDoneStyle",
+                rowBorder));
 
         var metaPanel = new StackPanel
         {
@@ -179,6 +187,7 @@ public static class TaskRowFactory
             Style = Ui.S(options.IsSelected ? "TaskRowSelectedStyle" : "TaskRowStyle"),
             Child = rowGrid
         };
+        rowBorder = border;
 
         border.PointerEntered += (_, _) =>
         {
@@ -217,13 +226,18 @@ public static class TaskRowFactory
 
         if (options.EnableContextMenu)
         {
-            border.ContextFlyout = BuildContextMenu(task, options.OnDeleted);
+            border.ContextFlyout = BuildContextMenu(task, checkBox, titleText, border, options.OnDeleted);
         }
 
         return border;
     }
 
-    private static MenuFlyout BuildContextMenu(TaskItem task, Action<TaskItem>? onDeleted)
+    private static MenuFlyout BuildContextMenu(
+        TaskItem task,
+        CheckBox checkBox,
+        TextBlock titleText,
+        Border border,
+        Action<TaskItem>? onDeleted)
     {
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
@@ -237,7 +251,19 @@ public static class TaskRowFactory
             Text = task.IsCompleted ? "标记为未完成" : "标记为已完成",
             Icon = Ui.Icon("\uE73E")
         };
-        toggleComplete.Click += (_, _) => data.ToggleTaskCompleted(task.Id);
+        toggleComplete.Click += (_, _) =>
+        {
+            var nextCompleted = !task.IsCompleted;
+            checkBox.IsChecked = nextCompleted;
+            TaskCompletionAnimator.HandleToggle(
+                task.Id,
+                nextCompleted,
+                checkBox,
+                titleText,
+                "TaskTitleStyle",
+                "TaskTitleDoneStyle",
+                border);
+        };
         flyout.Items.Add(toggleComplete);
 
         var toggleImportant = new MenuFlyoutItem

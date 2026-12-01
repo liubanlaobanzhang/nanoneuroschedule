@@ -160,9 +160,6 @@ public sealed partial class DeadlinePage : Page
             string urgency = Ui.DeadlineUrgency(task);
 
             var capturedTask = task;
-            var cb = Ui.RoundCheck(task.IsCompleted, isChecked =>
-                data.ToggleTaskCompleted(capturedTask.Id, isChecked));
-
             var titleText = new TextBlock
             {
                 Text = task.Title,
@@ -186,6 +183,18 @@ public sealed partial class DeadlinePage : Page
             var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             textStack.Children.Add(titleText);
             textStack.Children.Add(rangeText);
+
+            Grid? targetRowGrid = null;
+            CheckBox cb = null!;
+            cb = Ui.RoundCheck(task.IsCompleted, isChecked =>
+                TaskCompletionAnimator.HandleToggle(
+                    capturedTask.Id,
+                    isChecked,
+                    cb,
+                    titleText,
+                    "TaskTitleStyle",
+                    "TaskTitleDoneStyle",
+                    targetRowGrid));
 
             var focusBtn = Ui.IconButton(
                 "\uE916",
@@ -364,6 +373,7 @@ public sealed partial class DeadlinePage : Page
             barCanvas.SizeChanged += (_, args) => RenderBar(args.NewSize.Width);
 
             var rowGrid = new Grid();
+            targetRowGrid = rowGrid;
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(248) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(leftGrid, 0);

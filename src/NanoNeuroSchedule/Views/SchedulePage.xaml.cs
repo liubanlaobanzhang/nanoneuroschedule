@@ -16,6 +16,8 @@ public sealed partial class SchedulePage : Page
     private DateOnly _weekStartDate;
     private bool _isWeekMode;
     private bool _showBacklog = true;
+    private Guid? _dayQuickFolderId;
+    private Guid? _backlogQuickFolderId;
 
     public SchedulePage()
     {
@@ -450,11 +452,6 @@ public sealed partial class SchedulePage : Page
         var folder = data.GetFolderById(task.FolderId);
         bool isSelected = App.CurrentApp.MainWindow?.ActiveDetailTaskId == task.Id;
 
-        var checkBox = Ui.RoundCheck(task.IsCompleted, completed =>
-            data.ToggleTaskCompleted(task.Id, completed), small: true);
-        checkBox.VerticalAlignment = VerticalAlignment.Top;
-        checkBox.Margin = new Thickness(0, 2, 0, 0);
-
         var titleText = new TextBlock
         {
             Text = task.Title,
@@ -463,6 +460,20 @@ public sealed partial class SchedulePage : Page
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 2
         };
+
+        Border? card = null;
+        CheckBox checkBox = null!;
+        checkBox = Ui.RoundCheck(task.IsCompleted, completed =>
+            TaskCompletionAnimator.HandleToggle(
+                task.Id,
+                completed,
+                checkBox,
+                titleText,
+                "SmallTaskTitleStyle",
+                "SmallTaskTitleDoneStyle",
+                card), small: true);
+        checkBox.VerticalAlignment = VerticalAlignment.Top;
+        checkBox.Margin = new Thickness(0, 2, 0, 0);
 
         var metaRow = new StackPanel
         {
@@ -524,7 +535,7 @@ public sealed partial class SchedulePage : Page
         grid.Children.Add(contentStack);
         grid.Children.Add(quickAssignBtn);
 
-        var card = new Border
+        card = new Border
         {
             Style = Ui.S(isSelected ? "ScheduleTaskCardSelectedStyle" : "ScheduleTaskCardStyle"),
             CanDrag = true,
@@ -659,14 +670,93 @@ public sealed partial class SchedulePage : Page
         App.CurrentApp.DataService.UpdateTask(task);
     }
 
+    private static void UpdateQuickFolderUi(
+        string? rawText,
+        Guid? selectedFolderId,
+        Button chipButton,
+        Border dot,
+        TextBlock label)
+    {
+        if (Ui.TryMatchFolderPrefix(rawText, out var matched, out _) && matched is not null)
+        {
+            dot.Background = new SolidColorBrush(Ui.FolderColor(matched));
+            label.Text = $"Tab → {matched.Name}";
+            chipButton.Style = Ui.S("ChipButtonStyle");
+            chipButton.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var selected = selectedFolderId.HasValue
+            ? App.CurrentApp.DataService.GetFolderById(selectedFolderId.Value)
+            : null;
+        if (selected is not null)
+        {
+            dot.Background = new SolidColorBrush(Ui.FolderColor(selected));
+            label.Text = selected.Name;
+            chipButton.Style = Ui.S("ChipAccentButtonStyle");
+            chipButton.Visibility = Visibility.Visible;
+            return;
+        }
+
+        chipButton.Visibility = Visibility.Collapsed;
+    }
+
+    private static bool TryHandleQuickTab(
+        TextBox box,
+        KeyRoutedEventArgs e,
+        ref Guid? selectedFolderId,
+        Button chipButton,
+        Border dot,
+        TextBlock label)
+    {
+        if (e.Key != VirtualKey.Tab) return false;
+        if (!Ui.TryMatchFolderPrefix(box.Text, out var matched, out var remainder) || matched is null) return false;
+
+        e.Handled = true;
+        selectedFolderId = matched.Id;
+        box.Text = remainder;
+        box.SelectionStart = remainder.Length;
+        UpdateQuickFolderUi(box.Text, selectedFolderId, chipButton, dot, label);
+        return true;
+    }
+
+    private void DayQuickTaskTitleBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        UpdateQuickFolderUi(DayQuickTaskTitleBox.Text, _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
+
+    private void DayQuickTaskTitleBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e) =>
+        TryHandleQuickTab(DayQuickTaskTitleBox, e, ref _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
+
+    private void DayQuickFolderChip_Click(object sender, RoutedEventArgs e)
+    {
+        _dayQuickFolderId = null;
+        UpdateQuickFolderUi(DayQuickTaskTitleBox.Text, _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
+        DayQuickTaskTitleBox.Focus(FocusState.Programmatic);
+    }
+
     private void DayQuickTaskTitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Enter) return;
         var title = DayQuickTaskTitleBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(title)) return;
+        var folderId = _dayQuickFolderId;
         DayQuickTaskTitleBox.Text = string.Empty;
+        _dayQuickFolderId = null;
+        UpdateQuickFolderUi(null, null, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
         var planned = new DateTimeOffset(_selectedDate.ToDateTime(new TimeOnly(9, 0)));
-        App.CurrentApp.DataService.AddTask(title: title, plannedDate: planned);
+        App.CurrentApp.DataService.AddTask(title: title, folderId: folderId, plannedDate: planned);
+    }
+
+    private void BacklogQuickAddBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        UpdateQuickFolderUi(BacklogQuickAddBox.Text, _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
+
+    private void BacklogQuickAddBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e) =>
+        TryHandleQuickTab(BacklogQuickAddBox, e, ref _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
+
+    private void BacklogQuickFolderChip_Click(object sender, RoutedEventArgs e)
+    {
+        _backlogQuickFolderId = null;
+        UpdateQuickFolderUi(BacklogQuickAddBox.Text, _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
+        BacklogQuickAddBox.Focus(FocusState.Programmatic);
     }
 
     private void BacklogQuickAddBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -674,8 +764,11 @@ public sealed partial class SchedulePage : Page
         if (e.Key != VirtualKey.Enter) return;
         var title = BacklogQuickAddBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(title)) return;
+        var folderId = _backlogQuickFolderId;
         BacklogQuickAddBox.Text = string.Empty;
-        App.CurrentApp.DataService.AddTask(title: title, plannedDate: null);
+        _backlogQuickFolderId = null;
+        UpdateQuickFolderUi(null, null, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
+        App.CurrentApp.DataService.AddTask(title: title, folderId: folderId, plannedDate: null);
     }
 
     private void PrevWeekButton_Click(object sender, RoutedEventArgs e)

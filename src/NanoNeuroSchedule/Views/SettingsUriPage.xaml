@@ -6,7 +6,7 @@
     xmlns:helpers="using:NanoNeuroSchedule.Helpers">
 
     <ScrollViewer>
-        <StackPanel Padding="24,16,24,36" MaxWidth="900" HorizontalAlignment="Left" Spacing="0">
+        <StackPanel Padding="32,24,32,40" MaxWidth="920" HorizontalAlignment="Left" Spacing="0">
             <TextBlock Text="设置" Style="{StaticResource PageTitleStyle}" />
 
             <!-- Appearance -->
@@ -62,7 +62,7 @@
                                 <DataTemplate x:DataType="helpers:FontOption">
                                     <TextBlock
                                         Text="{x:Bind DisplayName}"
-                                        FontFamily="{x:Bind FamilyName}"
+                                        FontFamily="{x:Bind PreviewFontFamily}"
                                         TextTrimming="CharacterEllipsis" />
                                 </DataTemplate>
                             </AutoSuggestBox.ItemTemplate>
@@ -87,7 +87,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE767;" FontSize="18" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="完成音效" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                             <TextBlock x:Name="SoundFileNameText" Text="默认" Style="{StaticResource MetaTextStyle}" />
                         </StackPanel>
@@ -132,7 +132,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <FontIcon Grid.Column="0" Style="{StaticResource IconAccentStyle}" Glyph="&#xE928;" FontSize="18" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                 <TextBlock Text="Windows Hello / Passkey" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <Border x:Name="PasskeyActiveDot" Style="{StaticResource StatusDotSuccessStyle}" Visibility="Collapsed" />
@@ -169,6 +169,7 @@
                             x:Name="PasskeyResultText"
                             Text=""
                             Style="{StaticResource MetaTextStyle}"
+                            LineHeight="20"
                             TextWrapping="Wrap"
                             Margin="32,0,0,0"
                             Visibility="Collapsed" />
@@ -183,7 +184,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8D7;" FontSize="18" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                 <TextBlock Text="6 位数字密码" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                 <TextBlock x:Name="PinStatusText" Text="" Style="{StaticResource MetaTextStyle}" />
                             </StackPanel>
@@ -212,6 +213,7 @@
                             x:Name="PinResultText"
                             Text=""
                             Style="{StaticResource MetaTextStyle}"
+                            LineHeight="20"
                             Margin="32,0,0,0"
                             Visibility="Collapsed" />
                     </StackPanel>
@@ -261,6 +263,7 @@
                             Tag="MonoFont"
                             FontFamily="{StaticResource MonoFontFamily}"
                             Style="{StaticResource MetaTextStyle}"
+                            LineHeight="20"
                             IsTextSelectionEnabled="True"
                             VerticalAlignment="Center"
                             TextWrapping="Wrap" />

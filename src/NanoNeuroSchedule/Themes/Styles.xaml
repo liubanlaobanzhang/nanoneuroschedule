@@ -545,17 +545,19 @@
         <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
         <Setter Property="FontSize" Value="28" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="TextLineBounds" Value="Tight" />
+        <Setter Property="LineHeight" Value="38" />
     </Style>
 
     <Style x:Key="PageCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         <Setter Property="FontSize" Value="13" />
+        <Setter Property="LineHeight" Value="22" />
     </Style>
 
     <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LineHeight" Value="21" />
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         <Setter Property="Margin" Value="2,16,0,8" />
     </Style>
@@ -609,6 +611,7 @@
 
     <Style x:Key="CountTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="18" />
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -625,6 +628,7 @@
 
     <Style x:Key="EmptyStateTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="13" />
+        <Setter Property="LineHeight" Value="22" />
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
         <Setter Property="TextAlignment" Value="Center" />
         <Setter Property="TextWrapping" Value="Wrap" />

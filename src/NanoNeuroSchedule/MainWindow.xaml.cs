@@ -107,9 +107,8 @@ public sealed partial class MainWindow : Window
 
     public void ApplyFont(string? fontFamilyName)
     {
-        var hasCustom = !string.IsNullOrWhiteSpace(fontFamilyName);
-        var uiFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultUiFontSource);
-        var displayFont = new FontFamily(hasCustom ? fontFamilyName! : FontHelper.DefaultDisplayFontSource);
+        var uiFont = FontHelper.CreateSafeFontFamily(fontFamilyName, FontHelper.DefaultUiFontSource);
+        var displayFont = FontHelper.CreateSafeFontFamily(fontFamilyName, FontHelper.DefaultDisplayFontSource);
 
         Application.Current.Resources["ContentControlThemeFontFamily"] = uiFont;
         Application.Current.Resources["DisplayFontFamily"] = displayFont;
@@ -128,9 +127,8 @@ public sealed partial class MainWindow : Window
     private void ApplyCurrentFontToFrame()
     {
         var fontName = App.CurrentApp.DataService.Store.CustomFontFamily;
-        var hasCustom = !string.IsNullOrWhiteSpace(fontName);
-        var uiFont = new FontFamily(hasCustom ? fontName : FontHelper.DefaultUiFontSource);
-        var displayFont = new FontFamily(hasCustom ? fontName : FontHelper.DefaultDisplayFontSource);
+        var uiFont = FontHelper.CreateSafeFontFamily(fontName, FontHelper.DefaultUiFontSource);
+        var displayFont = FontHelper.CreateSafeFontFamily(fontName, FontHelper.DefaultDisplayFontSource);
 
         if (ContentFrame.Content is Control pageCtrl)
         {
@@ -487,7 +485,15 @@ public sealed partial class MainWindow : Window
 
     private void OnFocusPhaseCompleted(object? sender, EventArgs e)
     {
-        ShowBanner("计时结束", "本轮番茄钟已完成", InfoBarSeverity.Success);
+        App.CurrentApp.SoundService.PlayTaskCompleted();
+
+        var timer = App.CurrentApp.FocusTimerService;
+        var (title, message) = timer.LastCompletedPhase switch
+        {
+            PomodoroPhase.Work => ("专注完成", timer.Phase == PomodoroPhase.LongBreak ? "已切换至长休息" : "已切换至短休息"),
+            _ => ("休息结束", "已切换至专注")
+        };
+        ShowBanner(title, message, InfoBarSeverity.Success);
     }
 
     private void SetUnlockFeedback(string text, bool isError)

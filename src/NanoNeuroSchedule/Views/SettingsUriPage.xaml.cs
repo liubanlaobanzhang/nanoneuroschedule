@@ -38,8 +38,8 @@ public sealed partial class SettingsUriPage : Page
         {
             var capturedUri = uri;
 
-            var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            textStack.Children.Add(new TextBlock { Text = label, FontSize = 13 });
+            var textStack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            textStack.Children.Add(new TextBlock { Text = label, FontSize = 13, LineHeight = 21 });
             textStack.Children.Add(new TextBlock
             {
                 Text = uri,
@@ -149,7 +149,13 @@ public sealed partial class SettingsUriPage : Page
 
     private void FontSearchBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        FontSearchBox.ItemsSource = FontHelper.FilterFonts(FontSearchBox.Text);
+        if (_suppressAppearanceEvents) return;
+        var currentText = FontSearchBox.Text?.Trim() ?? string.Empty;
+        var savedFont = App.CurrentApp.DataService.Store.CustomFontFamily?.Trim() ?? string.Empty;
+        var query = string.Equals(currentText, savedFont, StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : currentText;
+        FontSearchBox.ItemsSource = FontHelper.FilterFonts(query);
         FontSearchBox.IsSuggestionListOpen = true;
     }
 

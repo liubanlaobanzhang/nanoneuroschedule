@@ -760,6 +760,17 @@ public sealed partial class TasksPage : Page
         {
             QuickAddChipsRow.Visibility = Visibility.Visible;
         }
+
+        if (Ui.TryMatchFolderPrefix(QuickAddTitleBox.Text, out var matched, out _) && matched is not null)
+        {
+            QuickFolderTabHintDot.Background = new SolidColorBrush(Ui.FolderColor(matched));
+            QuickFolderTabHintText.Text = $"Tab → {matched.Name}";
+            QuickFolderTabHint.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            QuickFolderTabHint.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void QuickDdlPreset_Click(object sender, RoutedEventArgs e)
@@ -817,6 +828,20 @@ public sealed partial class TasksPage : Page
         QuickPlannedFlyout.Hide();
     }
 
+    private void QuickAddTitleBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Tab) return;
+        if (!Ui.TryMatchFolderPrefix(QuickAddTitleBox.Text, out var matched, out var remainder) || matched is null) return;
+
+        e.Handled = true;
+        _quickAddFolderId = matched.Id;
+        QuickAddTitleBox.Text = remainder;
+        QuickAddTitleBox.SelectionStart = remainder.Length;
+        QuickAddChipsRow.Visibility = Visibility.Visible;
+        QuickFolderTabHint.Visibility = Visibility.Collapsed;
+        RefreshQuickAddChips();
+    }
+
     private void QuickAddTitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter)
@@ -850,6 +875,7 @@ public sealed partial class TasksPage : Page
         }
 
         QuickAddTitleBox.Text = string.Empty;
+        QuickFolderTabHint.Visibility = Visibility.Collapsed;
         _quickAddDeadline = null;
         _quickAddPlannedDate = null;
         QuickDdlDatePicker.Date = null;

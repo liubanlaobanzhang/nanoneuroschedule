@@ -9,7 +9,9 @@ public sealed class SoundService : IDisposable
 {
     private readonly DataService _dataService;
     private readonly byte[] _defaultDingWavBytes;
+    private readonly object _playbackLock = new();
     private MediaPlayer? _player;
+    private TaskCompletionSource<bool>? _activePlaybackTcs;
     private bool _disposed;
 
     public string MusicDirectory => Path.Combine(AppContext.BaseDirectory, "music");
@@ -42,31 +44,109 @@ public sealed class SoundService : IDisposable
         if (_disposed) return;
         if (!forceEvenIfDisabled && !_dataService.Store.CompletionSoundEnabled) return;
 
+        CompleteActivePlayback();
         try
         {
-            var player = EnsurePlayer();
-            player.Pause();
-
-            var customPath = ResolvedCustomSoundPath;
-            if (customPath is not null)
-            {
-                player.Source = MediaSource.CreateFromUri(new Uri(customPath));
-            }
-            else
-            {
-                var stream = new InMemoryRandomAccessStream();
-                stream.WriteAsync(_defaultDingWavBytes.AsBuffer()).AsTask().GetAwaiter().GetResult();
-                stream.Seek(0);
-                player.Source = MediaSource.CreateFromStream(stream, "audio/wav");
-            }
-
-            player.Play();
+            StartPlayback(out _);
         }
         catch
         {
             // Ignore audio playback errors (e.g., missing audio device or unsupported codec).
         }
     }
+
+    public async Task PlayTaskCompletedAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed) return;
+        if (!_dataService.Store.CompletionSoundEnabled)
+        {
+            await Task.Delay(260, cancellationToken);
+            return;
+        }
+
+        TaskCompletionSource<bool> tcs;
+        bool isCustom;
+        lock (_playbackLock)
+        {
+            CompleteActivePlaybackLocked();
+            tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _activePlaybackTcs = tcs;
+        }
+
+        try
+        {
+            isCustom = StartPlayback(out _);
+        }
+        catch
+        {
+            CompleteActivePlayback();
+            return;
+        }
+
+        using var reg = cancellationToken.Register(() =>
+        {
+            try
+            {
+                _player?.Pause();
+            }
+            catch
+            {
+            }
+            tcs.TrySetCanceled(cancellationToken);
+        });
+
+        var timeoutMs = isCustom ? 15000 : 3000;
+        var finished = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs, cancellationToken));
+        if (finished == tcs.Task && tcs.Task.IsCanceled)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private bool StartPlayback(out bool isCustomSound)
+    {
+        var player = EnsurePlayer();
+        player.Pause();
+
+        var customPath = ResolvedCustomSoundPath;
+        isCustomSound = customPath is not null;
+        if (customPath is not null)
+        {
+            player.Source = MediaSource.CreateFromUri(new Uri(customPath));
+        }
+        else
+        {
+            var stream = new InMemoryRandomAccessStream();
+            stream.WriteAsync(_defaultDingWavBytes.AsBuffer()).AsTask().GetAwaiter().GetResult();
+            stream.Seek(0);
+            player.Source = MediaSource.CreateFromStream(stream, "audio/wav");
+        }
+
+        player.Play();
+        return isCustomSound;
+    }
+
+    private void CompleteActivePlayback()
+    {
+        lock (_playbackLock)
+        {
+            CompleteActivePlaybackLocked();
+        }
+    }
+
+    private void CompleteActivePlaybackLocked()
+    {
+        if (_activePlaybackTcs is not null)
+        {
+            _activePlaybackTcs.TrySetResult(true);
+            _activePlaybackTcs = null;
+        }
+    }
+
+    private void OnPlaybackEnded(MediaPlayer sender, object args) => CompleteActivePlayback();
+
+    private void OnPlaybackFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args) => CompleteActivePlayback();
 
     public string ImportCustomSound(string sourceFilePath)
     {
@@ -115,6 +195,8 @@ public sealed class SoundService : IDisposable
             AutoPlay = false,
             Volume = 0.85
         };
+        _player.MediaEnded += OnPlaybackEnded;
+        _player.MediaFailed += OnPlaybackFailed;
         return _player;
     }
 
@@ -191,7 +273,13 @@ public sealed class SoundService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _player?.Dispose();
-        _player = null;
+        CompleteActivePlayback();
+        if (_player is not null)
+        {
+            _player.MediaEnded -= OnPlaybackEnded;
+            _player.MediaFailed -= OnPlaybackFailed;
+            _player.Dispose();
+            _player = null;
+        }
     }
 }

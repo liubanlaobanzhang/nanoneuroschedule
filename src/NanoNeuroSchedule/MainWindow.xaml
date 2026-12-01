@@ -249,12 +249,14 @@
                                         x:Name="LockFocusTaskTitleText"
                                         Text="未选择任务"
                                         Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                        LineHeight="23"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                                 <TextBlock
                                     x:Name="LockFocusTaskMetaText"
                                     Text=""
                                     Style="{StaticResource MetaTextStyle}"
+                                    LineHeight="20"
                                     TextWrapping="Wrap" />
                             </StackPanel>
 
@@ -357,6 +359,7 @@
                             x:Name="UnlockFeedbackText"
                             Text=""
                             TextWrapping="Wrap"
+                            LineHeight="20"
                             Style="{StaticResource MetaTextStyle}"
                             Visibility="Collapsed" />
                     </StackPanel>

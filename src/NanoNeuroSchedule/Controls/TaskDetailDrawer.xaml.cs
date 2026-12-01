@@ -128,7 +128,14 @@ public sealed partial class TaskDetailDrawer : UserControl
     private void DetailCompletedCheck_Click(object sender, RoutedEventArgs e)
     {
         if (_suppressEvents || !_taskId.HasValue) return;
-        App.CurrentApp.DataService.ToggleTaskCompleted(_taskId.Value, DetailCompletedCheck.IsChecked == true);
+        TaskCompletionAnimator.HandleToggle(
+            _taskId.Value,
+            DetailCompletedCheck.IsChecked == true,
+            DetailCompletedCheck,
+            null,
+            "TaskTitleStyle",
+            "TaskTitleDoneStyle",
+            null);
     }
 
     private void DetailStarButton_Click(object sender, RoutedEventArgs e)

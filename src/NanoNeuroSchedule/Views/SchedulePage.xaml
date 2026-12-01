@@ -4,7 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <Grid Padding="24,16,24,16" RowSpacing="12">
+    <Grid Padding="32,24,32,24" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -173,6 +173,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <FontIcon
                                 Grid.Column="0"
@@ -185,6 +186,8 @@
                                 Grid.Column="1"
                                 Style="{StaticResource BorderlessTextBoxStyle}"
                                 PlaceholderText="添加到这一天"
+                                TextChanged="DayQuickTaskTitleBox_TextChanged"
+                                PreviewKeyDown="DayQuickTaskTitleBox_PreviewKeyDown"
                                 KeyDown="DayQuickTaskTitleBox_KeyDown">
                                 <TextBox.Resources>
                                     <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
@@ -194,6 +197,29 @@
                                     <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                                 </TextBox.Resources>
                             </TextBox>
+                            <Button
+                                x:Name="DayQuickFolderChip"
+                                Grid.Column="2"
+                                Style="{StaticResource ChipButtonStyle}"
+                                MinHeight="24"
+                                Padding="8,2"
+                                Visibility="Collapsed"
+                                Click="DayQuickFolderChip_Click"
+                                ToolTipService.ToolTip="点击清除列表">
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <Border
+                                        x:Name="DayQuickFolderDot"
+                                        Width="7"
+                                        Height="7"
+                                        CornerRadius="3.5"
+                                        VerticalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="DayQuickFolderText"
+                                        Text=""
+                                        Style="{StaticResource MetaTextStyle}"
+                                        FontSize="11" />
+                                </StackPanel>
+                            </Button>
                         </Grid>
                     </Border>
                 </Grid>
@@ -227,20 +253,52 @@
 
                     <StackPanel Grid.Row="2" Spacing="4">
                         <Border Style="{StaticResource DividerStyle}" />
-                        <TextBox
-                            x:Name="BacklogQuickAddBox"
-                            Style="{StaticResource BorderlessTextBoxStyle}"
-                            FontSize="12"
-                            PlaceholderText="+ 添加"
-                            KeyDown="BacklogQuickAddBox_KeyDown">
-                            <TextBox.Resources>
-                                <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
-                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
-                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                                <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
-                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                            </TextBox.Resources>
-                        </TextBox>
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="BacklogQuickAddBox"
+                                Grid.Column="0"
+                                Style="{StaticResource BorderlessTextBoxStyle}"
+                                FontSize="12"
+                                PlaceholderText="+ 添加"
+                                TextChanged="BacklogQuickAddBox_TextChanged"
+                                PreviewKeyDown="BacklogQuickAddBox_PreviewKeyDown"
+                                KeyDown="BacklogQuickAddBox_KeyDown">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                </TextBox.Resources>
+                            </TextBox>
+                            <Button
+                                x:Name="BacklogQuickFolderChip"
+                                Grid.Column="1"
+                                Style="{StaticResource ChipButtonStyle}"
+                                MinHeight="22"
+                                Padding="7,2"
+                                Visibility="Collapsed"
+                                Click="BacklogQuickFolderChip_Click"
+                                ToolTipService.ToolTip="点击清除列表">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Border
+                                        x:Name="BacklogQuickFolderDot"
+                                        Width="6"
+                                        Height="6"
+                                        CornerRadius="3"
+                                        VerticalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="BacklogQuickFolderText"
+                                        Text=""
+                                        Style="{StaticResource MetaTextStyle}"
+                                        FontSize="10" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>

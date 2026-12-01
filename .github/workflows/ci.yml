@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore src/NanoNeuroSchedule/NanoNeuroSchedule.csproj
+
+      - name: Build Release (x64)
+        run: dotnet build src/NanoNeuroSchedule/NanoNeuroSchedule.csproj -c Release -p:Platform=x64 --no-restore
