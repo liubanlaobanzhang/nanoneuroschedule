@@ -28,6 +28,7 @@
             <SolidColorBrush x:Key="BarDoneBrush" Color="#FF2F8152" />
             <SolidColorBrush x:Key="BarTrackBrush" Color="#FF000000" Opacity="0.035" />
             <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF4F46E5" Opacity="0.035" />
+            <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="#FF000000" Opacity="0.05" />
             <SolidColorBrush x:Key="NowLineBrush" Color="#FFE5533D" />
         </ResourceDictionary>
 
@@ -45,6 +46,7 @@
             <SolidColorBrush x:Key="BarDoneBrush" Color="#FF2E7A4E" />
             <SolidColorBrush x:Key="BarTrackBrush" Color="#FFFFFFFF" Opacity="0.035" />
             <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF818CF8" Opacity="0.05" />
+            <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="#FF000000" Opacity="0.28" />
             <SolidColorBrush x:Key="NowLineBrush" Color="#FFFF7A5F" />
         </ResourceDictionary>
 
@@ -60,6 +62,7 @@
             <SolidColorBrush x:Key="BarDoneBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <SolidColorBrush x:Key="BarTrackBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="WeekendShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="NowLineBrush" Color="{ThemeResource SystemColorHighlightColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>

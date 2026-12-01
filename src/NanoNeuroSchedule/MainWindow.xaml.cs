@@ -202,6 +202,7 @@ public sealed partial class MainWindow : Window
         }
 
         App.CurrentApp.TrayIconService.Dispose();
+        App.CurrentApp.SoundService.Dispose();
     }
 
     public void ShowBanner(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
@@ -290,9 +291,13 @@ public sealed partial class MainWindow : Window
         switch (cmd.Action)
         {
             case UriRouteAction.OpenTasks:
-                NavigateToTag("tasks", cmd.GetParam("folder"));
+            {
+                var folderParam = cmd.GetParam("folder");
+                var folder = data.FindOrCreateFolderByNameOrId(folderParam);
+                NavigateToTag("tasks", folder?.Name ?? folderParam);
                 ShowBanner("项目清单", rawUri, InfoBarSeverity.Success);
                 break;
+            }
 
             case UriRouteAction.CreateTask:
             {
@@ -304,7 +309,7 @@ public sealed partial class MainWindow : Window
                     return;
                 }
 
-                var folder = data.FindFolderByNameOrId(cmd.GetParam("folder"));
+                var folder = data.FindOrCreateFolderByNameOrId(cmd.GetParam("folder"));
                 var created = data.AddTask(
                     title: title,
                     folderId: folder?.Id,

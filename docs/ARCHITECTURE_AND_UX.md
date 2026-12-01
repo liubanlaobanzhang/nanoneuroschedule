@@ -52,6 +52,7 @@ NanoNeuroSchedule/
     │   └── UriRouteCommand.cs        # URI 解析结果模型
     ├── Services/
     │   ├── DataService.cs            # JSON 读写、首次运行示例数据种子、CRUD 与变更事件
+    │   ├── SoundService.cs           # 任务完成「叮~」合成音效 + 自定义音频导入至 /music 播放
     │   ├── FocusTimerService.cs      # 番茄钟计时状态机与强制全屏锁状态
     │   ├── SecurityAuthService.cs    # Windows webauthn.dll P/Invoke + 6 位 PIN 加盐 SHA-256
     │   ├── TrayIconService.cs        # Win32 Shell_NotifyIconW + 程序化绘制番茄图标
@@ -73,8 +74,8 @@ NanoNeuroSchedule/
 
 | 路由 | 参数 | 行为 |
 | --- | --- | --- |
-| `nanoneuro://tasks` | `folder`（可选，文件夹名称、GUID 或 `all`/`completed`/`myday`/`important`） | 切换到「项目清单」，若指定 `folder` 则自动选中对应视图或列表 |
-| `nanoneuro://task/new` | `title`（必填）、`folder`、`start`、`planned`、`ddl`、`notes`（均为可选，日期支持 ISO 8601） | 直接新建任务并跳转至对应列表 |
+| `nanoneuro://tasks` | `folder`（可选，文件夹名称、GUID 或 `all`/`completed`/`myday`/`important`） | 切换到「项目清单」，若指定名称不存在则自动新建并选中 |
+| `nanoneuro://task/new` | `title`（必填）、`folder`、`start`、`planned`、`ddl`、`notes`（均为可选，日期支持 ISO 8601） | 直接新建任务（若目标列表名称不存在则自动新建）并跳转至对应列表 |
 | `nanoneuro://task/complete` | `id`（必填，任务 GUID） | 将指定任务标记为已完成 |
 | `nanoneuro://schedule` | `date`（可选，`YYYY-MM-DD`） | 切换到「时间安排」并定位到目标日期所在周 |
 | `nanoneuro://focus` | `taskId`（GUID）、`minutes`（整数）、`topmost`（bool）、`fullscreen`（bool）、`autostart`（bool） | 打开「专注模式」，绑定任务/时长/悬浮窗，支持自动启动与强制全屏 |

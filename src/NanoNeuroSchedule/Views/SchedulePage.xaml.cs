@@ -105,9 +105,14 @@ public sealed partial class SchedulePage : Page
 
             bool isSelected = day == _selectedDate;
             bool isToday = day == today;
+            bool isPast = day < today;
             bool isWeekend = day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
 
             var tileGrid = new Grid { RowSpacing = 6 };
+            if (isPast)
+            {
+                tileGrid.Opacity = isSelected ? 0.90 : 0.65;
+            }
             tileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             tileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             tileGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -169,7 +174,7 @@ public sealed partial class SchedulePage : Page
                 : new TextBlock
                 {
                     Text = day.Day.ToString(),
-                    Style = Ui.S("DayNumberTextStyle"),
+                    Style = Ui.S(isPast ? "DayNumberPastTextStyle" : "DayNumberTextStyle"),
                     FontSize = 22
                 };
             Grid.SetRow(dayNum, 1);
@@ -205,7 +210,7 @@ public sealed partial class SchedulePage : Page
 
             string normalStyle = isSelected
                 ? "DayCardSelectedStyle"
-                : (isWeekend ? "DayCardWeekendStyle" : "DayCardStyle");
+                : (isPast ? "DayCardPastStyle" : (isWeekend ? "DayCardWeekendStyle" : "DayCardStyle"));
 
             var tile = new Border
             {

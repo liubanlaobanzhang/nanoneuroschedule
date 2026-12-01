@@ -17,6 +17,7 @@ public sealed class DataService
     public AppDataStore Store { get; private set; } = new();
 
     public event EventHandler? DataChanged;
+    public event EventHandler<TaskItem>? TaskCompleted;
 
     public DataService()
     {
@@ -194,6 +195,16 @@ public sealed class DataService
         Save();
     }
 
+    public void SetCompletionSound(bool enabled, string? soundFile = null)
+    {
+        Store.CompletionSoundEnabled = enabled;
+        if (soundFile is not null)
+        {
+            Store.CompletionSoundFile = soundFile.Trim();
+        }
+        Save();
+    }
+
     public void RenameFolder(Guid folderId, string newName)
     {
         var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
@@ -229,6 +240,28 @@ public sealed class DataService
 
         return Store.Folders.FirstOrDefault(f =>
             f.Name.Equals(nameOrId.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    public FolderItem? FindOrCreateFolderByNameOrId(string? nameOrId)
+    {
+        if (string.IsNullOrWhiteSpace(nameOrId)) return null;
+        var trimmed = nameOrId.Trim();
+
+        var existing = FindFolderByNameOrId(trimmed);
+        if (existing is not null) return existing;
+
+        if (Guid.TryParse(trimmed, out _)) return null;
+
+        if (trimmed.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("completed", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("myday", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("important", StringComparison.OrdinalIgnoreCase) ||
+            trimmed is "全部" or "全部任务" or "已完成" or "我的一天" or "重要")
+        {
+            return null;
+        }
+
+        return AddFolder(trimmed);
     }
 
     public TaskItem AddTask(
@@ -289,10 +322,15 @@ public sealed class DataService
         var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
         if (task is null) return false;
 
+        bool wasCompleted = task.IsCompleted;
         var next = forceValue ?? !task.IsCompleted;
         task.IsCompleted = next;
         task.CompletedAt = next ? DateTimeOffset.Now : null;
         Save();
+        if (!wasCompleted && next)
+        {
+            TaskCompleted?.Invoke(this, task);
+        }
         return true;
     }
 
