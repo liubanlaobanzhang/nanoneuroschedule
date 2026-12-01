@@ -157,9 +157,9 @@ public sealed class SecurityAuthService
         try
         {
             rpIdPtr = Marshal.StringToHGlobalUni(rpId);
-            rpNamePtr = Marshal.StringToHGlobalUni("NanoNeuroSchedule");
+            rpNamePtr = Marshal.StringToHGlobalUni("NanoNeuro WorkBench");
             userNamePtr = Marshal.StringToHGlobalUni(Environment.UserName);
-            userDisplayPtr = Marshal.StringToHGlobalUni($"NanoNeuroSchedule ({Environment.UserName})");
+            userDisplayPtr = Marshal.StringToHGlobalUni($"NanoNeuro WorkBench ({Environment.UserName})");
             credTypePtr = Marshal.StringToHGlobalUni("public-key");
             hashAlgPtr = Marshal.StringToHGlobalUni("SHA-256");
 

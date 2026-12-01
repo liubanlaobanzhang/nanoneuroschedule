@@ -4,7 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:NanoNeuroSchedule.Controls"
-    Title="NanoNeuro Schedule">
+    Title="NanoNeuro WorkBench">
 
     <Grid x:Name="RootContainer" KeyDown="RootContainer_KeyDown">
         <Grid.RowDefinitions>
@@ -46,7 +46,7 @@
                         VerticalAlignment="Center" />
                 </Border>
                 <TextBlock
-                    Text="NanoNeuro Schedule"
+                    Text="NanoNeuro WorkBench"
                     FontFamily="{StaticResource DisplayFontFamily}"
                     FontSize="13"
                     FontWeight="SemiBold"

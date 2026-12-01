@@ -12,8 +12,8 @@
     Version="0.1.0.0" />
 
   <Properties>
-    <DisplayName>NanoNeuroSchedule</DisplayName>
-    <PublisherDisplayName>NanoNeuroSchedule Team</PublisherDisplayName>
+    <DisplayName>NanoNeuro WorkBench</DisplayName>
+    <PublisherDisplayName>NanoNeuro WorkBench Team</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
@@ -32,7 +32,7 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="NanoNeuroSchedule"
+        DisplayName="NanoNeuro WorkBench"
         Description="Task planning, timeline scheduling, Pomodoro focus mode, and deadline tracking."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.scale-200.png"
@@ -43,7 +43,7 @@
       <Extensions>
         <uap:Extension Category="windows.protocol">
           <uap:Protocol Name="nanoneuro">
-            <uap:DisplayName>NanoNeuroSchedule URI Protocol</uap:DisplayName>
+            <uap:DisplayName>NanoNeuro WorkBench URI Protocol</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
       </Extensions>

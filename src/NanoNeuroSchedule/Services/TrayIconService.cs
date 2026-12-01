@@ -91,7 +91,7 @@ public sealed class TrayIconService : IDisposable
 
     private NOTIFYICONDATA CreateNotifyIconData(string tooltip)
     {
-        var safeTip = string.IsNullOrWhiteSpace(tooltip) ? "NanoNeuroSchedule 番茄钟" : tooltip;
+        var safeTip = string.IsNullOrWhiteSpace(tooltip) ? "NanoNeuro WorkBench" : tooltip;
         if (safeTip.Length > 120) safeTip = safeTip[..120];
 
         return new NOTIFYICONDATA
@@ -120,7 +120,7 @@ public sealed class TrayIconService : IDisposable
         _hwnd = CreateWindowExW(
             0,
             _windowClassName,
-            "NanoNeuroSchedule Tray Host",
+            "NanoNeuro WorkBench Tray Host",
             0,
             0, 0, 0, 0,
             IntPtr.Zero,
@@ -180,7 +180,7 @@ public sealed class TrayIconService : IDisposable
             AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_PAUSE, "开始 / 暂停番茄钟");
             AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_TOPMOST, "显示 / 隐藏置顶悬浮窗");
             AppendMenuW(hMenu, MF_SEPARATOR, 0, null);
-            AppendMenuW(hMenu, MF_STRING, CMD_EXIT, "退出 NanoNeuroSchedule");
+            AppendMenuW(hMenu, MF_STRING, CMD_EXIT, "退出 NanoNeuro WorkBench");
 
             GetCursorPos(out var pt);
             SetForegroundWindow(_hwnd);

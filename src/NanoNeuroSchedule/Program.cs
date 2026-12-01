@@ -60,7 +60,7 @@ public static class Program
             if (string.IsNullOrWhiteSpace(exePath)) return;
 
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\Classes\nanoneuro");
-            key.SetValue(string.Empty, "URL:NanoNeuroSchedule Protocol");
+            key.SetValue(string.Empty, "URL:NanoNeuro WorkBench Protocol");
             key.SetValue("URL Protocol", string.Empty);
 
             using var cmdKey = key.CreateSubKey(@"shell\open\command");

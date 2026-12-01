@@ -1,4 +1,4 @@
-# NanoNeuroSchedule
+# NanoNeuro WorkBench
 
 基于 **C# (.NET 10) + WinUI 3** 构建的 Windows 原生任务计划与专注力管理工具（类 Microsoft To-Do 体验 + 日历时间轴 + 番茄钟强制专注 + Deadline 大事件周）。
 
@@ -31,7 +31,7 @@
 
 5. **自定义 URI 交互协议（`nanoneuro://`）与设置（`SettingsUriPage`）**
    - 原生支持 `nanoneuro://` 协议与单实例重定向；右下角浮动 Toast 通知。
-   - 设置页提供**外观主题实时切换**（跟随系统 / 浅色 / 深色）、Passkey / 6 位密码管理、URI 协议调试台（支持一键复制与运行）及数据目录快捷打开。详细协议规范见 [docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
+   - 设置页提供**外观主题实时切换**（跟随系统 / 浅色 / 深色）、**自定义字体快速定位**、Passkey / 6 位密码管理、URI 协议调试台（支持一键复制与运行）及数据目录快捷打开。详细协议规范见 [docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
 
 ---
 
@@ -62,6 +62,6 @@ src\NanoNeuroSchedule\bin\x64\Debug\net10.0-windows10.0.26100.0\NanoNeuroSchedul
 - **Stage 1 架构与 UX 骨架**：Antigravity (Google DeepMind)
 - **Stage 2 NanoNeuro Calm UI 规划**：Antigravity (Claude Opus)
 - **Stage 2 NanoNeuro Calm UI 实现（`master`）**：Antigravity (Gemini 4)
-- **协作产品定义与需求确认**：NanoNeuroSchedule 项目发起人
+- **协作产品定义与需求确认**：NanoNeuro WorkBench 项目发起人
 - **最后更新**：2026-12-01
 - **当前版本**：`v0.2.0-ui`

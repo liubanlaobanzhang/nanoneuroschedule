@@ -1,4 +1,4 @@
-# NanoNeuroSchedule 架构设计与 UI 实现文档
+# NanoNeuro WorkBench 架构设计与 UI 实现文档
 
 > 本文档完整记录技术栈选型、目录结构、数据持久化、URI 交互规范、WebAuthn/PIN 锁定机制以及 **Stage 2（NanoNeuro Calm UI）** 设计系统与主题切换架构约束。
 
@@ -39,6 +39,7 @@ NanoNeuroSchedule/
     │   └── Styles.xaml               # 控件/卡片/圆形复选框/甘特条/文本/图标统一样式库
     ├── Helpers/
     │   ├── WindowHelper.cs           # HWND / AppWindow / DPI 自适应 1100×800 居中 / 标题栏主题色 / 全屏 / 置顶工具
+    │   ├── FontHelper.cs             # GDI 系统字体枚举、快速定位过滤与全树字体注入（跳过 FontIcon / 等宽）
     │   ├── Ui.cs                     # 动态 UI 构建辅助（Style 查找、8 色列表调色板、相对日期与紧迫度）
     │   └── TaskRowFactory.cs         # 跨页面复用任务行工厂（勾选、元信息、悬停动作、右键菜单）
     ├── Controls/
@@ -121,9 +122,9 @@ Stage 2 在 `master` 分支独立构建了 **NanoNeuro Calm** 视觉语言，特
 3. **窗口壳层与五大页面**
    - `MainWindow`：默认逻辑尺寸 `1100×800`（按 `GetDpiForWindow` 随显示器 DPI 自动缩放并钳位在工作区内）、48px 一体化自定义标题栏（含运行态计时胶囊）+ `MicaBackdrop` + 支持悬浮展开的 `LeftCompact` 侧边栏 + 全局任务详情抽屉（任意选项卡点击任务均可查看与自动保存修改）+ 右下角浮动 Toast + 双栏夜空沉浸锁屏。
    - `TasksPage` + `TaskRowFactory`：无框透明侧栏（我的一天 / 重要 / 全部 / 已完成 + 8 色自定义列表）、自定义圆形复选框、悬停动作与右键菜单、可折叠分组、展开式底部快速添加胶囊。
-   - `SchedulePage`：全高 7 列周看板 + 可折叠「待排期」侧栏，支持跨天/待排期双向拖拽排期、列底行内快速添加、确定模式完成进度环、今日品牌色圆标，日期区间位于切周按钮左侧。
+   - `SchedulePage`：顶部 7 日紧凑圆角概览条（显示完成环、日期徽章与列表色点，支持点击切换与拖拽落入排期）+ 下方宽敞双栏工作区（「单日 / 整周」全宽任务列表 + 可折叠「待排期」侧栏，支持跨日拖拽与一键排期），日期区间位于切周按钮左侧。
    - `DeadlinePage`：一体化大事件周甘特卡片、1 周 / 2 周分段切换（日期区间位于切周按钮左侧）、四色紧迫度图例、隐藏已完成开关，点击任意任务行或甘特条均可打开详情抽屉。
-   - `FocusPage` / `MiniTimerWindow` / `SettingsUriPage`：260px 环形倒计时舞台、番茄点阵、Windows 11 设置式卡片、`DesktopAcrylic` 置顶小窗及带一键复制/运行的 URI 协议调试台。
+   - `FocusPage` / `MiniTimerWindow` / `SettingsUriPage`：260px 环形倒计时舞台、番茄点阵、Windows 11 设置式卡片、`DesktopAcrylic` 置顶小窗，以及设置页的主题切换、可搜索快速定位自定义字体选择器和 URI 协议调试台。
 
 ---
 
