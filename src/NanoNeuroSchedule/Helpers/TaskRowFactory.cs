@@ -76,13 +76,13 @@ public static class TaskRowFactory
         if (task.Deadline.HasValue)
         {
             var urgency = Ui.DeadlineUrgency(task);
-            var (textStyle, iconStyle, text) = urgency switch
+            var (textStyle, iconStyle) = urgency switch
             {
-                "overdue" => ("MetaDangerTextStyle", "IconDangerStyle", $"{Ui.RelativeDateTimeText(task.Deadline.Value)} · 已逾期"),
-                "soon" => ("MetaWarningTextStyle", "IconWarningStyle", $"{Ui.RelativeDateTimeText(task.Deadline.Value)} · {Ui.RemainingDescription(task)}"),
-                _ => ("MetaTextStyle", "IconSecondaryStyle", Ui.RelativeDateTimeText(task.Deadline.Value))
+                "overdue" => ("MetaDangerTextStyle", "IconDangerStyle"),
+                "soon" => ("MetaWarningTextStyle", "IconWarningStyle"),
+                _ => ("MetaTextStyle", "IconSecondaryStyle")
             };
-            metaPanel.Children.Add(Ui.IconText("\uE787", text, textStyle, iconStyle, 11));
+            metaPanel.Children.Add(Ui.IconText("\uE787", Ui.RelativeDateTimeText(task.Deadline.Value), textStyle, iconStyle, 11));
         }
 
         if (options.ShowNotesIndicator && !string.IsNullOrWhiteSpace(task.Notes))
@@ -199,14 +199,18 @@ public static class TaskRowFactory
             }
         };
 
-        if (options.OnRowClicked is not null)
+        border.Tapped += (_, e) =>
         {
-            border.Tapped += (_, e) =>
+            if (IsInsideButtonBase(e.OriginalSource as DependencyObject, border)) return;
+            if (options.OnRowClicked is not null)
             {
-                if (IsInsideButtonBase(e.OriginalSource as DependencyObject, border)) return;
                 options.OnRowClicked(task);
-            };
-        }
+            }
+            else
+            {
+                App.CurrentApp.MainWindow?.OpenTaskDetail(task.Id);
+            }
+        };
 
         if (options.EnableContextMenu)
         {

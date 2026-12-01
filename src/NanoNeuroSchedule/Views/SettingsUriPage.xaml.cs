@@ -13,11 +13,11 @@ public sealed partial class SettingsUriPage : Page
 
     private static readonly (string Label, string Uri)[] UriPresets =
     [
-        ("打开指定列表", "nanoneuro://tasks?folder=学习与研究"),
-        ("快速新增任务", "nanoneuro://task/new?title=准备周会PPT&folder=项目开发"),
-        ("跳转今日时间轴", "nanoneuro://schedule"),
-        ("启动 25 分钟置顶番茄钟", "nanoneuro://focus?minutes=25&topmost=true&autostart=true"),
-        ("打开 Deadline 视图", "nanoneuro://deadline")
+        ("打开列表", "nanoneuro://tasks?folder=学习与研究"),
+        ("新建任务", "nanoneuro://task/new?title=准备周会PPT&folder=项目开发"),
+        ("时间安排", "nanoneuro://schedule"),
+        ("置顶番茄钟", "nanoneuro://focus?minutes=25&topmost=true&autostart=true"),
+        ("Deadline", "nanoneuro://deadline")
     ];
 
     public SettingsUriPage()
@@ -46,7 +46,7 @@ public sealed partial class SettingsUriPage : Page
                 IsTextSelectionEnabled = true
             });
 
-            var copyBtn = Ui.IconButton("\uE8C8", "复制 URI", () =>
+            var copyBtn = Ui.IconButton("\uE8C8", "复制", () =>
             {
                 var pkg = new DataPackage();
                 pkg.SetText(capturedUri);
@@ -54,7 +54,7 @@ public sealed partial class SettingsUriPage : Page
                 App.CurrentApp.MainWindow?.ShowBanner("已复制", capturedUri, InfoBarSeverity.Informational);
             }, "IconSecondaryStyle", 13);
 
-            var runBtn = Ui.IconButton("\uE768", "运行此 URI", () =>
+            var runBtn = Ui.IconButton("\uE768", "执行", () =>
             {
                 UriInputBox.Text = capturedUri;
                 App.CurrentApp.MainWindow?.ExecuteUri(capturedUri);
@@ -107,20 +107,18 @@ public sealed partial class SettingsUriPage : Page
 
         var (apiAvailable, platformAvailable, version) = auth.GetWebAuthnCapabilities();
         WebAuthnCapabilityText.Text = apiAvailable
-            ? $"WebAuthn API v{version} 可用 · 平台验证器：{(platformAvailable ? "Windows Hello 已就绪" : "未配置，可连接外部安全密钥")}"
-            : "当前环境未检测到 webauthn.dll，将使用 6 位数字密码。";
+            ? (platformAvailable ? $"WebAuthn v{version}" : $"WebAuthn v{version} (外部密钥)")
+            : "不可用";
 
         PasskeyActiveDot.Visibility = auth.HasRegisteredPasskey ? Visibility.Visible : Visibility.Collapsed;
         PasskeyStatusText.Text = auth.HasRegisteredPasskey
-            ? $"已注册（{settings.PasskeyRpId} · {settings.PasskeyRegisteredAt?.ToLocalTime():yyyy-MM-dd HH:mm}）"
-            : "尚未注册 Passkey";
+            ? $"已注册 ({settings.PasskeyRegisteredAt?.ToLocalTime():yyyy/M/d})"
+            : "未注册";
 
         TestPasskeyButton.IsEnabled = auth.HasRegisteredPasskey;
         ClearPasskeyButton.IsEnabled = auth.HasRegisteredPasskey;
 
-        PinStatusText.Text = settings.IsDefaultPin
-            ? "仍在使用默认密码 123456，建议尽快修改为自定义密码"
-            : "已启用自定义 6 位数字密码（加盐 SHA-256 存储）";
+        PinStatusText.Text = settings.IsDefaultPin ? "默认密码 123456" : "已自定义";
         PinStatusText.Style = Ui.S(settings.IsDefaultPin ? "MetaWarningTextStyle" : "MetaTextStyle");
 
         StoragePathText.Text = data.StorageFilePath;
@@ -154,7 +152,7 @@ public sealed partial class SettingsUriPage : Page
     {
         if (App.CurrentApp.MainWindow is null) return;
         RegisterPasskeyButton.IsEnabled = false;
-        ShowPasskeyResult("正在调用 Windows 安全对话框注册 Passkey...");
+        ShowPasskeyResult("注册中...");
         try
         {
             var hwnd = WindowHelper.GetWindowHandle(App.CurrentApp.MainWindow);
@@ -172,7 +170,7 @@ public sealed partial class SettingsUriPage : Page
     {
         if (App.CurrentApp.MainWindow is null) return;
         TestPasskeyButton.IsEnabled = false;
-        ShowPasskeyResult("正在发起 WebAuthn Passkey 验证...");
+        ShowPasskeyResult("验证中...");
         try
         {
             var hwnd = WindowHelper.GetWindowHandle(App.CurrentApp.MainWindow);
@@ -188,7 +186,7 @@ public sealed partial class SettingsUriPage : Page
     private void ClearPasskeyButton_Click(object sender, RoutedEventArgs e)
     {
         App.CurrentApp.SecurityAuthService.ClearPasskey();
-        ShowPasskeyResult("已清除本地 Passkey 绑定记录。");
+        ShowPasskeyResult("已清除");
         RefreshUi();
     }
 
@@ -198,7 +196,7 @@ public sealed partial class SettingsUriPage : Page
         var p2 = ConfirmPinBox.Password;
         if (p1 != p2)
         {
-            ShowPinResult("两次输入的密码不一致。", isError: true);
+            ShowPinResult("两次密码不一致", isError: true);
             return;
         }
 

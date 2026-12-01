@@ -6,9 +6,8 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="272" />
+            <ColumnDefinition Width="264" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition x:Name="DetailColumn" Width="0" />
         </Grid.ColumnDefinitions>
 
         <!-- Left Sidebar (Transparent on Mica + right divider) -->
@@ -27,11 +26,10 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Search -->
                 <AutoSuggestBox
                     x:Name="SearchBox"
                     Grid.Row="0"
-                    PlaceholderText="搜索任务"
+                    PlaceholderText="搜索"
                     QueryIcon="Find"
                     TextChanged="SearchBox_TextChanged" />
 
@@ -48,7 +46,7 @@
                             <Border x:Name="IndMyDay" Grid.Column="0" Style="{StaticResource NavIndicatorStyle}" Visibility="Collapsed" />
                             <FontIcon Grid.Column="1" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE706;" FontSize="15" Foreground="#E39A0B" />
                             <TextBlock Grid.Column="2" Text="我的一天" VerticalAlignment="Center" />
-                            <TextBlock x:Name="CountMyDayText" Grid.Column="3" Text="0" Style="{StaticResource CountTextStyle}" />
+                            <TextBlock x:Name="CountMyDayText" Grid.Column="3" Text="" Style="{StaticResource CountTextStyle}" />
                         </Grid>
                     </Button>
 
@@ -63,7 +61,7 @@
                             <Border x:Name="IndImportant" Grid.Column="0" Style="{StaticResource NavIndicatorStyle}" Visibility="Collapsed" />
                             <FontIcon Grid.Column="1" Style="{StaticResource IconStarStyle}" Glyph="&#xE734;" FontSize="15" />
                             <TextBlock Grid.Column="2" Text="重要" VerticalAlignment="Center" />
-                            <TextBlock x:Name="CountImportantText" Grid.Column="3" Text="0" Style="{StaticResource CountTextStyle}" />
+                            <TextBlock x:Name="CountImportantText" Grid.Column="3" Text="" Style="{StaticResource CountTextStyle}" />
                         </Grid>
                     </Button>
 
@@ -78,7 +76,7 @@
                             <Border x:Name="IndAll" Grid.Column="0" Style="{StaticResource NavIndicatorStyle}" Visibility="Collapsed" />
                             <FontIcon Grid.Column="1" Style="{StaticResource IconAccentStyle}" Glyph="&#xE8FD;" FontSize="15" />
                             <TextBlock Grid.Column="2" Text="全部" VerticalAlignment="Center" />
-                            <TextBlock x:Name="CountAllText" Grid.Column="3" Text="0" Style="{StaticResource CountTextStyle}" />
+                            <TextBlock x:Name="CountAllText" Grid.Column="3" Text="" Style="{StaticResource CountTextStyle}" />
                         </Grid>
                     </Button>
 
@@ -93,24 +91,21 @@
                             <Border x:Name="IndCompleted" Grid.Column="0" Style="{StaticResource NavIndicatorStyle}" Visibility="Collapsed" />
                             <FontIcon Grid.Column="1" Style="{StaticResource IconSuccessStyle}" Glyph="&#xE73E;" FontSize="15" />
                             <TextBlock Grid.Column="2" Text="已完成" VerticalAlignment="Center" />
-                            <TextBlock x:Name="CountCompletedText" Grid.Column="3" Text="0" Style="{StaticResource CountTextStyle}" />
+                            <TextBlock x:Name="CountCompletedText" Grid.Column="3" Text="" Style="{StaticResource CountTextStyle}" />
                         </Grid>
                     </Button>
                 </StackPanel>
 
-                <!-- Section Header -->
                 <TextBlock
                     Grid.Row="2"
-                    Text="我的列表"
+                    Text="列表"
                     Style="{StaticResource SectionLabelStyle}"
                     Margin="10,8,0,0" />
 
-                <!-- User Custom Folders -->
                 <ScrollViewer Grid.Row="3">
                     <StackPanel x:Name="FolderListPanel" Spacing="2" />
                 </ScrollViewer>
 
-                <!-- Bottom New List Button -->
                 <StackPanel Grid.Row="4" Spacing="8">
                     <Border Style="{StaticResource DividerStyle}" />
                     <Button
@@ -139,42 +134,36 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Top Header -->
+            <!-- Top Header (Clean title only, no descriptive subtitle) -->
             <Grid Grid.Row="0" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Spacing="4">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <Border
-                            x:Name="HeaderColorDot"
-                            Width="12"
-                            Height="12"
-                            CornerRadius="6"
-                            VerticalAlignment="Center"
-                            Visibility="Collapsed" />
-                        <FontIcon
-                            x:Name="HeaderIcon"
-                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                            Glyph="&#xE8FD;"
-                            FontSize="22"
-                            VerticalAlignment="Center" />
-                        <TextBlock
-                            x:Name="CurrentHeaderText"
-                            Text="全部"
-                            Style="{StaticResource PageTitleStyle}"
-                            VerticalAlignment="Center" />
-                    </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border
+                        x:Name="HeaderColorDot"
+                        Width="12"
+                        Height="12"
+                        CornerRadius="6"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed" />
+                    <FontIcon
+                        x:Name="HeaderIcon"
+                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                        Glyph="&#xE8FD;"
+                        FontSize="22"
+                        VerticalAlignment="Center" />
                     <TextBlock
-                        x:Name="CurrentSummaryText"
-                        Text=""
-                        Style="{StaticResource PageCaptionStyle}" />
+                        x:Name="CurrentHeaderText"
+                        Text="全部"
+                        Style="{StaticResource PageTitleStyle}"
+                        VerticalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <DropDownButton x:Name="SortDropDownButton" ToolTipService.ToolTip="排序方式">
+                    <DropDownButton x:Name="SortDropDownButton" ToolTipService.ToolTip="排序">
                         <DropDownButton.Content>
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8CB;" FontSize="13" />
@@ -252,7 +241,6 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <!-- Folder Chip -->
                             <Button x:Name="QuickFolderButton" Style="{StaticResource ChipButtonStyle}">
                                 <Button.Content>
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -263,40 +251,36 @@
                                 <Button.Flyout>
                                     <Flyout x:Name="QuickFolderFlyout">
                                         <StackPanel Spacing="4" MinWidth="180">
-                                            <TextBlock Text="选择所属列表" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="4,0,0,4" />
                                             <StackPanel x:Name="QuickFolderOptionsPanel" Spacing="2" />
                                         </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>
 
-                            <!-- Deadline Chip -->
                             <Button x:Name="QuickDdlButton" Style="{StaticResource ChipButtonStyle}">
                                 <Button.Content>
                                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                         <FontIcon x:Name="QuickDdlIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE787;" FontSize="12" />
-                                        <TextBlock x:Name="QuickDdlLabel" Text="截止日期" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="QuickDdlLabel" Text="截止" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button.Content>
                                 <Button.Flyout>
                                     <Flyout x:Name="QuickDdlFlyout">
                                         <StackPanel Spacing="10" MinWidth="250">
-                                            <TextBlock Text="设置截止时间" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <Button Style="{StaticResource ChipButtonStyle}" Content="今天" Tag="0" Click="QuickDdlPreset_Click" />
                                                 <Button Style="{StaticResource ChipButtonStyle}" Content="明天" Tag="1" Click="QuickDdlPreset_Click" />
                                                 <Button Style="{StaticResource ChipButtonStyle}" Content="下周" Tag="7" Click="QuickDdlPreset_Click" />
                                                 <Button Style="{StaticResource ChipButtonStyle}" Content="清除" Click="QuickDdlClear_Click" />
                                             </StackPanel>
-                                            <CalendarDatePicker x:Name="QuickDdlDatePicker" Header="日期" HorizontalAlignment="Stretch" />
-                                            <TimePicker x:Name="QuickDdlTimePicker" Header="时间" ClockIdentifier="24HourClock" HorizontalAlignment="Stretch" />
+                                            <CalendarDatePicker x:Name="QuickDdlDatePicker" PlaceholderText="日期" HorizontalAlignment="Stretch" />
+                                            <TimePicker x:Name="QuickDdlTimePicker" ClockIdentifier="24HourClock" HorizontalAlignment="Stretch" />
                                             <Button Style="{StaticResource AccentButtonStyle}" Content="确定" HorizontalAlignment="Stretch" Click="QuickDdlApply_Click" />
                                         </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>
 
-                            <!-- Planned Date Chip -->
                             <Button x:Name="QuickPlannedButton" Style="{StaticResource ChipButtonStyle}">
                                 <Button.Content>
                                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -307,13 +291,12 @@
                                 <Button.Flyout>
                                     <Flyout x:Name="QuickPlannedFlyout">
                                         <StackPanel Spacing="10" MinWidth="230">
-                                            <TextBlock Text="排期到时间轴" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <Button Style="{StaticResource ChipButtonStyle}" Content="今天" Tag="0" Click="QuickPlannedPreset_Click" />
                                                 <Button Style="{StaticResource ChipButtonStyle}" Content="明天" Tag="1" Click="QuickPlannedPreset_Click" />
                                                 <Button Style="{StaticResource ChipButtonStyle}" Content="清除" Click="QuickPlannedClear_Click" />
                                             </StackPanel>
-                                            <CalendarDatePicker x:Name="QuickPlannedDatePicker" Header="选择日期" HorizontalAlignment="Stretch" />
+                                            <CalendarDatePicker x:Name="QuickPlannedDatePicker" PlaceholderText="日期" HorizontalAlignment="Stretch" />
                                             <Button Style="{StaticResource AccentButtonStyle}" Content="确定" HorizontalAlignment="Stretch" Click="QuickPlannedApply_Click" />
                                         </StackPanel>
                                     </Flyout>
@@ -330,267 +313,5 @@
                 </StackPanel>
             </Border>
         </Grid>
-
-        <!-- Right-Side Auto-Saving Task Detail Drawer -->
-        <Border
-            x:Name="DetailDrawer"
-            Grid.Column="2"
-            Visibility="Collapsed"
-            Background="{ThemeResource LayerFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-            BorderThickness="1,0,0,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <!-- Drawer Header -->
-                <Grid Grid.Row="0" Padding="16,14,12,10">
-                    <TextBlock Text="任务详情" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                    <Button
-                        Style="{StaticResource IconButtonStyle}"
-                        HorizontalAlignment="Right"
-                        Click="CloseDetailDrawer_Click"
-                        ToolTipService.ToolTip="关闭">
-                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="12" />
-                    </Button>
-                </Grid>
-
-                <!-- Drawer Content -->
-                <ScrollViewer Grid.Row="1">
-                    <StackPanel Spacing="12" Padding="16,0,16,16">
-                        <!-- Card 1: Title + Complete + Star -->
-                        <Border Style="{StaticResource CardStyle}" Padding="12">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <CheckBox
-                                    x:Name="DetailCompletedCheck"
-                                    Grid.Column="0"
-                                    Style="{StaticResource RoundCheckBoxStyle}"
-                                    Click="DetailCompletedCheck_Click" />
-                                <TextBox
-                                    x:Name="DetailTitleBox"
-                                    Grid.Column="1"
-                                    Style="{StaticResource BorderlessTextBoxStyle}"
-                                    FontSize="15"
-                                    FontWeight="SemiBold"
-                                    PlaceholderText="任务标题"
-                                    LostFocus="DetailTitleBox_LostFocus"
-                                    KeyDown="DetailTitleBox_KeyDown">
-                                    <TextBox.Resources>
-                                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
-                                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
-                                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                                        <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
-                                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                                    </TextBox.Resources>
-                                </TextBox>
-                                <Button
-                                    x:Name="DetailStarButton"
-                                    Grid.Column="2"
-                                    Style="{StaticResource IconButtonStyle}"
-                                    Click="DetailStarButton_Click"
-                                    ToolTipService.ToolTip="重要">
-                                    <FontIcon x:Name="DetailStarIcon" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE734;" FontSize="15" />
-                                </Button>
-                            </Grid>
-                        </Border>
-
-                        <!-- Card 2: Settings Rows -->
-                        <Border Style="{StaticResource CardStyle}" Padding="0">
-                            <StackPanel>
-                                <!-- My Day Toggle -->
-                                <Grid Padding="12,8" ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE706;" FontSize="15" Foreground="#E39A0B" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="我的一天" VerticalAlignment="Center" />
-                                    <ToggleSwitch
-                                        x:Name="DetailMyDayToggle"
-                                        Grid.Column="2"
-                                        MinWidth="0"
-                                        OnContent=""
-                                        OffContent=""
-                                        Toggled="DetailMyDayToggle_Toggled" />
-                                </Grid>
-
-                                <Border Style="{StaticResource DividerStyle}" />
-
-                                <!-- Folder -->
-                                <Grid Padding="12,10" ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8FD;" FontSize="14" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="列表" VerticalAlignment="Center" />
-                                    <ComboBox
-                                        x:Name="DetailFolderCombo"
-                                        Grid.Column="2"
-                                        HorizontalAlignment="Stretch"
-                                        SelectionChanged="DetailFolderCombo_SelectionChanged" />
-                                </Grid>
-
-                                <Border Style="{StaticResource DividerStyle}" />
-
-                                <!-- Start Date -->
-                                <Grid Padding="12,10" ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE823;" FontSize="14" VerticalAlignment="Center" />
-                                    <CalendarDatePicker
-                                        x:Name="DetailStartPicker"
-                                        Grid.Column="1"
-                                        PlaceholderText="开始日期"
-                                        HorizontalAlignment="Stretch"
-                                        DateChanged="DetailStartPicker_DateChanged" />
-                                    <Button
-                                        Grid.Column="2"
-                                        Style="{StaticResource IconButtonStyle}"
-                                        Click="DetailClearStart_Click"
-                                        ToolTipService.ToolTip="清除开始日期">
-                                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
-                                    </Button>
-                                </Grid>
-
-                                <Border Style="{StaticResource DividerStyle}" />
-
-                                <!-- Planned Date -->
-                                <Grid Padding="12,10" ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8BF;" FontSize="14" VerticalAlignment="Center" />
-                                    <CalendarDatePicker
-                                        x:Name="DetailPlannedPicker"
-                                        Grid.Column="1"
-                                        PlaceholderText="排期日期"
-                                        HorizontalAlignment="Stretch"
-                                        DateChanged="DetailPlannedPicker_DateChanged" />
-                                    <Button
-                                        Grid.Column="2"
-                                        Style="{StaticResource IconButtonStyle}"
-                                        Click="DetailClearPlanned_Click"
-                                        ToolTipService.ToolTip="清除排期">
-                                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
-                                    </Button>
-                                </Grid>
-
-                                <Border Style="{StaticResource DividerStyle}" />
-
-                                <!-- Deadline Date + Time -->
-                                <StackPanel Padding="12,10" Spacing="8">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE787;" FontSize="14" VerticalAlignment="Center" />
-                                        <CalendarDatePicker
-                                            x:Name="DetailDdlDatePicker"
-                                            Grid.Column="1"
-                                            PlaceholderText="截止日期"
-                                            HorizontalAlignment="Stretch"
-                                            DateChanged="DetailDdlDatePicker_DateChanged" />
-                                        <Button
-                                            Grid.Column="2"
-                                            Style="{StaticResource IconButtonStyle}"
-                                            Click="DetailClearDdl_Click"
-                                            ToolTipService.ToolTip="清除截止时间">
-                                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
-                                        </Button>
-                                    </Grid>
-                                    <TimePicker
-                                        x:Name="DetailDdlTimePicker"
-                                        Margin="22,0,0,0"
-                                        ClockIdentifier="24HourClock"
-                                        HorizontalAlignment="Stretch"
-                                        TimeChanged="DetailDdlTimePicker_TimeChanged" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Card 3: Notes -->
-                        <Border Style="{StaticResource CardStyle}" Padding="10">
-                            <TextBox
-                                x:Name="DetailNotesBox"
-                                Style="{StaticResource BorderlessTextBoxStyle}"
-                                AcceptsReturn="True"
-                                TextWrapping="Wrap"
-                                MinHeight="110"
-                                PlaceholderText="添加备注..."
-                                LostFocus="DetailNotesBox_LostFocus">
-                                <TextBox.Resources>
-                                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
-                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-                                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
-                                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                                </TextBox.Resources>
-                            </TextBox>
-                        </Border>
-
-                        <!-- Primary Action: Start Focus -->
-                        <Button
-                            Style="{StaticResource FocusActionButtonStyle}"
-                            HorizontalAlignment="Stretch"
-                            Height="38"
-                            Click="DetailFocusButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE916;" FontSize="14" Foreground="White" />
-                                <TextBlock Text="开始专注" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- Footer -->
-                <Grid Grid.Row="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="1" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Style="{StaticResource DividerStyle}" />
-                    <Grid Grid.Row="1" Padding="16,10,12,10">
-                        <TextBlock x:Name="DetailCreatedText" Text="" Style="{StaticResource MetaTextStyle}" VerticalAlignment="Center" />
-                        <Button
-                            Style="{StaticResource IconButtonStyle}"
-                            HorizontalAlignment="Right"
-                            ToolTipService.ToolTip="删除任务">
-                            <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE74D;" FontSize="14" />
-                            <Button.Flyout>
-                                <Flyout x:Name="DeleteTaskConfirmFlyout">
-                                    <StackPanel Spacing="10" MaxWidth="220">
-                                        <TextBlock Text="确定删除这项任务吗？" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        <TextBlock Text="删除后将无法恢复。" Style="{StaticResource MetaTextStyle}" />
-                                        <Button
-                                            Content="确认删除"
-                                            Style="{StaticResource FocusActionButtonStyle}"
-                                            HorizontalAlignment="Stretch"
-                                            Click="DetailDeleteConfirm_Click" />
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </Grid>
-                </Grid>
-            </Grid>
-        </Border>
     </Grid>
 </Page>

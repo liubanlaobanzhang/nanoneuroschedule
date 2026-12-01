@@ -12,10 +12,7 @@
             </Grid.RowDefinitions>
 
             <!-- Page Header -->
-            <StackPanel Grid.Row="0" Spacing="4">
-                <TextBlock Text="专注模式" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock Text="屏蔽干扰，用番茄钟推进手头最重要的一件事" Style="{StaticResource PageCaptionStyle}" />
-            </StackPanel>
+            <TextBlock Grid.Row="0" Text="专注模式" Style="{StaticResource PageTitleStyle}" />
 
             <!-- Two-Column Workspace -->
             <Grid Grid.Row="1" ColumnSpacing="20">
@@ -70,7 +67,7 @@
                                     HorizontalAlignment="Center" />
                                 <TextBlock
                                     x:Name="TimerStateText"
-                                    Text="准备开始"
+                                    Text="就绪"
                                     Style="{StaticResource MetaTextStyle}"
                                     HorizontalAlignment="Center" />
                             </StackPanel>
@@ -81,7 +78,7 @@
                             <StackPanel x:Name="PomodoroDotsPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" />
                             <TextBlock
                                 x:Name="CompletedCountText"
-                                Text="今日 0 个番茄"
+                                Text="0"
                                 Style="{StaticResource MetaTextStyle}"
                                 VerticalAlignment="Center" />
                         </StackPanel>
@@ -91,7 +88,7 @@
                             <Button
                                 Style="{StaticResource RoundSubtleButtonStyle}"
                                 Click="ResetButton_Click"
-                                ToolTipService.ToolTip="重置计时">
+                                ToolTipService.ToolTip="重置">
                                 <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE72C;" FontSize="16" />
                             </Button>
 
@@ -99,7 +96,7 @@
                                 x:Name="StartPauseButton"
                                 Style="{StaticResource RoundAccentButtonStyle}"
                                 Click="StartPauseButton_Click"
-                                ToolTipService.ToolTip="开始专注">
+                                ToolTipService.ToolTip="开始">
                                 <FontIcon
                                     x:Name="StartPauseIcon"
                                     Style="{StaticResource IconOnAccentStyle}"
@@ -110,7 +107,7 @@
                             <Button
                                 Style="{StaticResource RoundSubtleButtonStyle}"
                                 Click="MinimizeToTrayButton_Click"
-                                ToolTipService.ToolTip="最小化到系统托盘">
+                                ToolTipService.ToolTip="托盘">
                                 <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE921;" FontSize="16" />
                             </Button>
                         </StackPanel>
@@ -124,14 +121,13 @@
                             <Button x:Name="CustomDurationButton" Style="{StaticResource ChipButtonStyle}" Content="自定义">
                                 <Button.Flyout>
                                     <Flyout x:Name="CustomDurationFlyout">
-                                        <StackPanel Spacing="12" Width="260">
-                                            <TextBlock Text="自定义番茄钟时长（分钟）" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                            <NumberBox x:Name="WorkMinutesBox" Header="专注时长" Minimum="1" Maximum="240" SpinButtonPlacementMode="Compact" />
-                                            <NumberBox x:Name="ShortBreakMinutesBox" Header="短休息" Minimum="1" Maximum="60" SpinButtonPlacementMode="Compact" />
-                                            <NumberBox x:Name="LongBreakMinutesBox" Header="长休息" Minimum="1" Maximum="90" SpinButtonPlacementMode="Compact" />
+                                        <StackPanel Spacing="12" Width="240">
+                                            <NumberBox x:Name="WorkMinutesBox" Header="专注（分）" Minimum="1" Maximum="240" SpinButtonPlacementMode="Compact" />
+                                            <NumberBox x:Name="ShortBreakMinutesBox" Header="短休息（分）" Minimum="1" Maximum="60" SpinButtonPlacementMode="Compact" />
+                                            <NumberBox x:Name="LongBreakMinutesBox" Header="长休息（分）" Minimum="1" Maximum="90" SpinButtonPlacementMode="Compact" />
                                             <Button
                                                 Style="{StaticResource AccentButtonStyle}"
-                                                Content="应用时长"
+                                                Content="应用"
                                                 HorizontalAlignment="Stretch"
                                                 Click="ApplyDurationsButton_Click" />
                                         </StackPanel>
@@ -151,48 +147,59 @@
 
                             <ComboBox
                                 x:Name="FocusTaskCombo"
-                                PlaceholderText="选择一个待办任务"
+                                PlaceholderText="选择任务"
                                 HorizontalAlignment="Stretch"
                                 SelectionChanged="FocusTaskCombo_SelectionChanged" />
 
-                            <!-- Empty state -->
-                            <StackPanel
-                                x:Name="FocusTaskEmptyPanel"
-                                Spacing="4"
-                                Padding="4,8">
-                                <TextBlock
-                                    Text="选择一个任务，让这段时间有明确目标"
-                                    Style="{StaticResource MetaTextStyle}"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-
-                            <!-- Bound task details -->
+                            <!-- Bound task clickable row (opens global Task Detail Drawer) -->
                             <StackPanel x:Name="FocusTaskDetailPanel" Spacing="10" Visibility="Collapsed">
-                                <StackPanel Spacing="4">
-                                    <TextBlock
-                                        x:Name="FocusTaskTitleText"
-                                        Text=""
-                                        Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                        TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Border
-                                            x:Name="FocusTaskFolderDot"
-                                            Width="8"
-                                            Height="8"
-                                            CornerRadius="4"
+                                <Border
+                                    x:Name="FocusTaskCardBorder"
+                                    Style="{StaticResource TaskRowStyle}"
+                                    Tapped="FocusTaskCardBorder_Tapped"
+                                    ToolTipService.ToolTip="查看任务详情">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock
+                                                x:Name="FocusTaskTitleText"
+                                                Text=""
+                                                Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <Border
+                                                        x:Name="FocusTaskFolderDot"
+                                                        Width="8"
+                                                        Height="8"
+                                                        CornerRadius="4"
+                                                        VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="FocusTaskFolderText" Text="" Style="{StaticResource MetaTextStyle}" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="FocusTaskDdlText" Text="" Style="{StaticResource MetaTextStyle}" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                x:Name="FocusTaskNotesText"
+                                                Text=""
+                                                Style="{StaticResource MetaTextStyle}"
+                                                MaxLines="3"
+                                                TextWrapping="Wrap"
+                                                TextTrimming="WordEllipsis"
+                                                Margin="0,2,0,0" />
+                                        </StackPanel>
+
+                                        <FontIcon
+                                            Grid.Column="1"
+                                            Style="{StaticResource IconSecondaryStyle}"
+                                            Glyph="&#xE76C;"
+                                            FontSize="12"
                                             VerticalAlignment="Center" />
-                                        <TextBlock x:Name="FocusTaskFolderText" Text="" Style="{StaticResource MetaTextStyle}" />
-                                        <TextBlock x:Name="FocusTaskDdlText" Text="" Style="{StaticResource MetaTextStyle}" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        x:Name="FocusTaskNotesText"
-                                        Text=""
-                                        Style="{StaticResource MetaTextStyle}"
-                                        MaxLines="3"
-                                        TextWrapping="Wrap"
-                                        TextTrimming="WordEllipsis"
-                                        Margin="0,4,0,0" />
-                                </StackPanel>
+                                    </Grid>
+                                </Border>
 
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button
@@ -214,17 +221,9 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Focus Aids Settings Card -->
+                    <!-- Focus Aids Settings Card (Minimal, no descriptive copy) -->
                     <Border Style="{StaticResource CardStyle}" Padding="0">
                         <StackPanel>
-                            <TextBlock
-                                Text="专注辅助"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                Margin="16,14,16,10" />
-
-                            <Border Style="{StaticResource DividerStyle}" />
-
-                            <!-- Always-On-Top Mini Window -->
                             <Grid Padding="16,12" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -232,10 +231,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE718;" FontSize="16" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="置顶小窗" />
-                                    <TextBlock Text="在屏幕最前显示悬浮倒计时" Style="{StaticResource MetaTextStyle}" />
-                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="置顶小窗" VerticalAlignment="Center" />
                                 <ToggleSwitch
                                     x:Name="TopMostMiniToggle"
                                     Grid.Column="2"
@@ -247,7 +243,6 @@
 
                             <Border Style="{StaticResource DividerStyle}" />
 
-                            <!-- Forced Fullscreen on Start -->
                             <Grid Padding="16,12" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -255,10 +250,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE740;" FontSize="16" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="开始时强制全屏" />
-                                    <TextBlock Text="启动番茄钟后自动锁定全屏" Style="{StaticResource MetaTextStyle}" />
-                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="开始时强制全屏" VerticalAlignment="Center" />
                                 <ToggleSwitch
                                     x:Name="ForcedFullscreenToggle"
                                     Grid.Column="2"
@@ -270,7 +262,6 @@
 
                             <Border Style="{StaticResource DividerStyle}" />
 
-                            <!-- Lock Now -->
                             <Grid Padding="16,12" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -278,20 +269,16 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconFocusStyle}" Glyph="&#xE72E;" FontSize="16" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="立即锁定专注" />
-                                    <TextBlock Text="立刻进入全屏锁定并开始倒计时" Style="{StaticResource MetaTextStyle}" />
-                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="强制全屏" VerticalAlignment="Center" />
                                 <Button
                                     Grid.Column="2"
                                     Style="{StaticResource ChipAccentButtonStyle}"
-                                    Content="锁定并开始"
+                                    Content="立即锁定"
                                     Click="StartForcedFullscreenNowButton_Click" />
                             </Grid>
 
                             <Border Style="{StaticResource DividerStyle}" />
 
-                            <!-- Unlock Security Summary -->
                             <Grid Padding="16,12" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -300,17 +287,17 @@
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xEA18;" FontSize="16" VerticalAlignment="Center" />
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="解锁方式" />
+                                    <TextBlock Text="解锁安全" />
                                     <TextBlock
                                         x:Name="AuthStatusSummaryText"
                                         Text=""
-                                        Style="{StaticResource MetaTextStyle}"
-                                        TextWrapping="Wrap" />
+                                        Style="{StaticResource MetaWarningTextStyle}"
+                                        Visibility="Collapsed" />
                                 </StackPanel>
                                 <Button
                                     Grid.Column="2"
                                     Style="{StaticResource ChipButtonStyle}"
-                                    Content="管理"
+                                    Content="设置"
                                     Click="OpenSecuritySettingsButton_Click" />
                             </Grid>
                         </StackPanel>

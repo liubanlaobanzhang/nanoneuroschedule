@@ -1,8 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Helpers;
-using NanoNeuroSchedule.Models;
 using NanoNeuroSchedule.Services;
 
 namespace NanoNeuroSchedule.Views;
@@ -34,13 +34,11 @@ public sealed partial class FocusPage : Page
     {
         var timer = App.CurrentApp.FocusTimerService;
         var data = App.CurrentApp.DataService;
-        var auth = App.CurrentApp.SecurityAuthService;
         var settings = data.Store.FocusSettings;
 
         _suppressUiEvents = true;
         try
         {
-            // Phase segmented buttons
             PhaseWorkButton.Style = Ui.S(timer.Phase == PomodoroPhase.Work ? "ChipAccentButtonStyle" : "ChipButtonStyle");
             PhaseShortBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.ShortBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
             PhaseLongBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.LongBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
@@ -66,14 +64,13 @@ public sealed partial class FocusPage : Page
             CountdownText.Text = timer.FormattedRemaining;
             TimerStateText.Text = timer.IsRunning
                 ? (timer.Phase == PomodoroPhase.Work ? "专注中" : "休息中")
-                : (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero ? "已暂停" : "准备开始");
+                : (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero ? "已暂停" : "就绪");
 
             StartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
-            ToolTipService.SetToolTip(StartPauseButton, timer.IsRunning ? "暂停" : "开始专注");
+            ToolTipService.SetToolTip(StartPauseButton, timer.IsRunning ? "暂停" : "开始");
 
-            // Today pomodoro dots (max 8)
             int doneCount = timer.CompletedPomodorosToday;
-            CompletedCountText.Text = $"今日 {doneCount} 个番茄";
+            CompletedCountText.Text = doneCount.ToString();
             PomodoroDotsPanel.Children.Clear();
             int totalDots = Math.Max(4, Math.Min(8, Math.Max(doneCount, 4)));
             int filledDots = Math.Min(doneCount, totalDots);
@@ -85,7 +82,6 @@ public sealed partial class FocusPage : Page
                 });
             }
 
-            // Duration presets highlighting
             int activeMins = (int)Math.Round(timer.TotalDuration.TotalMinutes);
             Preset15Button.Style = Ui.S(activeMins == 15 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
             Preset25Button.Style = Ui.S(activeMins == 25 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
@@ -99,7 +95,6 @@ public sealed partial class FocusPage : Page
             TopMostMiniToggle.IsOn = App.CurrentApp.IsMiniTimerVisible;
             ForcedFullscreenToggle.IsOn = settings.EnableForcedFullscreen;
 
-            // Focus task combo with folder color dot
             var selectableTasks = data.Store.Tasks
                 .OrderBy(t => t.IsCompleted)
                 .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
@@ -114,8 +109,8 @@ public sealed partial class FocusPage : Page
                 itemRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
                 itemRow.Children.Add(new TextBlock
                 {
-                    Text = t.IsCompleted ? $"{t.Title}（已完成）" : t.Title,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Text = t.Title,
+                    Style = Ui.S(t.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle"),
                     VerticalAlignment = VerticalAlignment.Center
                 });
                 var comboItem = new ComboBoxItem { Content = itemRow, Tag = t.Id };
@@ -130,7 +125,6 @@ public sealed partial class FocusPage : Page
             var currentTask = timer.CurrentFocusTask;
             if (currentTask is not null)
             {
-                FocusTaskEmptyPanel.Visibility = Visibility.Collapsed;
                 FocusTaskDetailPanel.Visibility = Visibility.Visible;
 
                 var folder = data.GetFolderById(currentTask.FolderId);
@@ -141,7 +135,7 @@ public sealed partial class FocusPage : Page
                 if (currentTask.Deadline.HasValue)
                 {
                     var urgency = Ui.DeadlineUrgency(currentTask);
-                    FocusTaskDdlText.Text = $"· 截止 {Ui.RelativeDateTimeText(currentTask.Deadline.Value)}";
+                    FocusTaskDdlText.Text = Ui.RelativeDateTimeText(currentTask.Deadline.Value);
                     FocusTaskDdlText.Style = Ui.S(urgency switch
                     {
                         "overdue" => "MetaDangerTextStyle",
@@ -165,18 +159,31 @@ public sealed partial class FocusPage : Page
             }
             else
             {
-                FocusTaskEmptyPanel.Visibility = Visibility.Visible;
                 FocusTaskDetailPanel.Visibility = Visibility.Collapsed;
             }
 
-            var passkeyStatus = auth.HasRegisteredPasskey ? "Passkey 已注册" : "Passkey 未注册";
-            var pinStatus = settings.IsDefaultPin ? "默认密码 123456（建议修改）" : "自定义 6 位密码";
-            AuthStatusSummaryText.Text = $"{passkeyStatus} · {pinStatus}";
-            AuthStatusSummaryText.Style = Ui.S(settings.IsDefaultPin ? "MetaWarningTextStyle" : "MetaTextStyle");
+            if (settings.IsDefaultPin)
+            {
+                AuthStatusSummaryText.Text = "默认密码 123456";
+                AuthStatusSummaryText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                AuthStatusSummaryText.Visibility = Visibility.Collapsed;
+            }
         }
         finally
         {
             _suppressUiEvents = false;
+        }
+    }
+
+    private void FocusTaskCardBorder_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        var id = App.CurrentApp.FocusTimerService.CurrentFocusTaskId;
+        if (id.HasValue)
+        {
+            App.CurrentApp.MainWindow?.OpenTaskDetail(id.Value);
         }
     }
 

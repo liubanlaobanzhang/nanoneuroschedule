@@ -38,9 +38,11 @@ NanoNeuroSchedule/
     │   ├── Colors.xaml               # Neuro Indigo 品牌色覆盖 + 语义色 ThemeDictionaries + 夜空渐变
     │   └── Styles.xaml               # 控件/卡片/圆形复选框/甘特条/文本/图标统一样式库
     ├── Helpers/
-    │   ├── WindowHelper.cs           # HWND / AppWindow / 居中 / 标题栏主题色 / 全屏 / 置顶工具
+    │   ├── WindowHelper.cs           # HWND / AppWindow / DPI 自适应 1100×800 居中 / 标题栏主题色 / 全屏 / 置顶工具
     │   ├── Ui.cs                     # 动态 UI 构建辅助（Style 查找、8 色列表调色板、相对日期与紧迫度）
     │   └── TaskRowFactory.cs         # 跨页面复用任务行工厂（勾选、元信息、悬停动作、右键菜单）
+    ├── Controls/
+    │   └── TaskDetailDrawer.xaml/.cs # 全局自动保存任务详情抽屉（任意选项卡点击任务行均可呼出）
     ├── Models/
     │   ├── FolderItem.cs             # 文件夹分类模型（含 8 色 ColorIndex）
     │   ├── TaskItem.cs               # 任务模型（开始时间、排期日期、DDL、重要/完成状态）
@@ -117,10 +119,10 @@ Stage 2 在 `master` 分支独立构建了 **NanoNeuro Calm** 视觉语言，特
    - 实时主题切换通过修改窗口根元素 `FrameworkElement.RequestedTheme` 实现（支持跟随系统 / 浅色 / 深色，持久化于 `AppDataStore.AppTheme` 并同步至 `MiniTimerWindow` 与系统标题栏按钮色）。
    - **核心约束**：C# 动态构建的控件**禁止**通过 `Application.Current.Resources["XxxBrush"]` 直接读取主题画刷（该方式只会拿到应用级启动主题，不会响应窗口级 `RequestedTheme` 切换）。所有动态元素的主题着色统一通过 `element.Style = Ui.S("StyleKey")` 引用 `Styles.xaml` 中带 `{ThemeResource ...}` Setter 的样式。
 3. **窗口壳层与五大页面**
-   - `MainWindow`：48px 一体化自定义标题栏（含品牌徽章 + 运行态可点击计时胶囊 `NonClientRegionKind.Passthrough`）+ `MicaBackdrop` + `LeftCompact` 左侧图标导航栏 + 右下角浮动自动消失 Toast + 双栏夜空沉浸锁屏。
-   - `TasksPage` + `TaskRowFactory`：无框透明侧栏（我的一天 / 重要 / 全部 / 已完成 + 8 色自定义列表）、自定义圆形复选框（`RoundCheckBoxStyle`）、悬停动作与右键菜单、可折叠分组、展开式底部快速添加胶囊、右侧自动保存详情抽屉。
-   - `SchedulePage`：7 列等宽响应式圆角日期块、确定模式完成进度环、今日品牌色圆标、块内迷你勾选、下拉菜单安排已有任务。
-   - `DeadlinePage`：一体化大事件周甘特卡片、1 周 / 2 周分段切换、四色紧迫度图例、隐藏已完成开关、首行时间线圆点与短条外置标题。
+   - `MainWindow`：默认逻辑尺寸 `1100×800`（按 `GetDpiForWindow` 随显示器 DPI 自动缩放并钳位在工作区内）、48px 一体化自定义标题栏（含运行态计时胶囊）+ `MicaBackdrop` + 支持悬浮展开的 `LeftCompact` 侧边栏 + 全局任务详情抽屉（任意选项卡点击任务均可查看与自动保存修改）+ 右下角浮动 Toast + 双栏夜空沉浸锁屏。
+   - `TasksPage` + `TaskRowFactory`：无框透明侧栏（我的一天 / 重要 / 全部 / 已完成 + 8 色自定义列表）、自定义圆形复选框、悬停动作与右键菜单、可折叠分组、展开式底部快速添加胶囊。
+   - `SchedulePage`：全高 7 列周看板 + 可折叠「待排期」侧栏，支持跨天/待排期双向拖拽排期、列底行内快速添加、确定模式完成进度环、今日品牌色圆标，日期区间位于切周按钮左侧。
+   - `DeadlinePage`：一体化大事件周甘特卡片、1 周 / 2 周分段切换（日期区间位于切周按钮左侧）、四色紧迫度图例、隐藏已完成开关，点击任意任务行或甘特条均可打开详情抽屉。
    - `FocusPage` / `MiniTimerWindow` / `SettingsUriPage`：260px 环形倒计时舞台、番茄点阵、Windows 11 设置式卡片、`DesktopAcrylic` 置顶小窗及带一键复制/运行的 URI 协议调试台。
 
 ---

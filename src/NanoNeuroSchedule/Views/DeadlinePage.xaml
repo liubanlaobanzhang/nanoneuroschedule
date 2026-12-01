@@ -11,20 +11,28 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Header -->
+        <!-- Header: Title (Left) | Date Range + Span + Week Switchers (Right) -->
         <Grid Grid.Row="0" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Spacing="4">
-                <TextBlock Text="Deadline" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="EventWeekSummaryText" Text="" Style="{StaticResource PageCaptionStyle}" />
-            </StackPanel>
+            <TextBlock
+                Grid.Column="0"
+                Text="Deadline"
+                Style="{StaticResource PageTitleStyle}"
+                VerticalAlignment="Center" />
 
+            <!-- Date range placed directly to the LEFT of time switcher buttons -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <!-- 1w / 2w segmented buttons -->
+                <TextBlock
+                    x:Name="EventWeekRangeText"
+                    Text=""
+                    Style="{ThemeResource BodyStrongTextBlockStyle}"
+                    VerticalAlignment="Center"
+                    Margin="0,0,4,0" />
+
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <Button
                         x:Name="Span1WeekButton"
@@ -99,7 +107,6 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Day Header Grid -->
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="248" />
@@ -116,7 +123,6 @@
 
                 <Border Grid.Row="1" Style="{StaticResource DividerStyle}" />
 
-                <!-- Gantt Rows -->
                 <ScrollViewer Grid.Row="2">
                     <StackPanel x:Name="DeadlineBarsPanel" Spacing="0" />
                 </ScrollViewer>

@@ -66,9 +66,9 @@ public partial class App : Application
 
     private string BuildTrayTooltip()
     {
-        var taskTitle = FocusTimerService.CurrentFocusTask?.Title ?? "未指定专注项目";
+        var taskTitle = FocusTimerService.CurrentFocusTask?.Title ?? "未指定任务";
         var status = FocusTimerService.IsRunning ? "专注中" : "已暂停";
-        return $"NanoNeuro · {FocusTimerService.FormattedRemaining} ({status}) - {taskTitle}";
+        return $"{FocusTimerService.FormattedRemaining} ({status}) {taskTitle}";
     }
 
     public void SyncMiniTimerTheme()

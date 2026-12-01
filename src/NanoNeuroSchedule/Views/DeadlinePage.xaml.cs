@@ -47,15 +47,12 @@ public sealed partial class DeadlinePage : Page
         Span1WeekButton.Style = Ui.S(_spanDays == 7 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
         Span2WeekButton.Style = Ui.S(_spanDays == 14 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
 
-        var data = App.CurrentApp.DataService;
-        var allWithDdl = data.Store.Tasks.Where(t => t.Deadline.HasValue).ToList();
-        var activeDdl = allWithDdl.Where(t => !t.IsCompleted).ToList();
-        int overdueCount = activeDdl.Count(t => t.Deadline!.Value < DateTimeOffset.Now);
-
         var windowEnd = _weekStartDate.AddDays(_spanDays - 1);
-        var overduePart = overdueCount > 0 ? $" · {overdueCount} 个已逾期" : string.Empty;
-        EventWeekSummaryText.Text = $"{_weekStartDate:M月d日} – {windowEnd:M月d日} · {activeDdl.Count} 个待办截止{overduePart}";
+        EventWeekRangeText.Text = _weekStartDate.Year == windowEnd.Year
+            ? $"{_weekStartDate:M月d日} – {windowEnd:M月d日}"
+            : $"{_weekStartDate:yyyy/M/d} – {windowEnd:yyyy/M/d}";
 
+        var allWithDdl = App.CurrentApp.DataService.Store.Tasks.Where(t => t.Deadline.HasValue).ToList();
         BuildWeekHeaders();
         BuildDeadlineBars(allWithDdl);
     }
@@ -141,21 +138,7 @@ public sealed partial class DeadlinePage : Page
 
         if (tasksWithDdl.Count == 0)
         {
-            var goTasksBtn = new Button
-            {
-                Style = Ui.S("ChipAccentButtonStyle"),
-                Content = "前往项目清单"
-            };
-            goTasksBtn.Click += (_, _) => App.CurrentApp.MainWindow?.NavigateToTag("tasks");
-
-            var msg = allWithDdl.Count > 0 && _hideCompleted
-                ? "所有带截止时间的任务都已完成"
-                : "没有设置截止时间的任务";
-            DeadlineBarsPanel.Children.Add(Ui.BuildEmptyState(
-                "\uE7C1",
-                msg,
-                "在项目清单中为任务设置截止时间即可在这里查看",
-                allWithDdl.Count == 0 ? goTasksBtn : null));
+            DeadlineBarsPanel.Children.Add(Ui.BuildEmptyState("\uE7C1", "暂无 Deadline"));
             return;
         }
 
@@ -176,7 +159,6 @@ public sealed partial class DeadlinePage : Page
             bool intersects = ddl >= windowStartDt && start <= windowEndDt;
             string urgency = Ui.DeadlineUrgency(task);
 
-            // Left column (248px)
             var capturedTask = task;
             var cb = Ui.RoundCheck(task.IsCompleted, isChecked =>
                 data.ToggleTaskCompleted(capturedTask.Id, isChecked));
@@ -196,7 +178,7 @@ public sealed partial class DeadlinePage : Page
             };
             var rangeText = new TextBlock
             {
-                Text = $"{start.ToLocalTime():M/d} → {ddl.ToLocalTime():M/d HH:mm} · {Ui.RemainingDescription(task)}",
+                Text = $"{start.ToLocalTime():M/d} → {ddl.ToLocalTime():M/d HH:mm}",
                 Style = Ui.S(metaStyle),
                 FontSize = 11
             };
@@ -229,7 +211,6 @@ public sealed partial class DeadlinePage : Page
             leftGrid.Children.Add(textStack);
             leftGrid.Children.Add(focusBtn);
 
-            // Right Gantt track
             const double rowHeight = 56;
             var trackGrid = new Grid { Height = rowHeight };
             for (int i = 0; i < _spanDays; i++)
@@ -262,7 +243,6 @@ public sealed partial class DeadlinePage : Page
                 barCanvas.Children.Clear();
                 if (width <= 0) return;
 
-                // Current time line
                 if (now >= windowStartDt && now <= windowEndDt)
                 {
                     double nowRatio = (now - windowStartDt).TotalSeconds / totalWindowSeconds;
@@ -295,13 +275,13 @@ public sealed partial class DeadlinePage : Page
                         Child = new TextBlock
                         {
                             Text = earlier
-                                ? $"← 更早 {capturedDdl.ToLocalTime():M/d}"
-                                : $"更晚 {capturedStart.ToLocalTime():M/d} →",
+                                ? $"← {capturedDdl.ToLocalTime():M/d}"
+                                : $"{capturedStart.ToLocalTime():M/d} →",
                             Style = Ui.S("MetaTextStyle")
                         }
                     };
                     Canvas.SetTop(chip, 17);
-                    Canvas.SetLeft(chip, earlier ? 10 : Math.Max(10, width - 110));
+                    Canvas.SetLeft(chip, earlier ? 10 : Math.Max(10, width - 80));
                     barCanvas.Children.Add(chip);
                     return;
                 }
@@ -356,7 +336,7 @@ public sealed partial class DeadlinePage : Page
                     Child = barContent
                 };
                 ToolTipService.SetToolTip(bar,
-                    $"{capturedTask.Title}\n开始：{capturedStart.ToLocalTime():yyyy-MM-dd HH:mm}\n截止：{capturedDdl.ToLocalTime():yyyy-MM-dd HH:mm}\n状态：{Ui.RemainingDescription(capturedTask)}");
+                    $"{capturedTask.Title}\n{capturedStart.ToLocalTime():yyyy/M/d HH:mm} → {capturedDdl.ToLocalTime():yyyy/M/d HH:mm}\n{Ui.RemainingDescription(capturedTask)}");
 
                 Canvas.SetLeft(bar, leftPx);
                 Canvas.SetTop(bar, 15);
@@ -398,7 +378,7 @@ public sealed partial class DeadlinePage : Page
                 IsHitTestVisible = false
             };
 
-            var rowHost = new Grid();
+            var rowHost = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
             rowHost.Children.Add(hoverOverlay);
             rowHost.Children.Add(rowGrid);
 
@@ -413,6 +393,13 @@ public sealed partial class DeadlinePage : Page
                 hoverOverlay.Opacity = 0;
                 focusBtn.Opacity = 0;
                 focusBtn.IsHitTestVisible = false;
+            };
+
+            // Click anywhere on the row (excluding checkbox / focus button) opens the global Task Detail Drawer
+            rowHost.Tapped += (_, e) =>
+            {
+                if (TaskRowFactory.IsInsideButtonBase(e.OriginalSource as DependencyObject, rowHost)) return;
+                App.CurrentApp.MainWindow?.OpenTaskDetail(capturedTask.Id);
             };
 
             DeadlineBarsPanel.Children.Add(rowHost);

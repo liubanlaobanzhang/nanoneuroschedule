@@ -15,10 +15,8 @@ public sealed partial class TasksPage : Page
 
     private SmartViewMode _viewMode = SmartViewMode.All;
     private Guid? _selectedFolderId;
-    private Guid? _selectedTaskId;
     private string _sortMode = "default";
     private string _searchKeyword = string.Empty;
-    private bool _suppressDetailEvents;
 
     private readonly HashSet<string> _collapsedGroups = ["__completed__"];
 
@@ -35,9 +33,20 @@ public sealed partial class TasksPage : Page
         Loaded += (_, _) =>
         {
             App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            if (App.CurrentApp.MainWindow is not null)
+            {
+                App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
+            }
             RefreshAll();
         };
-        Unloaded += (_, _) => App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+        Unloaded += (_, _) =>
+        {
+            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+            if (App.CurrentApp.MainWindow is not null)
+            {
+                App.CurrentApp.MainWindow.ActiveDetailTaskChanged -= OnActiveDetailTaskChanged;
+            }
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -78,6 +87,8 @@ public sealed partial class TasksPage : Page
     }
 
     private void OnDataChanged(object? sender, EventArgs e) => RefreshAll();
+
+    private void OnActiveDetailTaskChanged(object? sender, Guid? e) => RefreshTaskList();
 
     private void RefreshAll()
     {
@@ -158,11 +169,9 @@ public sealed partial class TasksPage : Page
             FolderListPanel.Children.Add(btn);
         }
 
-        // Folder management button visible only for custom folders
         bool isFolderView = _viewMode == SmartViewMode.Folder && _selectedFolderId.HasValue;
         FolderMoreButton.Visibility = isFolderView ? Visibility.Visible : Visibility.Collapsed;
 
-        // Sync Quick-Add bar
         QuickAddBar.Visibility = _viewMode == SmartViewMode.Completed ? Visibility.Collapsed : Visibility.Visible;
         if (_viewMode == SmartViewMode.Folder && _selectedFolderId.HasValue)
         {
@@ -176,7 +185,6 @@ public sealed partial class TasksPage : Page
         RebuildQuickFolderFlyout();
 
         RefreshTaskList();
-        RefreshDetailDrawer();
     }
 
     private static void SetSmartButtonState(Button btn, Border indicator, bool active)
@@ -206,33 +214,24 @@ public sealed partial class TasksPage : Page
         var data = App.CurrentApp.DataService;
         var capturedId = folder.Id;
 
-        var renameItem = new MenuFlyoutItem
-        {
-            Text = "重命名列表",
-            Icon = Ui.Icon("\uE8AC")
-        };
+        var renameItem = new MenuFlyoutItem { Text = "重命名", Icon = Ui.Icon("\uE8AC") };
         renameItem.Click += (_, _) => _ = ShowRenameFolderDialogAsync(capturedId);
         flyout.Items.Add(renameItem);
 
-        var colorSub = new MenuFlyoutSubItem
-        {
-            Text = "列表颜色",
-            Icon = Ui.Icon("\uE790")
-        };
+        var colorSub = new MenuFlyoutSubItem { Text = "颜色", Icon = Ui.Icon("\uE790") };
         for (int i = 0; i < Ui.FolderPalette.Length; i++)
         {
             int idx = i;
-            var icon = new FontIcon
-            {
-                FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"],
-                Glyph = "\uE8FD",
-                Foreground = new SolidColorBrush(Ui.FolderPalette[idx]),
-                FontSize = 13
-            };
             var cItem = new MenuFlyoutItem
             {
                 Text = Ui.FolderPaletteNames[idx],
-                Icon = icon
+                Icon = new FontIcon
+                {
+                    FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"],
+                    Glyph = "\uE8FD",
+                    Foreground = new SolidColorBrush(Ui.FolderPalette[idx]),
+                    FontSize = 13
+                }
             };
             cItem.Click += (_, _) => data.SetFolderColor(capturedId, idx);
             colorSub.Items.Add(cItem);
@@ -286,7 +285,7 @@ public sealed partial class TasksPage : Page
 
         bool hasDdl = _quickAddDeadline.HasValue;
         QuickDdlButton.Style = Ui.S(hasDdl ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-        QuickDdlLabel.Text = hasDdl ? Ui.RelativeDateTimeText(_quickAddDeadline!.Value) : "截止日期";
+        QuickDdlLabel.Text = hasDdl ? Ui.RelativeDateTimeText(_quickAddDeadline!.Value) : "截止";
 
         bool hasPlanned = _quickAddPlannedDate.HasValue;
         QuickPlannedButton.Style = Ui.S(hasPlanned ? "ChipAccentButtonStyle" : "ChipButtonStyle");
@@ -316,10 +315,8 @@ public sealed partial class TasksPage : Page
     {
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var now = DateTime.Now;
         TaskListPanel.Children.Clear();
 
-        // Reset header styling
         HeaderColorDot.Visibility = Visibility.Collapsed;
         HeaderIcon.Visibility = Visibility.Visible;
         CurrentHeaderText.ClearValue(TextBlock.ForegroundProperty);
@@ -332,11 +329,9 @@ public sealed partial class TasksPage : Page
             CurrentHeaderText.Text = "全部";
 
             var pending = ApplySearchAndSort(data.Store.Tasks.Where(t => !t.IsCompleted)).ToList();
-            CurrentSummaryText.Text = $"{now:M月d日} {Ui.FullWeekdayCn(now.DayOfWeek)} · 待办 {pending.Count}";
-
             if (pending.Count == 0)
             {
-                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE8FD", "暂无待办任务", "在下方输入并按 Enter 快速添加"));
+                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE8FD", "暂无任务"));
                 return;
             }
 
@@ -365,11 +360,10 @@ public sealed partial class TasksPage : Page
             var completed = ApplySearchAndSort(data.Store.Tasks.Where(t => t.IsCompleted))
                 .OrderByDescending(t => t.CompletedAt ?? t.CreatedAt)
                 .ToList();
-            CurrentSummaryText.Text = $"已完成 {completed.Count} 项";
 
             if (completed.Count == 0)
             {
-                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE73E", "还没有已完成的任务", "勾选任意任务即可移到这里"));
+                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE73E", "暂无已完成"));
                 return;
             }
 
@@ -388,11 +382,9 @@ public sealed partial class TasksPage : Page
             CurrentHeaderText.Text = "重要";
 
             var important = ApplySearchAndSort(data.Store.Tasks.Where(t => t.IsImportant && !t.IsCompleted)).ToList();
-            CurrentSummaryText.Text = $"重要待办 {important.Count} 项";
-
             if (important.Count == 0)
             {
-                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE734", "没有标记为重要的任务", "点击星标将重要事项固定在这里"));
+                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE734", "暂无重要任务"));
                 return;
             }
 
@@ -415,11 +407,10 @@ public sealed partial class TasksPage : Page
             var dayAll = data.Store.Tasks.Where(t => t.IsAssignedToDate(today)).ToList();
             var pending = ApplySearchAndSort(dayAll.Where(t => !t.IsCompleted)).ToList();
             var completed = dayAll.Where(t => t.IsCompleted).OrderByDescending(t => t.CompletedAt ?? t.CreatedAt).ToList();
-            CurrentSummaryText.Text = $"{now:M月d日} {Ui.FullWeekdayCn(now.DayOfWeek)} · 待办 {pending.Count} · 已完成 {completed.Count}";
 
             if (pending.Count == 0 && completed.Count == 0)
             {
-                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE706", "专注于今天", "在下方添加的任务将自动排期到今天"));
+                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE706", "今日无任务"));
                 return;
             }
 
@@ -448,11 +439,10 @@ public sealed partial class TasksPage : Page
         var folderTasks = data.Store.Tasks.Where(t => t.FolderId == _selectedFolderId).ToList();
         var folderPending = ApplySearchAndSort(folderTasks.Where(t => !t.IsCompleted)).ToList();
         var folderCompleted = folderTasks.Where(t => t.IsCompleted).OrderByDescending(t => t.CompletedAt ?? t.CreatedAt).ToList();
-        CurrentSummaryText.Text = $"待办 {folderPending.Count} · 已完成 {folderCompleted.Count}";
 
         if (folderPending.Count == 0 && folderCompleted.Count == 0)
         {
-            TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE8FD", $"「{folderName}」还是空的", "在下方添加你的第一条任务"));
+            TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE8FD", "空列表"));
             return;
         }
 
@@ -533,250 +523,13 @@ public sealed partial class TasksPage : Page
     {
         return TaskRowFactory.BuildRow(task, new TaskRowOptions
         {
-            IsSelected = _selectedTaskId == task.Id,
+            IsSelected = App.CurrentApp.MainWindow?.ActiveDetailTaskId == task.Id,
             ShowFolderBadge = showFolderBadge,
             ShowStar = true,
             ShowNotesIndicator = true,
             EnableContextMenu = true,
-            OnRowClicked = t => OpenDetailDrawer(t.Id),
-            OnDeleted = t =>
-            {
-                if (_selectedTaskId == t.Id)
-                {
-                    CloseDetailDrawer();
-                }
-            }
+            OnRowClicked = t => App.CurrentApp.MainWindow?.OpenTaskDetail(t.Id)
         });
-    }
-
-    // -------------------------------------------------------------------------
-    // Right-Side Auto-Saving Detail Drawer
-    // -------------------------------------------------------------------------
-
-    private void OpenDetailDrawer(Guid taskId)
-    {
-        _selectedTaskId = taskId;
-        DetailColumn.Width = new GridLength(360);
-        DetailDrawer.Visibility = Visibility.Visible;
-        RefreshTaskList();
-        RefreshDetailDrawer();
-    }
-
-    private void CloseDetailDrawer()
-    {
-        _selectedTaskId = null;
-        DetailColumn.Width = new GridLength(0);
-        DetailDrawer.Visibility = Visibility.Collapsed;
-        RefreshTaskList();
-    }
-
-    private void RefreshDetailDrawer()
-    {
-        if (!_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null)
-        {
-            CloseDetailDrawer();
-            return;
-        }
-
-        _suppressDetailEvents = true;
-        try
-        {
-            DetailCompletedCheck.IsChecked = task.IsCompleted;
-            DetailTitleBox.Text = task.Title;
-
-            DetailStarIcon.Glyph = task.IsImportant ? "\uE735" : "\uE734";
-            DetailStarIcon.Style = Ui.S(task.IsImportant ? "IconStarStyle" : "IconSecondaryStyle");
-            DetailStarIcon.FontSize = 15;
-
-            var today = DateOnly.FromDateTime(DateTime.Now);
-            bool inMyDay = task.PlannedDate.HasValue &&
-                           DateOnly.FromDateTime(task.PlannedDate.Value.ToLocalTime().DateTime) == today;
-            DetailMyDayToggle.IsOn = inMyDay;
-
-            var folders = data.Store.Folders.OrderBy(f => f.SortOrder).ToList();
-            DetailFolderCombo.Items.Clear();
-            ComboBoxItem? selectedItem = null;
-            foreach (var f in folders)
-            {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                row.Children.Add(Ui.Dot(Ui.FolderColor(f), 8));
-                row.Children.Add(new TextBlock { Text = f.Name, VerticalAlignment = VerticalAlignment.Center });
-                var item = new ComboBoxItem { Content = row, Tag = f.Id };
-                DetailFolderCombo.Items.Add(item);
-                if (f.Id == task.FolderId) selectedItem = item;
-            }
-            DetailFolderCombo.SelectedItem = selectedItem;
-
-            DetailStartPicker.Date = task.StartDate;
-            DetailPlannedPicker.Date = task.PlannedDate;
-            DetailDdlDatePicker.Date = task.Deadline;
-            DetailDdlTimePicker.Time = task.Deadline?.LocalDateTime.TimeOfDay ?? new TimeSpan(23, 59, 0);
-            DetailDdlTimePicker.Visibility = task.Deadline.HasValue ? Visibility.Visible : Visibility.Collapsed;
-
-            DetailNotesBox.Text = task.Notes;
-            DetailCreatedText.Text = $"创建于 {task.CreatedAt.ToLocalTime():M月d日 HH:mm}";
-        }
-        finally
-        {
-            _suppressDetailEvents = false;
-        }
-    }
-
-    private void CloseDetailDrawer_Click(object sender, RoutedEventArgs e) => CloseDetailDrawer();
-
-    private void DetailCompletedCheck_Click(object sender, RoutedEventArgs e)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        App.CurrentApp.DataService.ToggleTaskCompleted(_selectedTaskId.Value, DetailCompletedCheck.IsChecked == true);
-    }
-
-    private void DetailStarButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        App.CurrentApp.DataService.ToggleTaskImportant(_selectedTaskId.Value);
-    }
-
-    private void DetailTitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter)
-        {
-            SaveDetailTitle();
-        }
-    }
-
-    private void DetailTitleBox_LostFocus(object sender, RoutedEventArgs e) => SaveDetailTitle();
-
-    private void SaveDetailTitle()
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        var text = DetailTitleBox.Text?.Trim();
-        if (task is null || string.IsNullOrWhiteSpace(text) || task.Title == text) return;
-        task.Title = text;
-        data.UpdateTask(task);
-    }
-
-    private void DetailMyDayToggle_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.PlannedDate = DetailMyDayToggle.IsOn ? new DateTimeOffset(DateTime.Now.Date) : null;
-        data.UpdateTask(task);
-    }
-
-    private void DetailFolderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        if (DetailFolderCombo.SelectedItem is not ComboBoxItem item || item.Tag is not Guid folderId) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null || task.FolderId == folderId) return;
-        task.FolderId = folderId;
-        data.UpdateTask(task);
-    }
-
-    private void DetailStartPicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.StartDate = args.NewDate;
-        data.UpdateTask(task);
-    }
-
-    private void DetailClearStart_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.StartDate = null;
-        data.UpdateTask(task);
-    }
-
-    private void DetailPlannedPicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.PlannedDate = args.NewDate;
-        data.UpdateTask(task);
-    }
-
-    private void DetailClearPlanned_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.PlannedDate = null;
-        data.UpdateTask(task);
-    }
-
-    private void DetailDdlDatePicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.Deadline = args.NewDate.HasValue
-            ? new DateTimeOffset(args.NewDate.Value.Date + DetailDdlTimePicker.Time)
-            : null;
-        data.UpdateTask(task);
-    }
-
-    private void DetailDdlTimePicker_TimeChanged(object? sender, TimePickerValueChangedEventArgs e)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue || !DetailDdlDatePicker.Date.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.Deadline = new DateTimeOffset(DetailDdlDatePicker.Date.Value.Date + e.NewTime);
-        data.UpdateTask(task);
-    }
-
-    private void DetailClearDdl_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        if (task is null) return;
-        task.Deadline = null;
-        data.UpdateTask(task);
-    }
-
-    private void DetailNotesBox_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_suppressDetailEvents || !_selectedTaskId.HasValue) return;
-        var data = App.CurrentApp.DataService;
-        var task = data.GetTaskById(_selectedTaskId.Value);
-        var notes = DetailNotesBox.Text?.Trim() ?? string.Empty;
-        if (task is null || task.Notes == notes) return;
-        task.Notes = notes;
-        data.UpdateTask(task);
-    }
-
-    private void DetailFocusButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_selectedTaskId.HasValue) return;
-        App.CurrentApp.MainWindow?.NavigateToFocusWithTask(_selectedTaskId.Value);
-    }
-
-    private void DetailDeleteConfirm_Click(object sender, RoutedEventArgs e)
-    {
-        DeleteTaskConfirmFlyout.Hide();
-        if (!_selectedTaskId.HasValue) return;
-        var id = _selectedTaskId.Value;
-        CloseDetailDrawer();
-        App.CurrentApp.DataService.DeleteTask(id);
     }
 
     // -------------------------------------------------------------------------
@@ -830,7 +583,7 @@ public sealed partial class TasksPage : Page
 
     private async void NewFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        var nameBox = new TextBox { PlaceholderText = "输入列表名称" };
+        var nameBox = new TextBox { PlaceholderText = "列表名称" };
         int selectedColorIndex = App.CurrentApp.DataService.Store.Folders.Count % Ui.FolderPalette.Length;
 
         var swatchPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -877,7 +630,6 @@ public sealed partial class TasksPage : Page
 
         var body = new StackPanel { Spacing = 14 };
         body.Children.Add(nameBox);
-        body.Children.Add(new TextBlock { Text = "列表颜色", Style = Ui.S("MetaTextStyle") });
         body.Children.Add(swatchPanel);
 
         var dialog = new ContentDialog
@@ -932,8 +684,8 @@ public sealed partial class TasksPage : Page
 
         int taskCount = data.Store.Tasks.Count(t => t.FolderId == folderId);
         var message = taskCount > 0
-            ? $"列表「{folder.Name}」中的 {taskCount} 个任务将移至「{fallback.Name}」。"
-            : $"确定删除空列表「{folder.Name}」吗？";
+            ? $"{taskCount} 个任务将移至「{fallback.Name}」。"
+            : $"删除「{folder.Name}」？";
 
         var dialog = new ContentDialog
         {
@@ -959,10 +711,8 @@ public sealed partial class TasksPage : Page
     // Bottom Quick-Add Bar
     // -------------------------------------------------------------------------
 
-    private void QuickAddTitleBox_GotFocus(object sender, RoutedEventArgs e)
-    {
+    private void QuickAddTitleBox_GotFocus(object sender, RoutedEventArgs e) =>
         QuickAddChipsRow.Visibility = Visibility.Visible;
-    }
 
     private void QuickAddTitleBox_TextChanged(object sender, TextChangedEventArgs e)
     {
