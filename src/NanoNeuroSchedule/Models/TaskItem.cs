@@ -5,7 +5,7 @@ public sealed class TaskItem
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
-    public Guid FolderId { get; set; }
+    public Guid? FolderId { get; set; }
     public bool IsCompleted { get; set; }
     public bool IsImportant { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

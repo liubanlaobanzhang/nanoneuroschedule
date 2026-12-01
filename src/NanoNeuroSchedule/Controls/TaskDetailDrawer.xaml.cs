@@ -74,7 +74,15 @@ public sealed partial class TaskDetailDrawer : UserControl
 
             var folders = data.Store.Folders.OrderBy(f => f.SortOrder).ToList();
             DetailFolderCombo.Items.Clear();
-            ComboBoxItem? selectedItem = null;
+
+            var noneItem = new ComboBoxItem
+            {
+                Content = new TextBlock { Text = "无列表", VerticalAlignment = VerticalAlignment.Center },
+                Tag = Guid.Empty
+            };
+            DetailFolderCombo.Items.Add(noneItem);
+            ComboBoxItem? selectedItem = !task.FolderId.HasValue ? noneItem : null;
+
             foreach (var f in folders)
             {
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -84,7 +92,7 @@ public sealed partial class TaskDetailDrawer : UserControl
                 DetailFolderCombo.Items.Add(item);
                 if (f.Id == task.FolderId) selectedItem = item;
             }
-            DetailFolderCombo.SelectedItem = selectedItem;
+            DetailFolderCombo.SelectedItem = selectedItem ?? noneItem;
 
             DetailStartPicker.Date = task.StartDate;
             DetailPlannedPicker.Date = task.PlannedDate;
@@ -163,11 +171,12 @@ public sealed partial class TaskDetailDrawer : UserControl
     private void DetailFolderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressEvents || !_taskId.HasValue) return;
-        if (DetailFolderCombo.SelectedItem is not ComboBoxItem item || item.Tag is not Guid folderId) return;
+        if (DetailFolderCombo.SelectedItem is not ComboBoxItem item || item.Tag is not Guid tagId) return;
+        Guid? nextFolderId = tagId == Guid.Empty ? null : tagId;
         var data = App.CurrentApp.DataService;
         var task = data.GetTaskById(_taskId.Value);
-        if (task is null || task.FolderId == folderId) return;
-        task.FolderId = folderId;
+        if (task is null || task.FolderId == nextFolderId) return;
+        task.FolderId = nextFolderId;
         data.UpdateTask(task);
     }
 

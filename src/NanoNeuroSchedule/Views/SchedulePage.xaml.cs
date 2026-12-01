@@ -470,13 +470,16 @@ public sealed partial class SchedulePage : Page
             Spacing = 6,
             Margin = new Thickness(0, 4, 0, 0)
         };
-        metaRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 7));
-        metaRow.Children.Add(new TextBlock
+        if (folder is not null)
         {
-            Text = folder?.Name ?? "未分类",
-            Style = Ui.S("MetaTextStyle"),
-            FontSize = 11
-        });
+            metaRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 7));
+            metaRow.Children.Add(new TextBlock
+            {
+                Text = folder.Name,
+                Style = Ui.S("MetaTextStyle"),
+                FontSize = 11
+            });
+        }
         if (task.Deadline.HasValue)
         {
             var urgency = Ui.DeadlineUrgency(task);
@@ -496,7 +499,10 @@ public sealed partial class SchedulePage : Page
 
         var contentStack = new StackPanel();
         contentStack.Children.Add(titleText);
-        contentStack.Children.Add(metaRow);
+        if (metaRow.Children.Count > 0)
+        {
+            contentStack.Children.Add(metaRow);
+        }
 
         var capturedTask = task;
         var quickAssignBtn = Ui.IconButton("\uE76B", $"安排到 {_selectedDate:M/d}", () =>

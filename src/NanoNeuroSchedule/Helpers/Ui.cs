@@ -25,11 +25,13 @@ public static class Ui
         "靛蓝", "青碧", "珊瑚", "琥珀", "紫罗兰", "晴空", "森绿", "玫红"
     ];
 
+    public static readonly Color UnassignedDotColor = Color.FromArgb(255, 0x8E, 0x8E, 0x98);
+
     public static Style S(string key) => (Style)Application.Current.Resources[key];
 
     public static Color FolderColor(FolderItem? folder)
     {
-        if (folder is null) return FolderPalette[0];
+        if (folder is null) return UnassignedDotColor;
         int idx = folder.ColorIndex >= 0
             ? folder.ColorIndex % FolderPalette.Length
             : Math.Abs(folder.SortOrder) % FolderPalette.Length;

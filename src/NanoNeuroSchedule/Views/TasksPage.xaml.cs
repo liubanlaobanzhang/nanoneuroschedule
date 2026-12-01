@@ -177,9 +177,9 @@ public sealed partial class TasksPage : Page
         {
             _quickAddFolderId = _selectedFolderId;
         }
-        else if (!_quickAddFolderId.HasValue || data.Store.Folders.All(f => f.Id != _quickAddFolderId.Value))
+        else if (_quickAddFolderId.HasValue && data.Store.Folders.All(f => f.Id != _quickAddFolderId.Value))
         {
-            _quickAddFolderId = data.Store.Folders.FirstOrDefault()?.Id;
+            _quickAddFolderId = null;
         }
         RefreshQuickAddChips();
         RebuildQuickFolderFlyout();
@@ -244,7 +244,7 @@ public sealed partial class TasksPage : Page
         {
             Text = "删除列表",
             Icon = Ui.Icon("\uE74D", "IconDangerStyle"),
-            IsEnabled = data.Store.Folders.Count > 1
+            IsEnabled = true
         };
         deleteItem.Click += (_, _) => _ = ShowDeleteFolderDialogAsync(capturedId);
         flyout.Items.Add(deleteItem);
@@ -254,6 +254,29 @@ public sealed partial class TasksPage : Page
     {
         var data = App.CurrentApp.DataService;
         QuickFolderOptionsPanel.Children.Clear();
+
+        var noneBtn = new Button
+        {
+            Style = Ui.S("NavRowButtonStyle"),
+            Content = new TextBlock { Text = "无列表", VerticalAlignment = VerticalAlignment.Center }
+        };
+        noneBtn.Click += (_, _) =>
+        {
+            _quickAddFolderId = null;
+            RefreshQuickAddChips();
+            QuickFolderFlyout.Hide();
+        };
+        QuickFolderOptionsPanel.Children.Add(noneBtn);
+
+        if (data.Store.Folders.Count > 0)
+        {
+            QuickFolderOptionsPanel.Children.Add(new Border
+            {
+                Style = Ui.S("DividerStyle"),
+                Margin = new Thickness(4, 2, 4, 2)
+            });
+        }
+
         foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -279,9 +302,20 @@ public sealed partial class TasksPage : Page
     private void RefreshQuickAddChips()
     {
         var data = App.CurrentApp.DataService;
-        var folder = _quickAddFolderId.HasValue ? data.GetFolderById(_quickAddFolderId.Value) : data.Store.Folders.FirstOrDefault();
-        QuickFolderDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
-        QuickFolderLabel.Text = folder?.Name ?? "任务";
+        var folder = _quickAddFolderId.HasValue ? data.GetFolderById(_quickAddFolderId.Value) : null;
+        if (folder is null)
+        {
+            QuickFolderDot.Visibility = Visibility.Collapsed;
+            QuickFolderLabel.Text = "无列表";
+            QuickFolderButton.Style = Ui.S("ChipButtonStyle");
+        }
+        else
+        {
+            QuickFolderDot.Visibility = Visibility.Visible;
+            QuickFolderDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
+            QuickFolderLabel.Text = folder.Name;
+            QuickFolderButton.Style = Ui.S("ChipAccentButtonStyle");
+        }
 
         bool hasDdl = _quickAddDeadline.HasValue;
         QuickDdlButton.Style = Ui.S(hasDdl ? "ChipAccentButtonStyle" : "ChipButtonStyle");
@@ -333,6 +367,12 @@ public sealed partial class TasksPage : Page
             {
                 TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE8FD", "暂无任务"));
                 return;
+            }
+
+            // Unassigned tasks appear directly with zero folder affiliation or group header
+            foreach (var task in pending.Where(t => !t.FolderId.HasValue))
+            {
+                TaskListPanel.Children.Add(BuildTaskRow(task, showFolderBadge: false));
             }
 
             foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
@@ -540,6 +580,7 @@ public sealed partial class TasksPage : Page
     {
         _viewMode = SmartViewMode.MyDay;
         _selectedFolderId = null;
+        _quickAddFolderId = null;
         RefreshAll();
     }
 
@@ -547,6 +588,7 @@ public sealed partial class TasksPage : Page
     {
         _viewMode = SmartViewMode.Important;
         _selectedFolderId = null;
+        _quickAddFolderId = null;
         RefreshAll();
     }
 
@@ -554,6 +596,7 @@ public sealed partial class TasksPage : Page
     {
         _viewMode = SmartViewMode.All;
         _selectedFolderId = null;
+        _quickAddFolderId = null;
         RefreshAll();
     }
 
@@ -676,15 +719,12 @@ public sealed partial class TasksPage : Page
     private async Task ShowDeleteFolderDialogAsync(Guid folderId)
     {
         var data = App.CurrentApp.DataService;
-        if (data.Store.Folders.Count <= 1) return;
-
         var folder = data.GetFolderById(folderId);
-        var fallback = data.Store.Folders.FirstOrDefault(f => f.Id != folderId);
-        if (folder is null || fallback is null) return;
+        if (folder is null) return;
 
         int taskCount = data.Store.Tasks.Count(t => t.FolderId == folderId);
         var message = taskCount > 0
-            ? $"{taskCount} 个任务将移至「{fallback.Name}」。"
+            ? $"{taskCount} 个任务将移至「全部」且无列表归属。"
             : $"删除「{folder.Name}」？";
 
         var dialog = new ContentDialog

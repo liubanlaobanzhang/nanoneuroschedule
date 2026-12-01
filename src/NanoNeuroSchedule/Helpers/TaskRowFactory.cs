@@ -45,19 +45,22 @@ public static class TaskRowFactory
         if (options.ShowFolderBadge)
         {
             var folder = data.GetFolderById(task.FolderId);
-            var folderBadge = new StackPanel
+            if (folder is not null)
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 5,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            folderBadge.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
-            folderBadge.Children.Add(new TextBlock
-            {
-                Text = folder?.Name ?? "未分类",
-                Style = Ui.S("MetaTextStyle")
-            });
-            metaPanel.Children.Add(folderBadge);
+                var folderBadge = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 5,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                folderBadge.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
+                folderBadge.Children.Add(new TextBlock
+                {
+                    Text = folder.Name,
+                    Style = Ui.S("MetaTextStyle")
+                });
+                metaPanel.Children.Add(folderBadge);
+            }
         }
 
         if (task.PlannedDate.HasValue)
@@ -272,6 +275,23 @@ public static class TaskRowFactory
             Text = "移动到列表",
             Icon = Ui.Icon("\uE8FD")
         };
+        var noneItem = new MenuFlyoutItem
+        {
+            Text = "无列表",
+            IsEnabled = task.FolderId.HasValue
+        };
+        noneItem.Click += (_, _) =>
+        {
+            task.FolderId = null;
+            data.UpdateTask(task);
+        };
+        moveSub.Items.Add(noneItem);
+
+        if (data.Store.Folders.Count > 0)
+        {
+            moveSub.Items.Add(new MenuFlyoutSeparator());
+        }
+
         foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
         {
             var capturedFolderId = folder.Id;

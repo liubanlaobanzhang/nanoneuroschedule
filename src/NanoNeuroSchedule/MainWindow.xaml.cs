@@ -318,7 +318,7 @@ public sealed partial class MainWindow : Window
                     deadline: cmd.GetDateTimeOffsetParam("ddl"),
                     notes: cmd.GetParam("notes"));
 
-                NavigateToTag("tasks", folder?.Name);
+                NavigateToTag("tasks", folder?.Name ?? "all");
                 ShowBanner("已创建任务", created.Title, InfoBarSeverity.Success);
                 break;
             }
@@ -517,8 +517,15 @@ public sealed partial class MainWindow : Window
         if (task is not null)
         {
             var folder = App.CurrentApp.DataService.GetFolderById(task.FolderId);
-            LockFocusTaskDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
-            LockFocusTaskDot.Visibility = Visibility.Visible;
+            if (folder is not null)
+            {
+                LockFocusTaskDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
+                LockFocusTaskDot.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                LockFocusTaskDot.Visibility = Visibility.Collapsed;
+            }
             LockFocusTaskTitleText.Text = task.Title;
 
             LockFocusTaskMetaText.Text = task.Deadline.HasValue

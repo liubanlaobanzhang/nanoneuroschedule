@@ -56,7 +56,7 @@ public sealed class DataService
                 {
                     Store = loaded;
                     EnsureDefaultPinInitialized();
-                    EnsureAtLeastOneFolder();
+                    NormalizeOrphanFolderIds();
                     return;
                 }
             }
@@ -80,11 +80,15 @@ public sealed class DataService
         }
     }
 
-    private void EnsureAtLeastOneFolder()
+    private void NormalizeOrphanFolderIds()
     {
-        if (Store.Folders.Count == 0)
+        var validIds = Store.Folders.Select(f => f.Id).ToHashSet();
+        foreach (var task in Store.Tasks)
         {
-            Store.Folders.Add(new FolderItem { Name = "任务", SortOrder = 0 });
+            if (task.FolderId == Guid.Empty || (task.FolderId.HasValue && !validIds.Contains(task.FolderId.Value)))
+            {
+                task.FolderId = null;
+            }
         }
     }
 
@@ -215,14 +219,12 @@ public sealed class DataService
 
     public bool DeleteFolder(Guid folderId)
     {
-        if (Store.Folders.Count <= 1) return false;
         var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
         if (folder is null) return false;
 
-        var fallback = Store.Folders.First(f => f.Id != folderId);
         foreach (var task in Store.Tasks.Where(t => t.FolderId == folderId))
         {
-            task.FolderId = fallback.Id;
+            task.FolderId = null;
         }
 
         Store.Folders.Remove(folder);
@@ -272,9 +274,11 @@ public sealed class DataService
         DateTimeOffset? deadline = null,
         string? notes = null)
     {
-        var targetFolderId = folderId.HasValue && Store.Folders.Any(f => f.Id == folderId.Value)
+        Guid? targetFolderId = folderId.HasValue &&
+                               folderId.Value != Guid.Empty &&
+                               Store.Folders.Any(f => f.Id == folderId.Value)
             ? folderId.Value
-            : Store.Folders[0].Id;
+            : null;
 
         var task = new TaskItem
         {
@@ -347,11 +351,13 @@ public sealed class DataService
         return true;
     }
 
-    public string GetFolderName(Guid folderId) =>
-        Store.Folders.FirstOrDefault(f => f.Id == folderId)?.Name ?? "未分类";
+    public string GetFolderName(Guid? folderId) =>
+        GetFolderById(folderId)?.Name ?? string.Empty;
 
-    public FolderItem? GetFolderById(Guid folderId) =>
-        Store.Folders.FirstOrDefault(f => f.Id == folderId);
+    public FolderItem? GetFolderById(Guid? folderId) =>
+        folderId.HasValue && folderId.Value != Guid.Empty
+            ? Store.Folders.FirstOrDefault(f => f.Id == folderId.Value)
+            : null;
 
     public TaskItem? GetTaskById(Guid? taskId) =>
         taskId.HasValue ? Store.Tasks.FirstOrDefault(t => t.Id == taskId.Value) : null;

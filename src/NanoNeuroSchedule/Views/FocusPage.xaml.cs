@@ -106,7 +106,10 @@ public sealed partial class FocusPage : Page
             {
                 var folder = data.GetFolderById(t.FolderId);
                 var itemRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                itemRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
+                if (folder is not null)
+                {
+                    itemRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
+                }
                 itemRow.Children.Add(new TextBlock
                 {
                     Text = t.Title,
@@ -129,8 +132,18 @@ public sealed partial class FocusPage : Page
 
                 var folder = data.GetFolderById(currentTask.FolderId);
                 FocusTaskTitleText.Text = currentTask.Title;
-                FocusTaskFolderDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
-                FocusTaskFolderText.Text = folder?.Name ?? "未分类";
+                if (folder is not null)
+                {
+                    FocusTaskFolderDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
+                    FocusTaskFolderDot.Visibility = Visibility.Visible;
+                    FocusTaskFolderText.Text = folder.Name;
+                    FocusTaskFolderText.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    FocusTaskFolderDot.Visibility = Visibility.Collapsed;
+                    FocusTaskFolderText.Visibility = Visibility.Collapsed;
+                }
 
                 if (currentTask.Deadline.HasValue)
                 {
