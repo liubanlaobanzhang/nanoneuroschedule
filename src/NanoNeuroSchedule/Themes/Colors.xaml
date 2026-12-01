@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    NanoNeuro Design Language · Colors
+    ===================================
+    品牌色「Neuro Indigo」通过覆盖 SystemAccentColor* 注入，所有 Accent 控件（按钮 / 开关 / 复选框 / 进度条）
+    自动跟随品牌色。语义色（专注 Ember、甘特条状态色、星标色等）放在 ThemeDictionaries 中，
+    以便页面根元素切换 RequestedTheme 时所有 {ThemeResource} 引用都能实时刷新。
+
+    注意：代码动态构建的元素请通过 Themes/Styles.xaml 中的 Style 取色，
+    不要在 C# 中直接 Application.Current.Resources["xxxBrush"]，否则无法跟随窗口级主题切换。
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="BrandSubtleBrush" Color="#FF4F46E5" Opacity="0.08" />
+            <SolidColorBrush x:Key="BrandSoftBrush" Color="#FF4F46E5" Opacity="0.14" />
+
+            <SolidColorBrush x:Key="FocusBrush" Color="#FFE5533D" />
+            <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FFE5533D" Opacity="0.10" />
+            <SolidColorBrush x:Key="StarBrush" Color="#FFE09B00" />
+
+            <SolidColorBrush x:Key="BarActiveBrush" Color="#FF4F46E5" />
+            <SolidColorBrush x:Key="BarSoonBrush" Color="#FFC2670A" />
+            <SolidColorBrush x:Key="BarOverdueBrush" Color="#FFC42B1C" />
+            <SolidColorBrush x:Key="BarDoneBrush" Color="#FF2F8152" />
+            <SolidColorBrush x:Key="BarTrackBrush" Color="#FF000000" Opacity="0.035" />
+            <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF4F46E5" Opacity="0.035" />
+            <SolidColorBrush x:Key="NowLineBrush" Color="#FFE5533D" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="BrandSubtleBrush" Color="#FF818CF8" Opacity="0.10" />
+            <SolidColorBrush x:Key="BrandSoftBrush" Color="#FF818CF8" Opacity="0.18" />
+
+            <SolidColorBrush x:Key="FocusBrush" Color="#FFFF7A5F" />
+            <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FFFF7A5F" Opacity="0.14" />
+            <SolidColorBrush x:Key="StarBrush" Color="#FFF5C542" />
+
+            <SolidColorBrush x:Key="BarActiveBrush" Color="#FF5B54E8" />
+            <SolidColorBrush x:Key="BarSoonBrush" Color="#FFB2620C" />
+            <SolidColorBrush x:Key="BarOverdueBrush" Color="#FFC93A2E" />
+            <SolidColorBrush x:Key="BarDoneBrush" Color="#FF2E7A4E" />
+            <SolidColorBrush x:Key="BarTrackBrush" Color="#FFFFFFFF" Opacity="0.035" />
+            <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF818CF8" Opacity="0.05" />
+            <SolidColorBrush x:Key="NowLineBrush" Color="#FFFF7A5F" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="BrandSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BrandSoftBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FocusBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FocusSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="StarBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BarActiveBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BarSoonBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BarOverdueBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BarDoneBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="BarTrackBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="WeekendShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NowLineBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- ============ Brand accent (Neuro Indigo) ============ -->
+    <Color x:Key="SystemAccentColorDark3">#FF262083</Color>
+    <Color x:Key="SystemAccentColorDark2">#FF3730A3</Color>
+    <Color x:Key="SystemAccentColorDark1">#FF4338CA</Color>
+    <Color x:Key="SystemAccentColor">#FF4F46E5</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF6366F1</Color>
+    <Color x:Key="SystemAccentColorLight2">#FF818CF8</Color>
+    <Color x:Key="SystemAccentColorLight3">#FFA5B4FC</Color>
+
+    <!-- 沉浸式强制全屏背景：始终使用深色夜空渐变（覆盖层强制 RequestedTheme=Dark） -->
+    <LinearGradientBrush x:Key="ImmersiveNightBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#FF0C0B1D" />
+        <GradientStop Offset="0.55" Color="#FF17153A" />
+        <GradientStop Offset="1" Color="#FF2A1430" />
+    </LinearGradientBrush>
+</ResourceDictionary>

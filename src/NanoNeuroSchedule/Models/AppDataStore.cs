@@ -5,4 +5,5 @@ public sealed class AppDataStore
     public List<FolderItem> Folders { get; set; } = [];
     public List<TaskItem> Tasks { get; set; } = [];
     public FocusSettings FocusSettings { get; set; } = new();
+    public string AppTheme { get; set; } = "Default"; // Default | Light | Dark
 }

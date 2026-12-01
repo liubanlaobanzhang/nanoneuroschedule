@@ -156,17 +156,34 @@ public sealed class DataService
         DataChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public FolderItem AddFolder(string name)
+    public FolderItem AddFolder(string name, int colorIndex = -1)
     {
         var trimmed = name.Trim();
         var folder = new FolderItem
         {
             Name = trimmed,
-            SortOrder = Store.Folders.Count
+            SortOrder = Store.Folders.Count,
+            ColorIndex = colorIndex
         };
         Store.Folders.Add(folder);
         Save();
         return folder;
+    }
+
+    public void SetFolderColor(Guid folderId, int colorIndex)
+    {
+        var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
+        if (folder is null) return;
+        folder.ColorIndex = colorIndex;
+        Save();
+    }
+
+    public void SetAppTheme(string theme)
+    {
+        var normalized = theme is "Light" or "Dark" ? theme : "Default";
+        if (Store.AppTheme == normalized) return;
+        Store.AppTheme = normalized;
+        Save();
     }
 
     public void RenameFolder(Guid folderId, string newName)
@@ -286,6 +303,9 @@ public sealed class DataService
 
     public string GetFolderName(Guid folderId) =>
         Store.Folders.FirstOrDefault(f => f.Id == folderId)?.Name ?? "未分类";
+
+    public FolderItem? GetFolderById(Guid folderId) =>
+        Store.Folders.FirstOrDefault(f => f.Id == folderId);
 
     public TaskItem? GetTaskById(Guid? taskId) =>
         taskId.HasValue ? Store.Tasks.FirstOrDefault(t => t.Id == taskId.Value) : null;
