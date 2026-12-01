@@ -51,17 +51,19 @@
                                 Height="260"
                                 Style="{StaticResource FocusProgressRingStyle}"
                                 Value="0" />
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
                                 <TextBlock
                                     x:Name="PhaseStatusText"
                                     Text="专注"
                                     Style="{StaticResource MetaTextStyle}"
+                                    FontSize="13"
+                                    CharacterSpacing="60"
                                     HorizontalAlignment="Center" />
                                 <TextBlock
                                     x:Name="CountdownText"
                                     Text="25:00"
                                     FontFamily="{StaticResource DisplayFontFamily}"
-                                    FontSize="56"
+                                    FontSize="54"
                                     FontWeight="SemiBold"
                                     TextLineBounds="Tight"
                                     HorizontalAlignment="Center" />
@@ -69,6 +71,7 @@
                                     x:Name="TimerStateText"
                                     Text="就绪"
                                     Style="{StaticResource MetaTextStyle}"
+                                    FontSize="13"
                                     HorizontalAlignment="Center" />
                             </StackPanel>
                         </Grid>

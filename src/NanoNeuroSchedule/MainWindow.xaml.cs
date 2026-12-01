@@ -543,6 +543,63 @@ public sealed partial class MainWindow : Window
         App.CurrentApp.FocusTimerService.ToggleStartPause();
     }
 
+    private void LockFocusTaskFlyout_Opening(object? sender, object e)
+    {
+        LockFocusTaskFlyout.Items.Clear();
+        var data = App.CurrentApp.DataService;
+        var timer = App.CurrentApp.FocusTimerService;
+        var currentId = timer.CurrentFocusTaskId;
+
+        var tasks = data.Store.Tasks
+            .OrderBy(t => t.IsCompleted)
+            .ThenByDescending(t => t.IsImportant)
+            .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
+            .Take(20)
+            .ToList();
+
+        if (tasks.Count == 0)
+        {
+            LockFocusTaskFlyout.Items.Add(new MenuFlyoutItem
+            {
+                Text = "暂无任务",
+                IsEnabled = false
+            });
+            return;
+        }
+
+        foreach (var task in tasks)
+        {
+            var capturedId = task.Id;
+            var item = new ToggleMenuFlyoutItem
+            {
+                Text = task.IsCompleted ? $"{task.Title} (已完成)" : task.Title,
+                IsChecked = currentId == capturedId
+            };
+            item.Click += (_, _) =>
+            {
+                timer.SetFocusTask(capturedId);
+                RefreshLockOverlayUi();
+            };
+            LockFocusTaskFlyout.Items.Add(item);
+        }
+
+        if (currentId.HasValue)
+        {
+            LockFocusTaskFlyout.Items.Add(new MenuFlyoutSeparator());
+            var clearItem = new MenuFlyoutItem
+            {
+                Text = "取消绑定",
+                Icon = Ui.Icon("\uE711")
+            };
+            clearItem.Click += (_, _) =>
+            {
+                timer.SetFocusTask(null);
+                RefreshLockOverlayUi();
+            };
+            LockFocusTaskFlyout.Items.Add(clearItem);
+        }
+    }
+
     private void LockCompleteTaskButton_Click(object sender, RoutedEventArgs e)
     {
         var task = App.CurrentApp.FocusTimerService.CurrentFocusTask;
