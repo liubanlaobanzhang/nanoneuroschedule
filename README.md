@@ -1,38 +1,37 @@
 # NanoNeuroSchedule
 
-基于 **C# (.NET 10) + WinUI 3 (Packaged / MSIX)** 构建的 Windows 原生任务计划与专注力管理工具（类 Microsoft To-Do 体验 + 日历时间轴 + 番茄钟强制专注 + Deadline 大事件周）。
+基于 **C# (.NET 10) + WinUI 3** 构建的 Windows 原生任务计划与专注力管理工具（类 Microsoft To-Do 体验 + 日历时间轴 + 番茄钟强制专注 + Deadline 大事件周）。
 
-> **当前阶段：Stage 1 — UX 功能骨架已完成**  
-> 本阶段优先跑通全部核心交互逻辑、数据流、系统托盘、置顶悬浮窗、WebAuthn Passkey / 6 位密码锁定以及自定义 URI 协议。界面当前采用 WinUI 3 原生基础控件（极简布局），便于在 **Stage 2** 专注于视觉与 UI 美化设计。
+> **当前阶段：Stage 2 — NanoNeuro Calm UI（master）**  
+> 已在 `master` 分支独立落地 **NanoNeuro Calm** 视觉设计体系：Neuro Indigo 品牌色 + Ember 专注色、Mica / DesktopAcrylic 窗口材质、一体化自定义标题栏、实时明暗主题切换、全 Segoe Fluent Icons 图标系统、自动保存任务详情抽屉、甘特大事件周视图与沉浸式深色全屏锁屏体验，同时完整保留所有 UX 功能、数据持久化、系统托盘、置顶悬浮窗、WebAuthn Passkey / 6 位密码锁定及 `nanoneuro://` 自定义 URI 协议。
 
 ---
 
 ## 核心功能一览
 
 1. **选项卡 1：项目清单（`TasksPage`）**
-   - 类 Microsoft To-Do 左侧「文件夹」分类管理（支持新建、重命名、删除，显示待办计数）与智能视图筛选（全部任务 / 今日计划 / 包含 Deadline）。
-   - 支持新增、编辑、核销（勾选完成）、删除任务；可为每个任务设置**开始日期**、**排期日期（时间轴）**、**Deadline（日期 + 时间）**及备注。
-   - 一键将任意任务「设为专注」并跳转至专注模式。
+   - 类 Microsoft To-Do 左侧导航栏（智能视图：我的一天 / 重要 / 全部 / 已完成 + 8 色自定义列表，支持实时搜索、右键重命名/改色/删除及新建列表颜色选择器）。
+   - 圆形复选框（完成删除线）、星标重要标记、悬停专注快捷按钮、右键上下文菜单（移动列表 / 切换我的一天 / 开始专注 / 删除）、可折叠列表分组与四种排序方式。
+   - 底部快速添加栏支持内联列表 / 截止时间 / 排期日期胶囊选择器；右侧自动保存任务详情抽屉，编辑任意字段即时持久化。
 
 2. **选项卡 2：时间安排（`SchedulePage`）**
-   - 横向日历时间轴，支持按周切换（上一周 / 今天 / 下一周）。
-   - 每一天对应一个**圆角日期块（`CornerRadius="12"`）**，展示**当日任务完成比例（`已完成/总计` + 进度条）**，并在块内附带分配给当天的任务列表，支持**直接勾选核销**。
-   - 下方联动展示选中日期的完整任务详情，支持为当天快速新建任务或分配已有未排期任务。
+   - 7 列等宽响应式圆角日期块时间轴（支持上一周 / 今天 / 下一周），顶部以确定进度环与计数展示当日完成比例，今日数字采用品牌色圆形徽章突出显示，周末柔和底纹区分。
+   - 日期块内支持直接勾选完成；下方联动展示选中日期详情卡片，支持快速添加任务到当天或通过下拉菜单安排已有待办任务。
 
 3. **选项卡 3：专注模式（`FocusPage` + `MiniTimerWindow` + `TrayIconService`）**
-   - **番茄钟**：支持专注 / 短休息 / 长休息阶段切换、自定义分钟数及快捷预设（15 / 25 / 45 / 60 分钟）。
-   - **专注的项目**：可绑定任意待办任务，专注时实时展示任务标题、所属文件夹、DDL 与备注，并支持直接核销。
-   - **缩小到任务栏托盘（🍅）**：通过原生 Win32 `Shell_NotifyIconW` 在系统托盘绘制番茄图标，悬停显示剩余时间与当前任务，左键恢复主窗口，右键提供快捷菜单。
-   - **置顶悬浮窗**：独立紧凑窗口（`OverlappedPresenter.IsAlwaysOnTop = true`），置顶显示倒计时、专注项目与暂停/恢复控制。
-   - **强制全屏锁定**：切换主窗口至 `AppWindowPresenterKind.FullScreen` 并拦截窗口关闭事件；解除需通过 **Windows WebAuthn Passkey**（`webauthn.dll`）或 **6 位自定义数字密码**（初始默认 `123456`，加盐 SHA-256 存储）验证。
+   - **番茄钟舞台**：分段阶段切换（专注 / 短休息 / 长休息）、260px 环形倒计时进度环、今日番茄完成点阵、三连圆形控制组（重置 / 64px 启停 / 缩至托盘）与快捷预设 / 自定义时长浮层。
+   - **专注任务绑定**：带列表色点下拉绑定任务，实时显示截止紧迫度与备注，支持一键完成任务。
+   - **缩小到任务栏托盘**：原生 Win32 `Shell_NotifyIconW` 托盘图标，悬停显示剩余时间与当前任务，左键恢复主窗口，右键快捷菜单。
+   - **置顶悬浮小窗**：`DesktopAcrylicBackdrop` 紧凑置顶窗（320×132），带 40px 环形进度与启停/恢复按钮，实时跟随应用主题。
+   - **强制全屏锁定**：深色夜空渐变沉浸覆盖层，含 280px 环形倒计时与独立解锁卡片；支持 **Windows WebAuthn Passkey**（`webauthn.dll`）或 **6 位数字密码**（默认 `123456`，加盐 SHA-256 存储）验证解锁。
 
 4. **选项卡 4：Deadline 展示（`DeadlinePage`）**
-   - 页面顶部展示 **大事件周**（支持 1 周 / 2 周跨度及前后翻周），并标记当前时间线。
-   - 下方按任务绘制横向时间**条**，直观体现每个任务的**开始时间 → Deadline** 区间与状态（进行中 / 已逾期 / 已完成）。
+   - 一体化大事件周甘特卡片（支持 1 周 / 2 周跨度、翻周、隐藏已完成筛选）。
+   - 四色紧迫度图例（进行中 / 24 小时内 / 已逾期 / 已完成）、周末底纹、当前时间红线与首行圆点标记、区间外早/晚胶囊提示及完整悬停详情。
 
-5. **自定义 URI 交互协议（`nanoneuro://`）**
-   - 在 `Package.appxmanifest` 中原生注册 `nanoneuro://` 协议，配合 `AppInstance` 单实例重定向将外部调用路由到已运行窗口。
-   - 内置「设置 → URI 交互调试台」，支持一键测试所有路由。详细协议规范见 [docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
+5. **自定义 URI 交互协议（`nanoneuro://`）与设置（`SettingsUriPage`）**
+   - 原生支持 `nanoneuro://` 协议与单实例重定向；右下角浮动 Toast 通知。
+   - 设置页提供**外观主题实时切换**（跟随系统 / 浅色 / 深色）、Passkey / 6 位密码管理、URI 协议调试台（支持一键复制与运行）及数据目录快捷打开。详细协议规范见 [docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
 
 ---
 
@@ -40,32 +39,29 @@
 
 ### 环境要求
 - Windows 10 (19041+) 或 Windows 11
-- .NET 10 SDK (`10.0.400+`)
+- .NET 10 / 11 SDK
 - Windows 10/11 SDK (`10.0.26100.0`)
-- Visual Studio 2022/2026（含「Windows 应用 SDK C# 模板」或 MSIX 打包工具，用于部署 Packaged 应用）
+- Visual Studio 2022/2026（可选）
 
-### 命令行构建
+### 命令行构建与运行
 ```powershell
-dotnet restore src\NanoNeuroSchedule\NanoNeuroSchedule.csproj -r win-x64
 dotnet build src\NanoNeuroSchedule\NanoNeuroSchedule.csproj -c Debug -p:Platform=x64
+src\NanoNeuroSchedule\bin\x64\Debug\net10.0-windows10.0.26100.0\NanoNeuroSchedule.exe
 ```
-
-### 在 Visual Studio 中运行（推荐）
-1. 打开 `NanoNeuroSchedule.sln`。
-2. 选择 `Debug | x64` 与 `NanoNeuroSchedule (Package)` 启动配置。
-3. 按 `F5` 部署并运行，MSIX 安装后 `nanoneuro://` 协议即自动在系统生效。
 
 ---
 
-## 项目文档与接手指南
+## 项目文档
 
-- 详细架构、数据模型、URI 协议表、WebAuthn 实现细节与 **Stage 2 UI 设计接手清单** 请参阅：[docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
+- 详细架构、数据模型、URI 协议规范、WebAuthn 实现细节与 **Stage 2 NanoNeuro Calm UI 设计说明** 请参阅：[docs/ARCHITECTURE_AND_UX.md](docs/ARCHITECTURE_AND_UX.md)。
 
 ---
 
 ## 署名 / Sign-off
 
-- **作者（Stage 1 架构与 UX 骨架实现）**：Antigravity (Google DeepMind)
+- **Stage 1 架构与 UX 骨架**：Antigravity (Google DeepMind)
+- **Stage 2 NanoNeuro Calm UI 规划**：Antigravity (Claude Opus)
+- **Stage 2 NanoNeuro Calm UI 实现（`master`）**：Antigravity (Gemini 4)
 - **协作产品定义与需求确认**：NanoNeuroSchedule 项目发起人
-- **创建日期**：2026-11-30
-- **当前版本**：`v0.1.0-ux`
+- **最后更新**：2026-12-01
+- **当前版本**：`v0.2.0-ui`
