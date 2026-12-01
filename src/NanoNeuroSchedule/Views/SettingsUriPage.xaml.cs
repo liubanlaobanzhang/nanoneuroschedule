@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Helpers;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
 
 namespace NanoNeuroSchedule.Views;
 
@@ -103,6 +105,13 @@ public sealed partial class SettingsUriPage : Page
 
             FontSearchBox.Text = data.Store.CustomFontFamily ?? string.Empty;
             ResetFontButton.IsEnabled = !string.IsNullOrWhiteSpace(data.Store.CustomFontFamily);
+
+            CompletionSoundToggle.IsOn = data.Store.CompletionSoundEnabled;
+            var customSoundPath = App.CurrentApp.SoundService.ResolvedCustomSoundPath;
+            SoundFileNameText.Text = customSoundPath is not null
+                ? Path.GetFileName(customSoundPath)
+                : "默认";
+            ResetSoundButton.IsEnabled = !string.IsNullOrWhiteSpace(data.Store.CompletionSoundFile);
         }
         finally
         {
@@ -207,6 +216,53 @@ public sealed partial class SettingsUriPage : Page
 
         App.CurrentApp.DataService.SetCustomFontFamily(familyName);
         App.CurrentApp.MainWindow?.ApplyFont(familyName);
+    }
+
+    private void CompletionSoundToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppressAppearanceEvents) return;
+        App.CurrentApp.DataService.SetCompletionSound(CompletionSoundToggle.IsOn);
+    }
+
+    private void PreviewSoundButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.SoundService.PlayTaskCompleted(forceEvenIfDisabled: true);
+    }
+
+    private async void PickCustomSoundButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.CurrentApp.MainWindow is null) return;
+        var picker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.MusicLibrary,
+            ViewMode = PickerViewMode.List
+        };
+        foreach (var ext in new[] { ".mp3", ".wav", ".m4a", ".wma", ".flac", ".ogg", ".aac" })
+        {
+            picker.FileTypeFilter.Add(ext);
+        }
+
+        InitializeWithWindow.Initialize(picker, WindowHelper.GetWindowHandle(App.CurrentApp.MainWindow));
+        var file = await picker.PickSingleFileAsync();
+        if (file is null) return;
+
+        try
+        {
+            var relPath = App.CurrentApp.SoundService.ImportCustomSound(file.Path);
+            RefreshUi();
+            App.CurrentApp.SoundService.PlayTaskCompleted(forceEvenIfDisabled: true);
+            App.CurrentApp.MainWindow?.ShowBanner("完成音效已更新", relPath, InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            App.CurrentApp.MainWindow?.ShowBanner("导入音效失败", ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private void ResetSoundButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.SoundService.ResetToDefaultSound();
+        RefreshUi();
     }
 
     private void ShowPasskeyResult(string text, bool isError = false)

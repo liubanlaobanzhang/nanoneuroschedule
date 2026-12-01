@@ -11,6 +11,7 @@ public partial class App : Application
     public static App CurrentApp => (App)Current;
 
     public DataService DataService { get; private set; } = null!;
+    public SoundService SoundService { get; private set; } = null!;
     public SecurityAuthService SecurityAuthService { get; private set; } = null!;
     public FocusTimerService FocusTimerService { get; private set; } = null!;
     public TrayIconService TrayIconService { get; private set; } = null!;
@@ -32,6 +33,8 @@ public partial class App : Application
     {
         _uiDispatcher = DispatcherQueue.GetForCurrentThread();
         DataService = new DataService();
+        SoundService = new SoundService(DataService);
+        DataService.TaskCompleted += (_, _) => SoundService.PlayTaskCompleted();
         SecurityAuthService = new SecurityAuthService(DataService);
         FocusTimerService = new FocusTimerService(DataService, _uiDispatcher);
         TrayIconService = new TrayIconService();
@@ -136,6 +139,7 @@ public partial class App : Application
 
         _miniTimerWindow?.Close();
         TrayIconService.Dispose();
+        SoundService.Dispose();
         MainWindow?.ForceClose();
     }
 
