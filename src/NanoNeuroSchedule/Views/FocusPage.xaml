@@ -152,7 +152,8 @@
                                 x:Name="FocusTaskCombo"
                                 PlaceholderText="选择任务"
                                 HorizontalAlignment="Stretch"
-                                SelectionChanged="FocusTaskCombo_SelectionChanged" />
+                                SelectionChanged="FocusTaskCombo_SelectionChanged"
+                                DropDownClosed="FocusTaskCombo_DropDownClosed" />
 
                             <!-- Bound task clickable row (opens global Task Detail Drawer) -->
                             <StackPanel x:Name="FocusTaskDetailPanel" Spacing="10" Visibility="Collapsed">

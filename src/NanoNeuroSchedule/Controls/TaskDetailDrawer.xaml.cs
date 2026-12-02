@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Helpers;
+using NanoNeuroSchedule.Models;
 using Windows.System;
 
 namespace NanoNeuroSchedule.Controls;
@@ -66,6 +68,8 @@ public sealed partial class TaskDetailDrawer : UserControl
             DetailStarIcon.Glyph = task.IsImportant ? "\uE735" : "\uE734";
             DetailStarIcon.Style = Ui.S(task.IsImportant ? "IconStarStyle" : "IconSecondaryStyle");
             DetailStarIcon.FontSize = 15;
+
+            RefreshStepsPanel(task);
 
             var today = DateOnly.FromDateTime(DateTime.Now);
             bool inMyDay = task.PlannedDate.HasValue &&
@@ -278,6 +282,102 @@ public sealed partial class TaskDetailDrawer : UserControl
         var id = _taskId.Value;
         CloseRequested?.Invoke(this, EventArgs.Empty);
         App.CurrentApp.MainWindow?.NavigateToFocusWithTask(id);
+    }
+
+    private void RefreshStepsPanel(TaskItem task)
+    {
+        DetailStepsPanel.Children.Clear();
+        var steps = task.Steps ?? [];
+        if (steps.Count == 0)
+        {
+            DetailStepsCountText.Text = string.Empty;
+            return;
+        }
+
+        int doneCount = steps.Count(s => s.IsCompleted);
+        DetailStepsCountText.Text = $"{doneCount}/{steps.Count}";
+
+        var capturedTaskId = task.Id;
+        var mutedBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var normalBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+
+        foreach (var step in steps)
+        {
+            var capturedStepId = step.Id;
+
+            var cb = Ui.RoundCheck(step.IsCompleted, isChecked =>
+                App.CurrentApp.DataService.ToggleTaskStepCompleted(capturedTaskId, capturedStepId, isChecked), small: true);
+            cb.VerticalAlignment = VerticalAlignment.Center;
+
+            var stepBox = new TextBox
+            {
+                Style = Ui.S("BorderlessTextBoxStyle"),
+                Text = step.Title,
+                FontSize = 13,
+                Padding = new Thickness(4, 3, 4, 3),
+                Foreground = step.IsCompleted ? mutedBrush : normalBrush,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            stepBox.Resources["TextControlBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            stepBox.Resources["TextControlBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            stepBox.Resources["TextControlBackgroundFocused"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            stepBox.Resources["TextControlBorderThemeThickness"] = new Thickness(0);
+            stepBox.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+
+            stepBox.LostFocus += (_, _) =>
+                App.CurrentApp.DataService.UpdateTaskStepTitle(capturedTaskId, capturedStepId, stepBox.Text);
+            stepBox.KeyDown += (_, args) =>
+            {
+                if (args.Key == VirtualKey.Enter)
+                {
+                    App.CurrentApp.DataService.UpdateTaskStepTitle(capturedTaskId, capturedStepId, stepBox.Text);
+                }
+            };
+
+            var deleteBtn = Ui.IconButton(
+                "\uE711",
+                "删除步骤",
+                () => App.CurrentApp.DataService.DeleteTaskStep(capturedTaskId, capturedStepId),
+                "IconSecondaryStyle",
+                11);
+            deleteBtn.Width = 24;
+            deleteBtn.Height = 24;
+            deleteBtn.Opacity = 0.65;
+
+            var row = new Grid { ColumnSpacing = 6 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(cb, 0);
+            Grid.SetColumn(stepBox, 1);
+            Grid.SetColumn(deleteBtn, 2);
+            row.Children.Add(cb);
+            row.Children.Add(stepBox);
+            row.Children.Add(deleteBtn);
+
+            DetailStepsPanel.Children.Add(row);
+        }
+    }
+
+    private void DetailAddStepBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            SubmitNewStep();
+        }
+    }
+
+    private void DetailAddStepButton_Click(object sender, RoutedEventArgs e) => SubmitNewStep();
+
+    private void SubmitNewStep()
+    {
+        if (!_taskId.HasValue) return;
+        var title = DetailAddStepBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(title)) return;
+
+        DetailAddStepBox.Text = string.Empty;
+        App.CurrentApp.DataService.AddTaskStep(_taskId.Value, title);
+        DetailAddStepBox.Focus(FocusState.Programmatic);
     }
 
     private void DetailDeleteConfirm_Click(object sender, RoutedEventArgs e)

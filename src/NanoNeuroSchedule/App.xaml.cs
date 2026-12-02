@@ -20,6 +20,9 @@ public partial class App : Application
     private MiniTimerWindow? _miniTimerWindow;
     private DispatcherQueue? _uiDispatcher;
 
+    private static readonly object PendingUriLock = new();
+    private static readonly Queue<string> PendingProtocolUris = new();
+
     public App()
     {
         InitializeComponent();
@@ -48,6 +51,27 @@ public partial class App : Application
         if (!string.IsNullOrWhiteSpace(Program.StartupProtocolUri))
         {
             MainWindow.ExecuteUri(Program.StartupProtocolUri);
+        }
+
+        List<string>? queuedUris = null;
+        lock (PendingUriLock)
+        {
+            if (PendingProtocolUris.Count > 0)
+            {
+                queuedUris = [];
+                while (PendingProtocolUris.Count > 0)
+                {
+                    queuedUris.Add(PendingProtocolUris.Dequeue());
+                }
+            }
+        }
+
+        if (queuedUris is not null)
+        {
+            foreach (var queuedUri in queuedUris)
+            {
+                MainWindow.ExecuteUri(queuedUri);
+            }
         }
     }
 
@@ -145,7 +169,15 @@ public partial class App : Application
 
     public static void HandleIncomingProtocolUri(string uri)
     {
-        if (Current is not App app || app._uiDispatcher is null) return;
+        if (string.IsNullOrWhiteSpace(uri)) return;
+        if (Current is not App app || app._uiDispatcher is null || app.MainWindow is null)
+        {
+            lock (PendingUriLock)
+            {
+                PendingProtocolUris.Enqueue(uri);
+            }
+            return;
+        }
         app._uiDispatcher.TryEnqueue(() =>
         {
             app.RestoreFromTray();

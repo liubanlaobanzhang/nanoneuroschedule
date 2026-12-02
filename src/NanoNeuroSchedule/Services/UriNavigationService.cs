@@ -45,13 +45,20 @@ public static class UriNavigationService
             _ => UriRouteAction.Unknown
         };
 
-        var parameters = ParseQuery(uri.Query);
-        return new UriRouteCommand
+        try
         {
-            Action = action,
-            RawUri = rawUri,
-            Parameters = parameters
-        };
+            var parameters = ParseQuery(uri.Query);
+            return new UriRouteCommand
+            {
+                Action = action,
+                RawUri = rawUri,
+                Parameters = parameters
+            };
+        }
+        catch (UriFormatException)
+        {
+            return new UriRouteCommand { Action = UriRouteAction.Unknown, RawUri = rawUri };
+        }
     }
 
     private static Dictionary<string, string> ParseQuery(string query)

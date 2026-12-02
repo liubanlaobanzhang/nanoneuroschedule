@@ -18,6 +18,8 @@ public sealed partial class SchedulePage : Page
     private bool _showBacklog = true;
     private Guid? _dayQuickFolderId;
     private Guid? _backlogQuickFolderId;
+    private readonly Ui.DoubleBackspaceDetacher _dayQuickBackspaceDetacher = new();
+    private readonly Ui.DoubleBackspaceDetacher _backlogQuickBackspaceDetacher = new();
 
     public SchedulePage()
     {
@@ -601,7 +603,11 @@ public sealed partial class SchedulePage : Page
         flyout.Items.Add(new MenuFlyoutSeparator());
 
         var deleteItem = new MenuFlyoutItem { Text = "删除", Icon = Ui.Icon("\uE74D", "IconDangerStyle") };
-        deleteItem.Click += (_, _) => data.DeleteTask(task.Id);
+        deleteItem.Click += async (_, _) =>
+        {
+            if (!await Ui.ConfirmDeleteTaskAsync(XamlRoot, task)) return;
+            data.DeleteTask(task.Id);
+        };
         flyout.Items.Add(deleteItem);
 
         return flyout;
@@ -701,37 +707,76 @@ public sealed partial class SchedulePage : Page
         chipButton.Visibility = Visibility.Collapsed;
     }
 
-    private static bool TryHandleQuickTab(
+    private static bool TryHandleQuickTabOrDetach(
         TextBox box,
         KeyRoutedEventArgs e,
+        Ui.DoubleBackspaceDetacher detacher,
         ref Guid? selectedFolderId,
         Button chipButton,
         Border dot,
         TextBlock label)
     {
-        if (e.Key != VirtualKey.Tab) return false;
+        var effectiveKey = e.Key == VirtualKey.Back || e.OriginalKey == VirtualKey.Back
+            ? VirtualKey.Back
+            : e.Key;
+        if (detacher.ShouldDetach(effectiveKey, box.Text, selectedFolderId.HasValue))
+        {
+            e.Handled = true;
+            selectedFolderId = null;
+            UpdateQuickFolderUi(box.Text, selectedFolderId, chipButton, dot, label);
+            return true;
+        }
+
+        if (e.Key != VirtualKey.Tab && e.OriginalKey != VirtualKey.Tab) return false;
         if (!Ui.TryMatchFolderPrefix(box.Text, out var matched, out var remainder) || matched is null) return false;
 
         e.Handled = true;
         selectedFolderId = matched.Id;
         box.Text = remainder;
         box.SelectionStart = remainder.Length;
+        detacher.Reset();
         UpdateQuickFolderUi(box.Text, selectedFolderId, chipButton, dot, label);
         return true;
     }
 
-    private void DayQuickTaskTitleBox_TextChanged(object sender, TextChangedEventArgs e) =>
+    private static void HandleQuickFolderChipClick(
+        TextBox box,
+        Ui.DoubleBackspaceDetacher detacher,
+        ref Guid? selectedFolderId,
+        Button chipButton,
+        Border dot,
+        TextBlock label)
+    {
+        if (Ui.TryMatchFolderPrefix(box.Text, out var matched, out var remainder) && matched is not null)
+        {
+            selectedFolderId = matched.Id;
+            box.Text = remainder;
+            box.SelectionStart = remainder.Length;
+        }
+        else
+        {
+            selectedFolderId = null;
+        }
+
+        detacher.Reset();
+        UpdateQuickFolderUi(box.Text, selectedFolderId, chipButton, dot, label);
+        box.Focus(FocusState.Programmatic);
+    }
+
+    private void DayQuickTaskTitleBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(DayQuickTaskTitleBox.Text))
+        {
+            _dayQuickBackspaceDetacher.Reset();
+        }
         UpdateQuickFolderUi(DayQuickTaskTitleBox.Text, _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
+    }
 
     private void DayQuickTaskTitleBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e) =>
-        TryHandleQuickTab(DayQuickTaskTitleBox, e, ref _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
+        TryHandleQuickTabOrDetach(DayQuickTaskTitleBox, e, _dayQuickBackspaceDetacher, ref _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
 
-    private void DayQuickFolderChip_Click(object sender, RoutedEventArgs e)
-    {
-        _dayQuickFolderId = null;
-        UpdateQuickFolderUi(DayQuickTaskTitleBox.Text, _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
-        DayQuickTaskTitleBox.Focus(FocusState.Programmatic);
-    }
+    private void DayQuickFolderChip_Click(object sender, RoutedEventArgs e) =>
+        HandleQuickFolderChipClick(DayQuickTaskTitleBox, _dayQuickBackspaceDetacher, ref _dayQuickFolderId, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
 
     private void DayQuickTaskTitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -741,23 +786,26 @@ public sealed partial class SchedulePage : Page
         var folderId = _dayQuickFolderId;
         DayQuickTaskTitleBox.Text = string.Empty;
         _dayQuickFolderId = null;
+        _dayQuickBackspaceDetacher.Reset();
         UpdateQuickFolderUi(null, null, DayQuickFolderChip, DayQuickFolderDot, DayQuickFolderText);
         var planned = new DateTimeOffset(_selectedDate.ToDateTime(new TimeOnly(9, 0)));
         App.CurrentApp.DataService.AddTask(title: title, folderId: folderId, plannedDate: planned);
     }
 
-    private void BacklogQuickAddBox_TextChanged(object sender, TextChangedEventArgs e) =>
+    private void BacklogQuickAddBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(BacklogQuickAddBox.Text))
+        {
+            _backlogQuickBackspaceDetacher.Reset();
+        }
         UpdateQuickFolderUi(BacklogQuickAddBox.Text, _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
+    }
 
     private void BacklogQuickAddBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e) =>
-        TryHandleQuickTab(BacklogQuickAddBox, e, ref _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
+        TryHandleQuickTabOrDetach(BacklogQuickAddBox, e, _backlogQuickBackspaceDetacher, ref _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
 
-    private void BacklogQuickFolderChip_Click(object sender, RoutedEventArgs e)
-    {
-        _backlogQuickFolderId = null;
-        UpdateQuickFolderUi(BacklogQuickAddBox.Text, _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
-        BacklogQuickAddBox.Focus(FocusState.Programmatic);
-    }
+    private void BacklogQuickFolderChip_Click(object sender, RoutedEventArgs e) =>
+        HandleQuickFolderChipClick(BacklogQuickAddBox, _backlogQuickBackspaceDetacher, ref _backlogQuickFolderId, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
 
     private void BacklogQuickAddBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -767,6 +815,7 @@ public sealed partial class SchedulePage : Page
         var folderId = _backlogQuickFolderId;
         BacklogQuickAddBox.Text = string.Empty;
         _backlogQuickFolderId = null;
+        _backlogQuickBackspaceDetacher.Reset();
         UpdateQuickFolderUi(null, null, BacklogQuickFolderChip, BacklogQuickFolderDot, BacklogQuickFolderText);
         App.CurrentApp.DataService.AddTask(title: title, folderId: folderId, plannedDate: null);
     }

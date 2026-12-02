@@ -104,6 +104,18 @@ public static class TaskRowFactory
             metaPanel.Children.Add(noteIcon);
         }
 
+        if (task.Steps is { Count: > 0 })
+        {
+            int doneSteps = task.Steps.Count(s => s.IsCompleted);
+            bool allStepsDone = doneSteps == task.Steps.Count;
+            metaPanel.Children.Add(Ui.IconText(
+                "\uE762",
+                $"{doneSteps}/{task.Steps.Count}",
+                allStepsDone ? "MetaSuccessTextStyle" : "MetaTextStyle",
+                allStepsDone ? "IconSuccessStyle" : "IconSecondaryStyle",
+                11));
+        }
+
         var contentStack = new StackPanel
         {
             Spacing = 3,
@@ -350,8 +362,9 @@ public static class TaskRowFactory
             Text = "删除任务",
             Icon = Ui.Icon("\uE74D", "IconDangerStyle")
         };
-        deleteItem.Click += (_, _) =>
+        deleteItem.Click += async (_, _) =>
         {
+            if (!await Ui.ConfirmDeleteTaskAsync(deleteItem.XamlRoot, task)) return;
             data.DeleteTask(task.Id);
             onDeleted?.Invoke(task);
         };

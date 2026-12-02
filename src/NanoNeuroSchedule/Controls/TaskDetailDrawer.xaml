@@ -77,6 +77,51 @@
                         </Grid>
                     </Border>
 
+                    <!-- Steps -->
+                    <Border Style="{StaticResource CardStyle}" Padding="12,10">
+                        <StackPanel Spacing="8">
+                            <Grid>
+                                <TextBlock Text="步骤" FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="DetailStepsCountText" Text="" Style="{StaticResource CountTextStyle}" />
+                            </Grid>
+
+                            <StackPanel x:Name="DetailStepsPanel" Spacing="4" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Grid.Column="0" Style="{StaticResource IconAccentStyle}" Glyph="&#xE710;" FontSize="13" VerticalAlignment="Center" />
+                                <TextBox
+                                    x:Name="DetailAddStepBox"
+                                    Grid.Column="1"
+                                    Style="{StaticResource BorderlessTextBoxStyle}"
+                                    FontSize="13"
+                                    PlaceholderText="添加步骤"
+                                    KeyDown="DetailAddStepBox_KeyDown">
+                                    <TextBox.Resources>
+                                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                        <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                    </TextBox.Resources>
+                                </TextBox>
+                                <Button
+                                    Grid.Column="2"
+                                    Style="{StaticResource IconButtonStyle}"
+                                    Width="26"
+                                    Height="26"
+                                    Click="DetailAddStepButton_Click"
+                                    ToolTipService.ToolTip="添加步骤">
+                                    <FontIcon Style="{StaticResource IconAccentStyle}" Glyph="&#xE73E;" FontSize="12" />
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Metadata Settings Card -->
                     <Border Style="{StaticResource CardStyle}" Padding="0">
                         <StackPanel>
@@ -108,7 +153,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8FD;" FontSize="14" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="列表" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="列表" Width="34" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                 <ComboBox
                                     x:Name="DetailFolderCombo"
                                     Grid.Column="2"
@@ -122,18 +167,20 @@
                             <Grid Padding="12,10" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE823;" FontSize="14" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="开始" Width="34" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                 <CalendarDatePicker
                                     x:Name="DetailStartPicker"
-                                    Grid.Column="1"
+                                    Grid.Column="2"
                                     PlaceholderText="开始日期"
                                     HorizontalAlignment="Stretch"
                                     DateChanged="DetailStartPicker_DateChanged" />
                                 <Button
-                                    Grid.Column="2"
+                                    Grid.Column="3"
                                     Style="{StaticResource IconButtonStyle}"
                                     Click="DetailClearStart_Click"
                                     ToolTipService.ToolTip="清除">
@@ -147,18 +194,20 @@
                             <Grid Padding="12,10" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8BF;" FontSize="14" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="排期" Width="34" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                 <CalendarDatePicker
                                     x:Name="DetailPlannedPicker"
-                                    Grid.Column="1"
+                                    Grid.Column="2"
                                     PlaceholderText="排期日期"
                                     HorizontalAlignment="Stretch"
                                     DateChanged="DetailPlannedPicker_DateChanged" />
                                 <Button
-                                    Grid.Column="2"
+                                    Grid.Column="3"
                                     Style="{StaticResource IconButtonStyle}"
                                     Click="DetailClearPlanned_Click"
                                     ToolTipService.ToolTip="清除">
@@ -173,18 +222,20 @@
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE787;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="截止" Width="34" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                     <CalendarDatePicker
                                         x:Name="DetailDdlDatePicker"
-                                        Grid.Column="1"
+                                        Grid.Column="2"
                                         PlaceholderText="截止日期"
                                         HorizontalAlignment="Stretch"
                                         DateChanged="DetailDdlDatePicker_DateChanged" />
                                     <Button
-                                        Grid.Column="2"
+                                        Grid.Column="3"
                                         Style="{StaticResource IconButtonStyle}"
                                         Click="DetailClearDdl_Click"
                                         ToolTipService.ToolTip="清除">
@@ -193,7 +244,7 @@
                                 </Grid>
                                 <TimePicker
                                     x:Name="DetailDdlTimePicker"
-                                    Margin="22,0,0,0"
+                                    Margin="64,0,0,0"
                                     ClockIdentifier="24HourClock"
                                     HorizontalAlignment="Stretch"
                                     TimeChanged="DetailDdlTimePicker_TimeChanged" />

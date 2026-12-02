@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Helpers;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
+using Windows.System;
 using WinRT.Interop;
 
 namespace NanoNeuroSchedule.Views;
@@ -26,8 +28,18 @@ public sealed partial class SettingsUriPage : Page
     {
         InitializeComponent();
         BuildUriPresets();
-        Loaded += (_, _) => RefreshUi();
+        Loaded += (_, _) =>
+        {
+            App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            RefreshUi();
+        };
+        Unloaded += (_, _) =>
+        {
+            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+        };
     }
+
+    private void OnDataChanged(object? sender, EventArgs e) => RefreshUriAliasUi();
 
     private void BuildUriPresets()
     {
@@ -135,6 +147,7 @@ public sealed partial class SettingsUriPage : Page
         PinStatusText.Style = Ui.S(settings.IsDefaultPin ? "MetaWarningTextStyle" : "MetaTextStyle");
 
         StoragePathText.Text = data.StorageFilePath;
+        RefreshUriAliasUi();
     }
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -354,6 +367,210 @@ public sealed partial class SettingsUriPage : Page
         {
             App.CurrentApp.MainWindow?.ExecuteUri(raw);
         }
+    }
+
+    private bool _suppressAliasEvents;
+
+    private static ComboBoxItem CreateFolderComboItem(Models.FolderItem folder)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
+        row.Children.Add(new TextBlock
+        {
+            Text = folder.Name,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        return new ComboBoxItem { Content = row, Tag = folder.Id };
+    }
+
+    private void RefreshUriAliasUi()
+    {
+        var data = App.CurrentApp.DataService;
+        var folders = data.Store.Folders.OrderBy(f => f.SortOrder).ToList();
+
+        _suppressAliasEvents = true;
+        try
+        {
+            var previousTargetId = UriAliasTargetFolderCombo.SelectedItem is ComboBoxItem prevItem &&
+                                   prevItem.Tag is Guid prevId
+                ? prevId
+                : (Guid?)null;
+
+            UriAliasTargetFolderCombo.Items.Clear();
+            ComboBoxItem? restoredItem = null;
+            foreach (var folder in folders)
+            {
+                var item = CreateFolderComboItem(folder);
+                UriAliasTargetFolderCombo.Items.Add(item);
+                if (previousTargetId == folder.Id)
+                {
+                    restoredItem = item;
+                }
+            }
+            UriAliasTargetFolderCombo.SelectedItem = restoredItem ?? UriAliasTargetFolderCombo.Items.FirstOrDefault();
+
+            UriAliasListPanel.Children.Clear();
+            var aliases = data.Store.UriFolderAliases
+                .Select(a => (Alias: a, Folder: data.GetFolderById(a.TargetFolderId)))
+                .Where(x => x.Folder is not null)
+                .OrderBy(x => x.Folder!.SortOrder)
+                .ThenBy(x => x.Alias.Alias, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (aliases.Count == 0)
+            {
+                UriAliasListPanel.Children.Add(new TextBlock
+                {
+                    Text = "暂无映射规则。添加后，URI 中的对应标签将自动归入指定列表。",
+                    Style = Ui.S("MetaTextStyle"),
+                    TextWrapping = TextWrapping.Wrap,
+                    LineHeight = 20
+                });
+                return;
+            }
+
+            var monoFont = (FontFamily)Application.Current.Resources["MonoFontFamily"];
+            foreach (var (alias, _) in aliases)
+            {
+                var capturedAlias = alias;
+
+                var tagBadge = new Border
+                {
+                    Style = Ui.S("ChipBorderStyle"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock
+                    {
+                        Text = capturedAlias.Alias,
+                        FontFamily = monoFont,
+                        FontSize = 12,
+                        IsTextSelectionEnabled = true
+                    }
+                };
+
+                var arrowText = new TextBlock
+                {
+                    Text = "→",
+                    Style = Ui.S("MetaTextStyle"),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+
+                var folderCombo = new ComboBox
+                {
+                    MinWidth = 170,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                ComboBoxItem? selectedTarget = null;
+                foreach (var folder in folders)
+                {
+                    var item = CreateFolderComboItem(folder);
+                    folderCombo.Items.Add(item);
+                    if (folder.Id == capturedAlias.TargetFolderId)
+                    {
+                        selectedTarget = item;
+                    }
+                }
+                folderCombo.SelectedItem = selectedTarget;
+                folderCombo.SelectionChanged += (_, _) =>
+                {
+                    if (_suppressAliasEvents) return;
+                    if (folderCombo.SelectedItem is ComboBoxItem ci && ci.Tag is Guid newFolderId)
+                    {
+                        App.CurrentApp.DataService.UpsertUriFolderAlias(capturedAlias.Alias, newFolderId);
+                        ShowUriAliasFeedback($"已更新「{capturedAlias.Alias}」的映射目标。");
+                    }
+                };
+
+                var deleteBtn = Ui.IconButton("\uE74D", "删除映射", () =>
+                {
+                    App.CurrentApp.DataService.DeleteUriFolderAlias(capturedAlias.Id);
+                    ShowUriAliasFeedback($"已删除「{capturedAlias.Alias}」。");
+                }, "IconDangerStyle", 13);
+
+                var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(2, 2, 0, 2) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                Grid.SetColumn(tagBadge, 0);
+                tagBadge.HorizontalAlignment = HorizontalAlignment.Left;
+                Grid.SetColumn(arrowText, 1);
+                Grid.SetColumn(folderCombo, 2);
+                Grid.SetColumn(deleteBtn, 3);
+
+                row.Children.Add(tagBadge);
+                row.Children.Add(arrowText);
+                row.Children.Add(folderCombo);
+                row.Children.Add(deleteBtn);
+
+                UriAliasListPanel.Children.Add(row);
+            }
+        }
+        finally
+        {
+            _suppressAliasEvents = false;
+        }
+    }
+
+    private void AddUriAliasButton_Click(object sender, RoutedEventArgs e) => AddUriAliasesFromInput();
+
+    private void UriAliasInputBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            AddUriAliasesFromInput();
+        }
+    }
+
+    private void AddUriAliasesFromInput()
+    {
+        if (UriAliasTargetFolderCombo.SelectedItem is not ComboBoxItem folderItem ||
+            folderItem.Tag is not Guid targetFolderId)
+        {
+            ShowUriAliasFeedback("请先选择目标列表。", isError: true);
+            return;
+        }
+
+        var tokens = (UriAliasInputBox.Text ?? string.Empty)
+            .Split([',', '，', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (tokens.Count == 0)
+        {
+            ShowUriAliasFeedback("请输入至少一个标签名。", isError: true);
+            return;
+        }
+
+        var data = App.CurrentApp.DataService;
+        int savedCount = 0;
+        foreach (var token in tokens)
+        {
+            if (data.UpsertUriFolderAlias(token, targetFolderId))
+            {
+                savedCount++;
+            }
+        }
+
+        if (savedCount > 0)
+        {
+            UriAliasInputBox.Text = string.Empty;
+            var folderName = data.GetFolderName(targetFolderId);
+            ShowUriAliasFeedback($"已将 {savedCount} 个标签映射到「{folderName}」。");
+        }
+        else
+        {
+            ShowUriAliasFeedback("未能添加映射规则，请检查输入和目标列表。", isError: true);
+        }
+    }
+
+    private void ShowUriAliasFeedback(string text, bool isError = false)
+    {
+        UriAliasFeedbackText.Text = text;
+        UriAliasFeedbackText.Style = Ui.S(isError ? "MetaDangerTextStyle" : "MetaSuccessTextStyle");
+        UriAliasFeedbackText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OpenStorageFolderButton_Click(object sender, RoutedEventArgs e)

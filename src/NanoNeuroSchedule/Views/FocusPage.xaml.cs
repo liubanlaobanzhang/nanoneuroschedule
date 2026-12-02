@@ -10,6 +10,7 @@ namespace NanoNeuroSchedule.Views;
 public sealed partial class FocusPage : Page
 {
     private bool _suppressUiEvents;
+    private bool _pendingTaskComboRefresh;
 
     public FocusPage()
     {
@@ -17,18 +18,100 @@ public sealed partial class FocusPage : Page
 
         Loaded += (_, _) =>
         {
-            App.CurrentApp.FocusTimerService.StateChanged += OnStateChanged;
-            App.CurrentApp.DataService.DataChanged += OnStateChanged;
+            App.CurrentApp.FocusTimerService.StateChanged += OnTimerStateChanged;
+            App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            _pendingTaskComboRefresh = false;
+            RebuildFocusTaskCombo();
             RefreshUi();
         };
         Unloaded += (_, _) =>
         {
-            App.CurrentApp.FocusTimerService.StateChanged -= OnStateChanged;
-            App.CurrentApp.DataService.DataChanged -= OnStateChanged;
+            App.CurrentApp.FocusTimerService.StateChanged -= OnTimerStateChanged;
+            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
         };
     }
 
-    private void OnStateChanged(object? sender, EventArgs e) => RefreshUi();
+    private void OnTimerStateChanged(object? sender, EventArgs e) => RefreshUi();
+
+    private void OnDataChanged(object? sender, EventArgs e)
+    {
+        RebuildFocusTaskCombo();
+        RefreshUi();
+    }
+
+    private void RebuildFocusTaskCombo()
+    {
+        if (FocusTaskCombo.IsDropDownOpen)
+        {
+            _pendingTaskComboRefresh = true;
+            return;
+        }
+
+        _pendingTaskComboRefresh = false;
+        var timer = App.CurrentApp.FocusTimerService;
+        var data = App.CurrentApp.DataService;
+        var selectableTasks = data.Store.Tasks
+            .OrderBy(t => t.IsCompleted)
+            .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
+            .ToList();
+
+        _suppressUiEvents = true;
+        try
+        {
+            FocusTaskCombo.Items.Clear();
+            ComboBoxItem? selectedComboItem = null;
+            foreach (var t in selectableTasks)
+            {
+                var folder = data.GetFolderById(t.FolderId);
+                var itemRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                if (folder is not null)
+                {
+                    itemRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
+                }
+                itemRow.Children.Add(new TextBlock
+                {
+                    Text = t.Title,
+                    Style = Ui.S(t.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle"),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                var comboItem = new ComboBoxItem { Content = itemRow, Tag = t.Id };
+                FocusTaskCombo.Items.Add(comboItem);
+                if (t.Id == timer.CurrentFocusTaskId)
+                {
+                    selectedComboItem = comboItem;
+                }
+            }
+            FocusTaskCombo.SelectedItem = selectedComboItem;
+        }
+        finally
+        {
+            _suppressUiEvents = false;
+        }
+    }
+
+    private void SyncFocusTaskSelection(Guid? currentTaskId)
+    {
+        if (FocusTaskCombo.IsDropDownOpen) return;
+
+        Guid? currentSelectedId = FocusTaskCombo.SelectedItem is ComboBoxItem currentItem && currentItem.Tag is Guid id
+            ? id
+            : null;
+        if (currentSelectedId == currentTaskId) return;
+
+        ComboBoxItem? target = null;
+        if (currentTaskId.HasValue)
+        {
+            foreach (var item in FocusTaskCombo.Items)
+            {
+                if (item is ComboBoxItem comboItem && comboItem.Tag is Guid tagId && tagId == currentTaskId.Value)
+                {
+                    target = comboItem;
+                    break;
+                }
+            }
+        }
+        FocusTaskCombo.SelectedItem = target;
+    }
 
     private void RefreshUi()
     {
@@ -95,35 +178,7 @@ public sealed partial class FocusPage : Page
             TopMostMiniToggle.IsOn = App.CurrentApp.IsMiniTimerVisible;
             ForcedFullscreenToggle.IsOn = settings.EnableForcedFullscreen;
 
-            var selectableTasks = data.Store.Tasks
-                .OrderBy(t => t.IsCompleted)
-                .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
-                .ToList();
-
-            FocusTaskCombo.Items.Clear();
-            ComboBoxItem? selectedComboItem = null;
-            foreach (var t in selectableTasks)
-            {
-                var folder = data.GetFolderById(t.FolderId);
-                var itemRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                if (folder is not null)
-                {
-                    itemRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
-                }
-                itemRow.Children.Add(new TextBlock
-                {
-                    Text = t.Title,
-                    Style = Ui.S(t.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle"),
-                    VerticalAlignment = VerticalAlignment.Center
-                });
-                var comboItem = new ComboBoxItem { Content = itemRow, Tag = t.Id };
-                FocusTaskCombo.Items.Add(comboItem);
-                if (t.Id == timer.CurrentFocusTaskId)
-                {
-                    selectedComboItem = comboItem;
-                }
-            }
-            FocusTaskCombo.SelectedItem = selectedComboItem;
+            SyncFocusTaskSelection(timer.CurrentFocusTaskId);
 
             var currentTask = timer.CurrentFocusTask;
             if (currentTask is not null)
@@ -241,7 +296,15 @@ public sealed partial class FocusPage : Page
         Guid? selectedId = FocusTaskCombo.SelectedItem is ComboBoxItem item && item.Tag is Guid id
             ? id
             : null;
+        if (selectedId == App.CurrentApp.FocusTimerService.CurrentFocusTaskId) return;
         App.CurrentApp.FocusTimerService.SetFocusTask(selectedId);
+    }
+
+    private void FocusTaskCombo_DropDownClosed(object sender, object e)
+    {
+        if (!_pendingTaskComboRefresh) return;
+        RebuildFocusTaskCombo();
+        RefreshUi();
     }
 
     private void CompleteFocusTaskButton_Click(object sender, RoutedEventArgs e)

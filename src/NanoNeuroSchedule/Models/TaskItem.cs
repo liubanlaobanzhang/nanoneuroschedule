@@ -1,5 +1,12 @@
 namespace NanoNeuroSchedule.Models;
 
+public sealed class TaskStep
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = string.Empty;
+    public bool IsCompleted { get; set; }
+}
+
 public sealed class TaskItem
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -25,6 +32,8 @@ public sealed class TaskItem
     /// Optional task deadline (DDL) shown across Task List and Deadline Event Week (Tab 4).
     /// </summary>
     public DateTimeOffset? Deadline { get; set; }
+
+    public List<TaskStep> Steps { get; set; } = [];
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
 

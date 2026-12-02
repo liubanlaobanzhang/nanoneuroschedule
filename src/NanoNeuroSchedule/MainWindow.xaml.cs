@@ -19,6 +19,9 @@ public sealed partial class MainWindow : Window
 {
     private bool _allowForcedClose;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _toastTimer;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _lockClockTimer;
+    private readonly FocusKeyboardBlocker _keyboardBlocker = new();
+    private readonly SemaphoreSlim _uriDialogGate = new(1, 1);
 
     public Guid? ActiveDetailTaskId => GlobalDetailOverlay.Visibility == Visibility.Visible
         ? GlobalDetailDrawer.CurrentTaskId
@@ -45,6 +48,17 @@ public sealed partial class MainWindow : Window
         _toastTimer.Interval = TimeSpan.FromSeconds(4);
         _toastTimer.IsRepeating = false;
         _toastTimer.Tick += (_, _) => HideToast();
+
+        _lockClockTimer = DispatcherQueue.CreateTimer();
+        _lockClockTimer.Interval = TimeSpan.FromSeconds(1);
+        _lockClockTimer.IsRepeating = true;
+        _lockClockTimer.Tick += (_, _) => UpdateLockClock();
+
+        Closed += (_, _) =>
+        {
+            _lockClockTimer.Stop();
+            _keyboardBlocker.Dispose();
+        };
 
         RootContainer.Loaded += (_, _) =>
         {
@@ -199,6 +213,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        _lockClockTimer.Stop();
+        _keyboardBlocker.Dispose();
         App.CurrentApp.TrayIconService.Dispose();
         App.CurrentApp.SoundService.Dispose();
     }
@@ -280,9 +296,416 @@ public sealed partial class MainWindow : Window
         NavigateToTag("focus");
     }
 
-    public void ExecuteUri(string rawUri)
+    public void ExecuteUri(string rawUri) => _ = ExecuteUriAsync(rawUri);
+
+    private Task EnsureRootLoadedAsync()
     {
-        var cmd = UriNavigationService.Parse(rawUri);
+        if (RootContainer.XamlRoot is not null) return Task.CompletedTask;
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnLoaded(object sender, RoutedEventArgs args)
+        {
+            RootContainer.Loaded -= OnLoaded;
+            tcs.TrySetResult();
+        }
+        RootContainer.Loaded += OnLoaded;
+        return tcs.Task;
+    }
+
+    private async Task ExecuteUriAsync(string rawUri)
+    {
+        try
+        {
+            await EnsureRootLoadedAsync();
+        }
+        catch
+        {
+            return;
+        }
+
+        await _uriDialogGate.WaitAsync();
+        try
+        {
+            UriRouteCommand cmd;
+            try
+            {
+                cmd = UriNavigationService.Parse(rawUri);
+            }
+            catch (Exception ex)
+            {
+                await ShowUriErrorDialogAsync($"URI 解析失败：{ex.Message}", rawUri);
+                ShowBanner("URI 解析失败", ex.Message, InfoBarSeverity.Error);
+                return;
+            }
+
+            if (!TryValidateUriCommand(cmd, out var actionTitle, out var details, out var validationError))
+            {
+                var err = validationError ?? "无效的 URI 请求。";
+                await ShowUriErrorDialogAsync(err, rawUri);
+                ShowBanner("URI 执行失败", err, InfoBarSeverity.Error);
+                return;
+            }
+
+            var confirmed = await ShowUriConfirmDialogAsync(actionTitle, details, rawUri);
+            if (!confirmed) return;
+
+            try
+            {
+                ExecuteValidatedUri(cmd);
+            }
+            catch (Exception ex)
+            {
+                await ShowUriErrorDialogAsync($"执行 URI 时出错：{ex.Message}", rawUri);
+                ShowBanner("URI 执行失败", ex.Message, InfoBarSeverity.Error);
+            }
+        }
+        finally
+        {
+            _uriDialogGate.Release();
+        }
+    }
+
+    private static bool TryValidateUriCommand(
+        UriRouteCommand cmd,
+        out string actionTitle,
+        out List<(string Label, string Value)> details,
+        out string? errorMessage)
+    {
+        actionTitle = string.Empty;
+        details = [];
+        errorMessage = null;
+        var data = App.CurrentApp.DataService;
+
+        switch (cmd.Action)
+        {
+            case UriRouteAction.OpenTasks:
+            {
+                actionTitle = "打开项目清单";
+                var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
+                if (!string.IsNullOrWhiteSpace(folderParam))
+                {
+                    details.Add(("目标列表", DescribeFolderTarget(data, folderParam)));
+                }
+                else
+                {
+                    details.Add(("视图", "默认 / 全部任务"));
+                }
+                return true;
+            }
+
+            case UriRouteAction.CreateTask:
+            {
+                actionTitle = "创建新任务";
+                var title = cmd.GetParam("title");
+                if (string.IsNullOrWhiteSpace(title))
+                {
+                    errorMessage = "创建任务缺少必需的 title 参数。";
+                    return false;
+                }
+
+                if (!ValidateOptionalDateTime(cmd, "start", out var startDt, out errorMessage) ||
+                    !ValidateOptionalDateTime(cmd, "planned", out var plannedDt, out errorMessage) ||
+                    !ValidateOptionalDateTime(cmd, "ddl", out var ddlDt, out errorMessage))
+                {
+                    return false;
+                }
+
+                details.Add(("标题", title.Trim()));
+                var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
+                if (!string.IsNullOrWhiteSpace(folderParam))
+                {
+                    details.Add(("列表", DescribeFolderTarget(data, folderParam)));
+                }
+                if (startDt.HasValue) details.Add(("开始时间", startDt.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm")));
+                if (plannedDt.HasValue) details.Add(("计划日期", plannedDt.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm")));
+                if (ddlDt.HasValue) details.Add(("截止时间", ddlDt.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm")));
+                var notes = cmd.GetParam("notes");
+                if (!string.IsNullOrWhiteSpace(notes)) details.Add(("备注", notes.Trim()));
+                return true;
+            }
+
+            case UriRouteAction.CompleteTask:
+            {
+                actionTitle = "标记任务完成";
+                var rawId = cmd.GetParam("id");
+                if (string.IsNullOrWhiteSpace(rawId) || !Guid.TryParse(rawId, out var taskId))
+                {
+                    errorMessage = "完成任务需要有效的任务 GUID（id 参数）。";
+                    return false;
+                }
+
+                var task = data.GetTaskById(taskId);
+                if (task is null)
+                {
+                    errorMessage = $"未找到 ID 为 {taskId} 的任务。";
+                    return false;
+                }
+
+                details.Add(("任务", task.Title));
+                details.Add(("任务 ID", taskId.ToString()));
+                return true;
+            }
+
+            case UriRouteAction.OpenSchedule:
+            {
+                actionTitle = "打开时间安排";
+                var rawDate = cmd.GetParam("date");
+                if (!string.IsNullOrWhiteSpace(rawDate))
+                {
+                    if (!DateOnly.TryParse(rawDate, out var dOnly) && !DateTimeOffset.TryParse(rawDate, out _))
+                    {
+                        errorMessage = $"date 参数「{rawDate}」不是有效的日期格式。";
+                        return false;
+                    }
+                    details.Add(("日期", cmd.GetDateTimeOffsetParam("date")?.LocalDateTime.ToString("yyyy-MM-dd") ?? dOnly.ToString("yyyy-MM-dd")));
+                }
+                else
+                {
+                    details.Add(("日期", "今天"));
+                }
+                return true;
+            }
+
+            case UriRouteAction.OpenDeadline:
+            {
+                actionTitle = "打开 Deadline 视图";
+                var rawWeek = cmd.GetParam("week");
+                if (!string.IsNullOrWhiteSpace(rawWeek))
+                {
+                    if (!DateOnly.TryParse(rawWeek, out var dOnly) && !DateTimeOffset.TryParse(rawWeek, out _))
+                    {
+                        errorMessage = $"week 参数「{rawWeek}」不是有效的日期格式。";
+                        return false;
+                    }
+                    details.Add(("目标周", cmd.GetDateTimeOffsetParam("week")?.LocalDateTime.ToString("yyyy-MM-dd") ?? dOnly.ToString("yyyy-MM-dd")));
+                }
+                else
+                {
+                    details.Add(("目标周", "本周"));
+                }
+                return true;
+            }
+
+            case UriRouteAction.OpenFocus:
+            {
+                actionTitle = "打开番茄专注";
+                var rawTaskId = cmd.GetParam("taskId");
+                if (!string.IsNullOrWhiteSpace(rawTaskId))
+                {
+                    if (!Guid.TryParse(rawTaskId, out var tid))
+                    {
+                        errorMessage = $"taskId 参数「{rawTaskId}」不是有效的 GUID。";
+                        return false;
+                    }
+                    var task = data.GetTaskById(tid);
+                    if (task is null)
+                    {
+                        errorMessage = $"未找到 ID 为 {tid} 的专注任务。";
+                        return false;
+                    }
+                    details.Add(("专注任务", task.Title));
+                }
+
+                var rawMinutes = cmd.GetParam("minutes");
+                if (!string.IsNullOrWhiteSpace(rawMinutes))
+                {
+                    if (!int.TryParse(rawMinutes, out var mins) || mins < 1 || mins > 240)
+                    {
+                        errorMessage = $"minutes 参数「{rawMinutes}」必须是 1 到 240 之间的整数。";
+                        return false;
+                    }
+                    details.Add(("时长", $"{mins} 分钟"));
+                }
+
+                if (cmd.Parameters.ContainsKey("topmost"))
+                {
+                    details.Add(("置顶小窗", cmd.GetBoolParam("topmost") ? "开启" : "关闭"));
+                }
+                if (cmd.Parameters.ContainsKey("autostart"))
+                {
+                    details.Add(("自动开始", cmd.GetBoolParam("autostart") ? "是" : "否"));
+                }
+                if (cmd.Parameters.ContainsKey("fullscreen"))
+                {
+                    details.Add(("强制全屏", cmd.GetBoolParam("fullscreen") ? "是" : "否"));
+                }
+                if (details.Count == 0)
+                {
+                    details.Add(("模式", "切换到专注页面"));
+                }
+                return true;
+            }
+
+            case UriRouteAction.OpenSettings:
+                actionTitle = "打开设置与 URI 指南";
+                details.Add(("目标页面", "设置"));
+                return true;
+
+            default:
+                errorMessage = "无效的 URI 协议、格式或不支持的路由命令。";
+                return false;
+        }
+    }
+
+    private static bool ValidateOptionalDateTime(
+        UriRouteCommand cmd,
+        string key,
+        out DateTimeOffset? parsed,
+        out string? errorMessage)
+    {
+        parsed = null;
+        errorMessage = null;
+        var raw = cmd.GetParam(key);
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        if (!DateTimeOffset.TryParse(raw, out var value))
+        {
+            errorMessage = $"{key} 参数「{raw}」不是有效的日期/时间格式。";
+            return false;
+        }
+        parsed = value;
+        return true;
+    }
+
+    private static string DescribeFolderTarget(DataService data, string folderParam)
+    {
+        var trimmed = folderParam.Trim();
+        var aliasTarget = data.FindFolderByUriAlias(trimmed);
+        if (aliasTarget is not null) return $"{aliasTarget.Name}（由标签「{trimmed}」映射）";
+
+        var existing = data.FindFolderByNameOrId(trimmed);
+        if (existing is not null) return existing.Name;
+
+        if (Guid.TryParse(trimmed, out _))
+        {
+            return $"{trimmed}（未匹配到已有列表）";
+        }
+
+        if (trimmed.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("completed", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("myday", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("important", StringComparison.OrdinalIgnoreCase) ||
+            trimmed is "全部" or "全部任务" or "已完成" or "我的一天" or "重要")
+        {
+            return trimmed;
+        }
+
+        return $"{trimmed}（将自动新建）";
+    }
+
+    private async Task<bool> ShowUriConfirmDialogAsync(
+        string actionTitle,
+        IReadOnlyList<(string Label, string Value)> details,
+        string rawUri)
+    {
+        if (RootContainer.XamlRoot is null) return false;
+
+        var content = new StackPanel { Spacing = 10, MinWidth = 360, MaxWidth = 460 };
+        content.Children.Add(new TextBlock
+        {
+            Text = actionTitle,
+            Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        if (details.Count > 0)
+        {
+            var grid = new Grid { ColumnSpacing = 12, RowSpacing = 6 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            for (int i = 0; i < details.Count; i++)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var label = new TextBlock
+                {
+                    Text = details[i].Label,
+                    Style = Ui.S("MetaTextStyle"),
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                var value = new TextBlock
+                {
+                    Text = details[i].Value,
+                    TextWrapping = TextWrapping.Wrap,
+                    LineHeight = 20
+                };
+                Grid.SetRow(label, i);
+                Grid.SetColumn(label, 0);
+                Grid.SetRow(value, i);
+                Grid.SetColumn(value, 1);
+                grid.Children.Add(label);
+                grid.Children.Add(value);
+            }
+            content.Children.Add(grid);
+        }
+
+        content.Children.Add(BuildRawUriBox(rawUri));
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootContainer.XamlRoot,
+            RequestedTheme = RootContainer.ActualTheme,
+            Title = "确认执行 URI",
+            Content = WrapUriDialogScroll(content),
+            PrimaryButtonText = "确认执行",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private async Task ShowUriErrorDialogAsync(string reason, string rawUri)
+    {
+        if (RootContainer.XamlRoot is null) return;
+
+        var content = new StackPanel { Spacing = 10, MinWidth = 360, MaxWidth = 460 };
+        content.Children.Add(new TextBlock
+        {
+            Text = reason,
+            TextWrapping = TextWrapping.Wrap,
+            LineHeight = 21
+        });
+        content.Children.Add(BuildRawUriBox(rawUri));
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootContainer.XamlRoot,
+            RequestedTheme = RootContainer.ActualTheme,
+            Title = "URI 执行失败",
+            Content = WrapUriDialogScroll(content),
+            CloseButtonText = "确定",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        await dialog.ShowAsync();
+    }
+
+    private static ScrollViewer WrapUriDialogScroll(UIElement content) => new()
+    {
+        MaxHeight = 420,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        Padding = new Thickness(0, 0, 12, 0),
+        Content = content
+    };
+
+    private static Border BuildRawUriBox(string rawUri) => new()
+    {
+        CornerRadius = new CornerRadius(6),
+        Padding = new Thickness(10, 8, 10, 8),
+        Background = Application.Current.Resources["SubtleFillColorSecondaryBrush"] as Brush,
+        Child = new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(rawUri) ? "(空 URI)" : rawUri.Trim(),
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 11.5,
+            LineHeight = 18,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true
+        }
+    };
+
+    private void ExecuteValidatedUri(UriRouteCommand cmd)
+    {
         var data = App.CurrentApp.DataService;
         var timer = App.CurrentApp.FocusTimerService;
 
@@ -290,24 +713,18 @@ public sealed partial class MainWindow : Window
         {
             case UriRouteAction.OpenTasks:
             {
-                var folderParam = cmd.GetParam("folder");
-                var folder = data.FindOrCreateFolderByNameOrId(folderParam);
+                var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
+                var folder = data.FindOrCreateFolderForUri(folderParam);
                 NavigateToTag("tasks", folder?.Name ?? folderParam);
-                ShowBanner("项目清单", rawUri, InfoBarSeverity.Success);
+                ShowBanner("项目清单", cmd.RawUri, InfoBarSeverity.Success);
                 break;
             }
 
             case UriRouteAction.CreateTask:
             {
-                var title = cmd.GetParam("title");
-                if (string.IsNullOrWhiteSpace(title))
-                {
-                    NavigateToTag("tasks");
-                    ShowBanner("参数不足", "缺少 title 参数", InfoBarSeverity.Warning);
-                    return;
-                }
-
-                var folder = data.FindOrCreateFolderByNameOrId(cmd.GetParam("folder"));
+                var title = cmd.GetParam("title")!;
+                var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
+                var folder = data.FindOrCreateFolderForUri(folderParam);
                 var created = data.AddTask(
                     title: title,
                     folderId: folder?.Id,
@@ -323,14 +740,14 @@ public sealed partial class MainWindow : Window
 
             case UriRouteAction.CompleteTask:
             {
-                var taskId = cmd.GetGuidParam("id");
-                if (taskId.HasValue && data.ToggleTaskCompleted(taskId.Value, forceValue: true))
+                var taskId = cmd.GetGuidParam("id")!.Value;
+                if (data.ToggleTaskCompleted(taskId, forceValue: true))
                 {
-                    ShowBanner("已完成", taskId.Value.ToString(), InfoBarSeverity.Success);
+                    ShowBanner("已完成", taskId.ToString(), InfoBarSeverity.Success);
                 }
                 else
                 {
-                    ShowBanner("未找到任务", "无效的任务 ID", InfoBarSeverity.Warning);
+                    throw new InvalidOperationException($"未能完成任务 {taskId}。");
                 }
                 break;
             }
@@ -373,7 +790,7 @@ public sealed partial class MainWindow : Window
                     timer.Start(fullscreenOverride);
                 }
 
-                ShowBanner("专注模式", rawUri, InfoBarSeverity.Success);
+                ShowBanner("专注模式", cmd.RawUri, InfoBarSeverity.Success);
                 break;
             }
 
@@ -382,16 +799,13 @@ public sealed partial class MainWindow : Window
                 var dt = cmd.GetDateTimeOffsetParam("week");
                 DateOnly? weekDate = dt.HasValue ? DateOnly.FromDateTime(dt.Value.LocalDateTime) : null;
                 NavigateToTag("deadline", weekDate);
-                ShowBanner("Deadline", rawUri, InfoBarSeverity.Success);
+                ShowBanner("Deadline", cmd.RawUri, InfoBarSeverity.Success);
                 break;
             }
 
             case UriRouteAction.OpenSettings:
                 NavigateToTag("settings");
-                break;
-
-            default:
-                ShowBanner("无效 URI", rawUri, InfoBarSeverity.Error);
+                ShowBanner("设置", "已打开设置页面", InfoBarSeverity.Success);
                 break;
         }
     }
@@ -477,10 +891,25 @@ public sealed partial class MainWindow : Window
 
         if (isLocked)
         {
+            _keyboardBlocker.Enable();
+            UpdateLockClock();
+            _lockClockTimer.Start();
             UnlockPinBox.Password = string.Empty;
             SetUnlockFeedback(string.Empty, isError: false);
             RefreshLockOverlayUi();
         }
+        else
+        {
+            _lockClockTimer.Stop();
+            _keyboardBlocker.Disable();
+        }
+    }
+
+    private void UpdateLockClock()
+    {
+        var now = DateTime.Now;
+        LockClockTimeText.Text = now.ToString("HH:mm:ss");
+        LockClockDateText.Text = $"{now:yyyy年M月d日} {Ui.FullWeekdayCn(now.DayOfWeek)}";
     }
 
     private void OnFocusPhaseCompleted(object? sender, EventArgs e)
@@ -490,7 +919,7 @@ public sealed partial class MainWindow : Window
         var timer = App.CurrentApp.FocusTimerService;
         var (title, message) = timer.LastCompletedPhase switch
         {
-            PomodoroPhase.Work => ("专注完成", timer.Phase == PomodoroPhase.LongBreak ? "已切换至长休息" : "已切换至短休息"),
+            PomodoroPhase.Work => ("专注完成", timer.Phase == PomodoroPhase.LongBreak ? "已自动开始长休息" : "已自动开始短休息"),
             _ => ("休息结束", "已切换至专注")
         };
         ShowBanner(title, message, InfoBarSeverity.Success);

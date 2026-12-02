@@ -1,7 +1,9 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Models;
+using Windows.System;
 using Windows.UI;
 
 namespace NanoNeuroSchedule.Helpers;
@@ -32,10 +34,108 @@ public static class Ui
     public static Color FolderColor(FolderItem? folder)
     {
         if (folder is null) return UnassignedDotColor;
+        if (!string.IsNullOrWhiteSpace(folder.CustomColorHex) &&
+            TryParseHexColor(folder.CustomColorHex, out var custom))
+        {
+            return custom;
+        }
+
         int idx = folder.ColorIndex >= 0
             ? folder.ColorIndex % FolderPalette.Length
             : Math.Abs(folder.SortOrder) % FolderPalette.Length;
         return FolderPalette[idx];
+    }
+
+    public static string ColorToHex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    public static bool TryParseHexColor(string? hex, out Color color)
+    {
+        color = default;
+        if (string.IsNullOrWhiteSpace(hex)) return false;
+
+        var raw = hex.Trim();
+        if (raw.StartsWith('#')) raw = raw[1..];
+
+        if (raw.Length == 3)
+        {
+            raw = $"{raw[0]}{raw[0]}{raw[1]}{raw[1]}{raw[2]}{raw[2]}";
+        }
+
+        if (raw.Length == 6 &&
+            byte.TryParse(raw.AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var r) &&
+            byte.TryParse(raw.AsSpan(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var g) &&
+            byte.TryParse(raw.AsSpan(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
+        {
+            color = Color.FromArgb(255, r, g, b);
+            return true;
+        }
+
+        if (raw.Length == 8 &&
+            byte.TryParse(raw.AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var a8) &&
+            byte.TryParse(raw.AsSpan(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var r8) &&
+            byte.TryParse(raw.AsSpan(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var g8) &&
+            byte.TryParse(raw.AsSpan(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b8))
+        {
+            color = Color.FromArgb(a8, r8, g8, b8);
+            return true;
+        }
+
+        return false;
+    }
+
+    public static string GenerateRandomHexColor()
+    {
+        double h = Random.Shared.NextDouble() * 360.0;
+        double s = 0.55 + Random.Shared.NextDouble() * 0.27;
+        double l = 0.42 + Random.Shared.NextDouble() * 0.16;
+
+        double c = (1.0 - Math.Abs(2.0 * l - 1.0)) * s;
+        double x = c * (1.0 - Math.Abs((h / 60.0) % 2.0 - 1.0));
+        double m = l - c / 2.0;
+
+        var (r1, g1, b1) = h switch
+        {
+            < 60 => (c, x, 0.0),
+            < 120 => (x, c, 0.0),
+            < 180 => (0.0, c, x),
+            < 240 => (0.0, x, c),
+            < 300 => (x, 0.0, c),
+            _ => (c, 0.0, x)
+        };
+
+        byte r = (byte)Math.Clamp(Math.Round((r1 + m) * 255.0), 0, 255);
+        byte g = (byte)Math.Clamp(Math.Round((g1 + m) * 255.0), 0, 255);
+        byte b = (byte)Math.Clamp(Math.Round((b1 + m) * 255.0), 0, 255);
+        return $"#{r:X2}{g:X2}{b:X2}";
+    }
+
+    public sealed class DoubleBackspaceDetacher
+    {
+        private DateTime _lastEmptyBackspaceUtc = DateTime.MinValue;
+
+        public void Reset() => _lastEmptyBackspaceUtc = DateTime.MinValue;
+
+        public bool ShouldDetach(VirtualKey key, string? currentText, bool hasFolder)
+        {
+            if (key != VirtualKey.Back || !string.IsNullOrEmpty(currentText) || !hasFolder)
+            {
+                if (key != VirtualKey.Shift && key != VirtualKey.Control && key != VirtualKey.Menu)
+                {
+                    _lastEmptyBackspaceUtc = DateTime.MinValue;
+                }
+                return false;
+            }
+
+            var now = DateTime.UtcNow;
+            if ((now - _lastEmptyBackspaceUtc).TotalMilliseconds <= 750)
+            {
+                _lastEmptyBackspaceUtc = DateTime.MinValue;
+                return true;
+            }
+
+            _lastEmptyBackspaceUtc = now;
+            return false;
+        }
     }
 
     public static FontIcon Icon(string glyph, string? styleKey = null, double size = 14)
@@ -242,5 +342,29 @@ public static class Ui
             panel.Children.Add(actionButton);
         }
         return panel;
+    }
+
+    public static async Task<bool> ConfirmDeleteTaskAsync(XamlRoot? xamlRoot, TaskItem task)
+    {
+        var root = xamlRoot ?? App.CurrentApp.MainWindow?.Content?.XamlRoot;
+        if (root is null) return false;
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            RequestedTheme = (App.CurrentApp.MainWindow?.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+            Title = "确认删除任务",
+            Content = new TextBlock
+            {
+                Text = $"确定要删除任务「{task.Title}」吗？此操作无法撤销。",
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 22
+            },
+            PrimaryButtonText = "删除",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 }

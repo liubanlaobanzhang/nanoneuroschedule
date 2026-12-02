@@ -24,6 +24,7 @@ public sealed partial class TasksPage : Page
     private Guid? _quickAddFolderId;
     private DateTimeOffset? _quickAddDeadline;
     private DateTimeOffset? _quickAddPlannedDate;
+    private readonly Ui.DoubleBackspaceDetacher _quickAddBackspaceDetacher = new();
 
     public TasksPage()
     {
@@ -236,6 +237,10 @@ public sealed partial class TasksPage : Page
             cItem.Click += (_, _) => data.SetFolderColor(capturedId, idx);
             colorSub.Items.Add(cItem);
         }
+        colorSub.Items.Add(new MenuFlyoutSeparator());
+        var customColorItem = new MenuFlyoutItem { Text = "自定义 / 随机 (#HEX)...", Icon = Ui.Icon("\uE8B1") };
+        customColorItem.Click += (_, _) => _ = ShowFolderColorDialogAsync(capturedId);
+        colorSub.Items.Add(customColorItem);
         flyout.Items.Add(colorSub);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -624,19 +629,55 @@ public sealed partial class TasksPage : Page
         }
     }
 
-    private async void NewFolderButton_Click(object sender, RoutedEventArgs e)
+    private static StackPanel BuildFolderColorPicker(
+        int initialColorIndex,
+        string? initialCustomHex,
+        out Func<(int ColorIndex, string? CustomHex)> getSelection)
     {
-        var nameBox = new TextBox { PlaceholderText = "列表名称" };
-        int selectedColorIndex = App.CurrentApp.DataService.Store.Folders.Count % Ui.FolderPalette.Length;
+        int selectedColorIndex = initialColorIndex;
+        string? customHex = !string.IsNullOrWhiteSpace(initialCustomHex) &&
+                            Ui.TryParseHexColor(initialCustomHex, out var initColor)
+            ? Ui.ColorToHex(initColor)
+            : null;
+        if (customHex is null && selectedColorIndex < 0)
+        {
+            customHex = Ui.GenerateRandomHexColor();
+        }
 
         var swatchPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var swatchBorders = new List<Border>();
+
+        var previewDot = Ui.Dot(
+            customHex is not null && Ui.TryParseHexColor(customHex, out var c0)
+                ? c0
+                : Ui.FolderPalette[(selectedColorIndex >= 0 ? selectedColorIndex : 0) % Ui.FolderPalette.Length],
+            22);
+
+        var hexBox = new TextBox
+        {
+            Width = 118,
+            MaxLength = 9,
+            FontFamily = (FontFamily)Application.Current.Resources["MonoFontFamily"],
+            PlaceholderText = "#RRGGBB",
+            Text = customHex ?? Ui.ColorToHex(Ui.FolderPalette[(selectedColorIndex >= 0 ? selectedColorIndex : 0) % Ui.FolderPalette.Length])
+        };
+
+        bool suppressHexChanged = false;
 
         void RefreshSwatches()
         {
             for (int i = 0; i < swatchBorders.Count; i++)
             {
-                swatchBorders[i].BorderThickness = new Thickness(i == selectedColorIndex ? 2.5 : 0);
+                swatchBorders[i].BorderThickness = new Thickness(customHex is null && i == selectedColorIndex ? 2.5 : 0);
+            }
+
+            if (customHex is not null && Ui.TryParseHexColor(customHex, out var parsed))
+            {
+                previewDot.Background = new SolidColorBrush(parsed);
+            }
+            else if (selectedColorIndex >= 0)
+            {
+                previewDot.Background = new SolidColorBrush(Ui.FolderPalette[selectedColorIndex % Ui.FolderPalette.Length]);
             }
         }
 
@@ -665,15 +706,79 @@ public sealed partial class TasksPage : Page
             swatchBtn.Click += (_, _) =>
             {
                 selectedColorIndex = idx;
+                customHex = null;
+                suppressHexChanged = true;
+                hexBox.Text = Ui.ColorToHex(Ui.FolderPalette[idx]);
+                suppressHexChanged = false;
                 RefreshSwatches();
             };
             swatchPanel.Children.Add(swatchBtn);
         }
+
+        hexBox.TextChanged += (_, _) =>
+        {
+            if (suppressHexChanged) return;
+            if (Ui.TryParseHexColor(hexBox.Text, out var parsed))
+            {
+                selectedColorIndex = -1;
+                customHex = Ui.ColorToHex(parsed);
+                RefreshSwatches();
+            }
+        };
+
+        var randomBtn = new Button
+        {
+            Style = Ui.S("ChipButtonStyle"),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 5,
+                Children =
+                {
+                    Ui.Icon("\uE8B1", "IconSecondaryStyle", 12),
+                    new TextBlock { Text = "随机", VerticalAlignment = VerticalAlignment.Center }
+                }
+            }
+        };
+        randomBtn.Click += (_, _) =>
+        {
+            var generated = Ui.GenerateRandomHexColor();
+            selectedColorIndex = -1;
+            customHex = generated;
+            suppressHexChanged = true;
+            hexBox.Text = generated;
+            suppressHexChanged = false;
+            RefreshSwatches();
+        };
+
+        var hexRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        hexRow.Children.Add(previewDot);
+        hexRow.Children.Add(hexBox);
+        hexRow.Children.Add(randomBtn);
+
         RefreshSwatches();
+
+        var container = new StackPanel { Spacing = 10 };
+        container.Children.Add(swatchPanel);
+        container.Children.Add(hexRow);
+
+        getSelection = () => (selectedColorIndex, customHex);
+        return container;
+    }
+
+    private async void NewFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        var nameBox = new TextBox { PlaceholderText = "列表名称" };
+        var picker = BuildFolderColorPicker(-1, Ui.GenerateRandomHexColor(), out var getColor);
 
         var body = new StackPanel { Spacing = 14 };
         body.Children.Add(nameBox);
-        body.Children.Add(swatchPanel);
+        body.Children.Add(picker);
 
         var dialog = new ContentDialog
         {
@@ -687,11 +792,36 @@ public sealed partial class TasksPage : Page
 
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(nameBox.Text))
         {
-            var created = App.CurrentApp.DataService.AddFolder(nameBox.Text.Trim(), selectedColorIndex);
+            var (colorIndex, customHex) = getColor();
+            var created = App.CurrentApp.DataService.AddFolder(nameBox.Text.Trim(), colorIndex, customHex);
             _viewMode = SmartViewMode.Folder;
             _selectedFolderId = created.Id;
             _quickAddFolderId = created.Id;
             RefreshAll();
+        }
+    }
+
+    private async Task ShowFolderColorDialogAsync(Guid folderId)
+    {
+        var folder = App.CurrentApp.DataService.GetFolderById(folderId);
+        if (folder is null) return;
+
+        var picker = BuildFolderColorPicker(folder.ColorIndex, folder.CustomColorHex, out var getColor);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = $"颜色 · {folder.Name}",
+            Content = picker,
+            PrimaryButtonText = "应用",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            var (colorIndex, customHex) = getColor();
+            App.CurrentApp.DataService.SetFolderColor(folderId, colorIndex, customHex);
         }
     }
 
@@ -759,6 +889,7 @@ public sealed partial class TasksPage : Page
         if (!string.IsNullOrEmpty(QuickAddTitleBox.Text))
         {
             QuickAddChipsRow.Visibility = Visibility.Visible;
+            _quickAddBackspaceDetacher.Reset();
         }
 
         if (Ui.TryMatchFolderPrefix(QuickAddTitleBox.Text, out var matched, out _) && matched is not null)
@@ -828,18 +959,48 @@ public sealed partial class TasksPage : Page
         QuickPlannedFlyout.Hide();
     }
 
-    private void QuickAddTitleBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    private bool ApplyQuickFolderPrefixMatch()
     {
-        if (e.Key != VirtualKey.Tab) return;
-        if (!Ui.TryMatchFolderPrefix(QuickAddTitleBox.Text, out var matched, out var remainder) || matched is null) return;
+        if (!Ui.TryMatchFolderPrefix(QuickAddTitleBox.Text, out var matched, out var remainder) || matched is null)
+        {
+            return false;
+        }
 
-        e.Handled = true;
         _quickAddFolderId = matched.Id;
         QuickAddTitleBox.Text = remainder;
         QuickAddTitleBox.SelectionStart = remainder.Length;
         QuickAddChipsRow.Visibility = Visibility.Visible;
         QuickFolderTabHint.Visibility = Visibility.Collapsed;
+        _quickAddBackspaceDetacher.Reset();
         RefreshQuickAddChips();
+        return true;
+    }
+
+    private void QuickFolderTabHint_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyQuickFolderPrefixMatch();
+        QuickAddTitleBox.Focus(FocusState.Programmatic);
+        QuickAddTitleBox.SelectionStart = QuickAddTitleBox.Text?.Length ?? 0;
+    }
+
+    private void QuickAddTitleBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var effectiveKey = e.Key == VirtualKey.Back || e.OriginalKey == VirtualKey.Back
+            ? VirtualKey.Back
+            : e.Key;
+        if (_quickAddBackspaceDetacher.ShouldDetach(effectiveKey, QuickAddTitleBox.Text, _quickAddFolderId.HasValue))
+        {
+            e.Handled = true;
+            _quickAddFolderId = null;
+            RefreshQuickAddChips();
+            return;
+        }
+
+        if (e.Key != VirtualKey.Tab && e.OriginalKey != VirtualKey.Tab) return;
+        if (ApplyQuickFolderPrefixMatch())
+        {
+            e.Handled = true;
+        }
     }
 
     private void QuickAddTitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -876,6 +1037,7 @@ public sealed partial class TasksPage : Page
 
         QuickAddTitleBox.Text = string.Empty;
         QuickFolderTabHint.Visibility = Visibility.Collapsed;
+        _quickAddBackspaceDetacher.Reset();
         _quickAddDeadline = null;
         _quickAddPlannedDate = null;
         QuickDdlDatePicker.Date = null;

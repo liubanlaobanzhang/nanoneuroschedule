@@ -55,6 +55,9 @@ public sealed class DataService
                 if (loaded is not null)
                 {
                     Store = loaded;
+                    Store.Folders ??= [];
+                    Store.Tasks ??= [];
+                    Store.UriFolderAliases ??= [];
                     EnsureDefaultPinInitialized();
                     NormalizeOrphanFolderIds();
                     return;
@@ -161,25 +164,41 @@ public sealed class DataService
         DataChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public FolderItem AddFolder(string name, int colorIndex = -1)
+    public FolderItem AddFolder(string name, int colorIndex = -1, string? customColorHex = null)
     {
         var trimmed = name.Trim();
+        string? normalizedHex = null;
+        if (!string.IsNullOrWhiteSpace(customColorHex) &&
+            Helpers.Ui.TryParseHexColor(customColorHex, out var parsedColor))
+        {
+            normalizedHex = Helpers.Ui.ColorToHex(parsedColor);
+        }
+        else if (colorIndex < 0)
+        {
+            normalizedHex = Helpers.Ui.GenerateRandomHexColor();
+        }
+
         var folder = new FolderItem
         {
             Name = trimmed,
             SortOrder = Store.Folders.Count,
-            ColorIndex = colorIndex
+            ColorIndex = colorIndex,
+            CustomColorHex = normalizedHex
         };
         Store.Folders.Add(folder);
         Save();
         return folder;
     }
 
-    public void SetFolderColor(Guid folderId, int colorIndex)
+    public void SetFolderColor(Guid folderId, int colorIndex, string? customColorHex = null)
     {
         var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
         if (folder is null) return;
         folder.ColorIndex = colorIndex;
+        folder.CustomColorHex = !string.IsNullOrWhiteSpace(customColorHex) &&
+                                Helpers.Ui.TryParseHexColor(customColorHex, out var parsedColor)
+            ? Helpers.Ui.ColorToHex(parsedColor)
+            : null;
         Save();
     }
 
@@ -227,9 +246,67 @@ public sealed class DataService
             task.FolderId = null;
         }
 
+        Store.UriFolderAliases.RemoveAll(a => a.TargetFolderId == folderId);
         Store.Folders.Remove(folder);
         Save();
         return true;
+    }
+
+    public FolderItem? FindFolderByUriAlias(string? alias)
+    {
+        if (string.IsNullOrWhiteSpace(alias)) return null;
+        var trimmed = alias.Trim();
+        var match = Store.UriFolderAliases.FirstOrDefault(a =>
+            a.Alias.Trim().Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+        return match is null ? null : GetFolderById(match.TargetFolderId);
+    }
+
+    public FolderItem? FindFolderForUri(string? nameOrIdOrAlias)
+    {
+        if (string.IsNullOrWhiteSpace(nameOrIdOrAlias)) return null;
+        return FindFolderByUriAlias(nameOrIdOrAlias) ?? FindFolderByNameOrId(nameOrIdOrAlias);
+    }
+
+    public FolderItem? FindOrCreateFolderForUri(string? nameOrIdOrAlias)
+    {
+        if (string.IsNullOrWhiteSpace(nameOrIdOrAlias)) return null;
+        return FindFolderByUriAlias(nameOrIdOrAlias) ?? FindOrCreateFolderByNameOrId(nameOrIdOrAlias);
+    }
+
+    public bool UpsertUriFolderAlias(string alias, Guid targetFolderId)
+    {
+        var trimmed = alias?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)) return false;
+        if (GetFolderById(targetFolderId) is null) return false;
+
+        var existing = Store.UriFolderAliases.FirstOrDefault(a =>
+            a.Alias.Trim().Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            existing.Alias = trimmed;
+            existing.TargetFolderId = targetFolderId;
+        }
+        else
+        {
+            Store.UriFolderAliases.Add(new UriFolderAlias
+            {
+                Alias = trimmed,
+                TargetFolderId = targetFolderId
+            });
+        }
+
+        Save();
+        return true;
+    }
+
+    public bool DeleteUriFolderAlias(Guid aliasId)
+    {
+        var removed = Store.UriFolderAliases.RemoveAll(a => a.Id == aliasId) > 0;
+        if (removed)
+        {
+            Save();
+        }
+        return removed;
     }
 
     public FolderItem? FindFolderByNameOrId(string? nameOrId)
@@ -336,6 +413,56 @@ public sealed class DataService
             TaskCompleted?.Invoke(this, task);
         }
         return true;
+    }
+
+    public TaskStep? AddTaskStep(Guid taskId, string title)
+    {
+        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var trimmed = title?.Trim();
+        if (task is null || string.IsNullOrWhiteSpace(trimmed)) return null;
+
+        task.Steps ??= [];
+        var step = new TaskStep { Title = trimmed };
+        task.Steps.Add(step);
+        Save();
+        return step;
+    }
+
+    public bool ToggleTaskStepCompleted(Guid taskId, Guid stepId, bool? forceValue = null)
+    {
+        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var step = task?.Steps?.FirstOrDefault(s => s.Id == stepId);
+        if (step is null) return false;
+
+        step.IsCompleted = forceValue ?? !step.IsCompleted;
+        Save();
+        return true;
+    }
+
+    public bool UpdateTaskStepTitle(Guid taskId, Guid stepId, string title)
+    {
+        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var step = task?.Steps?.FirstOrDefault(s => s.Id == stepId);
+        var trimmed = title?.Trim();
+        if (step is null || string.IsNullOrWhiteSpace(trimmed)) return false;
+
+        if (string.Equals(step.Title, trimmed, StringComparison.Ordinal)) return true;
+        step.Title = trimmed;
+        Save();
+        return true;
+    }
+
+    public bool DeleteTaskStep(Guid taskId, Guid stepId)
+    {
+        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        if (task?.Steps is null) return false;
+
+        var removed = task.Steps.RemoveAll(s => s.Id == stepId) > 0;
+        if (removed)
+        {
+            Save();
+        }
+        return removed;
     }
 
     public bool DeleteTask(Guid taskId)

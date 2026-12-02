@@ -1,3 +1,5 @@
+using System.IO.Pipes;
+using System.Text;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
@@ -8,6 +10,8 @@ namespace NanoNeuroSchedule;
 
 public static class Program
 {
+    private const string UriIpcPipeName = "NanoNeuroSchedule_UriIpc_v1";
+
     public static string? StartupProtocolUri { get; private set; }
 
     [STAThread]
@@ -74,36 +78,50 @@ public static class Program
 
     private static bool DecideRedirection(string[] args)
     {
+        var incomingUri = ExtractProtocolUriFromArgs(args);
         try
         {
             var activatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
             if (activatedArgs.Kind == ExtendedActivationKind.Protocol &&
-                activatedArgs.Data is IProtocolActivatedEventArgs protocolArgs)
+                activatedArgs.Data is IProtocolActivatedEventArgs protocolArgs &&
+                protocolArgs.Uri is not null)
             {
-                StartupProtocolUri = protocolArgs.Uri?.AbsoluteUri;
+                incomingUri = protocolArgs.Uri.AbsoluteUri;
             }
-            else if (args.Length > 0 && args[0].StartsWith("nanoneuro://", StringComparison.OrdinalIgnoreCase))
+            else if (string.IsNullOrWhiteSpace(incomingUri) &&
+                     activatedArgs.Kind == ExtendedActivationKind.Launch &&
+                     activatedArgs.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launchArgs)
             {
-                StartupProtocolUri = args[0];
+                incomingUri = ExtractProtocolUriFromCommandLine(launchArgs.Arguments);
             }
+
+            StartupProtocolUri = incomingUri;
 
             var mainInstance = AppInstance.FindOrRegisterForKey("NanoNeuroSchedule_SingleInstance");
             if (!mainInstance.IsCurrent)
             {
+                if (!string.IsNullOrWhiteSpace(incomingUri) && TrySendUriToPrimaryInstance(incomingUri))
+                {
+                    return true;
+                }
+
                 mainInstance.RedirectActivationToAsync(activatedArgs).AsTask().GetAwaiter().GetResult();
                 return true;
             }
 
+            StartUriIpcServer();
             mainInstance.Activated += OnMainInstanceActivated;
             return false;
         }
-        catch
+        catch (Exception ex)
         {
-            // Fallback for unpackaged dev runs where AppLifecycle redirection may not apply.
-            if (args.Length > 0 && args[0].StartsWith("nanoneuro://", StringComparison.OrdinalIgnoreCase))
+            Log($"DecideRedirection fallback: {ex.Message}");
+            StartupProtocolUri ??= incomingUri;
+            if (!string.IsNullOrWhiteSpace(StartupProtocolUri) && TrySendUriToPrimaryInstance(StartupProtocolUri))
             {
-                StartupProtocolUri = args[0];
+                return true;
             }
+            StartUriIpcServer();
             return false;
         }
     }
@@ -116,9 +134,108 @@ public static class Program
         {
             App.HandleIncomingProtocolUri(protocolArgs.Uri.AbsoluteUri);
         }
+        else if (args.Kind == ExtendedActivationKind.Launch &&
+                 args.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launchArgs)
+        {
+            var uri = ExtractProtocolUriFromCommandLine(launchArgs.Arguments);
+            if (!string.IsNullOrWhiteSpace(uri))
+            {
+                App.HandleIncomingProtocolUri(uri);
+                return;
+            }
+            App.BringMainWindowToFront();
+        }
         else
         {
             App.BringMainWindowToFront();
         }
     }
+
+    private static string? ExtractProtocolUriFromArgs(string[] args)
+    {
+        foreach (var raw in args)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var candidate = raw.Trim().Trim('"', '\'');
+            if (candidate.StartsWith("nanoneuro://", StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static string? ExtractProtocolUriFromCommandLine(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine)) return null;
+        int idx = commandLine.IndexOf("nanoneuro://", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+
+        int end = idx;
+        while (end < commandLine.Length &&
+               !char.IsWhiteSpace(commandLine[end]) &&
+               commandLine[end] is not '"' and not '\'')
+        {
+            end++;
+        }
+
+        var extracted = commandLine[idx..end].Trim();
+        return extracted.StartsWith("nanoneuro://", StringComparison.OrdinalIgnoreCase) ? extracted : null;
+    }
+
+    private static bool TrySendUriToPrimaryInstance(string uri)
+    {
+        try
+        {
+            AllowSetForegroundWindow(unchecked((uint)-1));
+            using var client = new NamedPipeClientStream(".", UriIpcPipeName, PipeDirection.Out);
+            client.Connect(1500);
+            using var writer = new StreamWriter(client, new UTF8Encoding(false)) { AutoFlush = true };
+            writer.WriteLine(uri.Trim());
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log($"TrySendUriToPrimaryInstance failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static void StartUriIpcServer()
+    {
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                try
+                {
+                    using var server = new NamedPipeServerStream(
+                        UriIpcPipeName,
+                        PipeDirection.In,
+                        4,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous);
+                    await server.WaitForConnectionAsync();
+                    using var reader = new StreamReader(server, new UTF8Encoding(false));
+                    var line = await reader.ReadLineAsync();
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        App.HandleIncomingProtocolUri(line.Trim());
+                    }
+                    else
+                    {
+                        App.BringMainWindowToFront();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log($"URI IPC server error: {ex.Message}");
+                    await Task.Delay(250);
+                }
+            }
+        });
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(uint dwProcessId);
 }

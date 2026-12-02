@@ -213,6 +213,12 @@ public sealed class FocusTimerService
 
             Phase = GetNextPhase(finishedPhase);
             ApplyPhaseDuration(Phase);
+            if (finishedPhase == PomodoroPhase.Work)
+            {
+                IsRunning = true;
+                _timer.Start();
+                RaiseStateChanged();
+            }
             PhaseCompleted?.Invoke(this, EventArgs.Empty);
             return;
         }

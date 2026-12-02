@@ -234,12 +234,15 @@
                                 <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                             </TextBox.Resources>
                         </TextBox>
-                        <Border
+                        <Button
                             x:Name="QuickFolderTabHint"
                             Grid.Column="2"
-                            Style="{StaticResource ChipBorderStyle}"
+                            Style="{StaticResource ChipButtonStyle}"
                             VerticalAlignment="Center"
-                            Visibility="Collapsed">
+                            Visibility="Collapsed"
+                            Click="QuickFolderTabHint_Click"
+                            Padding="8,3"
+                            MinHeight="26">
                             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                 <Border
                                     x:Name="QuickFolderTabHintDot"
@@ -253,7 +256,7 @@
                                     Style="{StaticResource MetaTextStyle}"
                                     FontSize="11" />
                             </StackPanel>
-                        </Border>
+                        </Button>
                     </Grid>
 
                     <Grid x:Name="QuickAddChipsRow" Visibility="Collapsed">

@@ -172,6 +172,29 @@
             Background="{StaticResource ImmersiveNightBrush}"
             RequestedTheme="Dark"
             Padding="40">
+            <StackPanel
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Spacing="2"
+                IsHitTestVisible="False">
+                <TextBlock
+                    x:Name="LockClockTimeText"
+                    Text="00:00:00"
+                    FontFamily="{StaticResource DisplayFontFamily}"
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Foreground="#DDFFFFFF"
+                    HorizontalAlignment="Right"
+                    TextLineBounds="Tight" />
+                <TextBlock
+                    x:Name="LockClockDateText"
+                    Text=""
+                    Style="{StaticResource MetaTextStyle}"
+                    FontSize="12"
+                    Foreground="#88FFFFFF"
+                    HorizontalAlignment="Right" />
+            </StackPanel>
+
             <Grid
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
