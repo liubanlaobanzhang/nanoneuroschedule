@@ -20,20 +20,35 @@ public sealed partial class FocusPage : Page
         {
             App.CurrentApp.FocusTimerService.StateChanged += OnTimerStateChanged;
             App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            if (App.CurrentApp.MainWindow is not null)
+            {
+                App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+            }
             _pendingTaskComboRefresh = false;
             RebuildFocusTaskCombo();
             RefreshUi();
+            FontHelper.ApplyCurrentFontTo(this);
         };
         Unloaded += (_, _) =>
         {
             App.CurrentApp.FocusTimerService.StateChanged -= OnTimerStateChanged;
             App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+            if (App.CurrentApp.MainWindow is not null)
+            {
+                App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+            }
         };
     }
 
     private void OnTimerStateChanged(object? sender, EventArgs e) => RefreshUi();
 
     private void OnDataChanged(object? sender, EventArgs e)
+    {
+        RebuildFocusTaskCombo();
+        RefreshUi();
+    }
+
+    private void OnCurrentDateChanged(object? sender, DateOnly today)
     {
         RebuildFocusTaskCombo();
         RefreshUi();
@@ -74,6 +89,22 @@ public sealed partial class FocusPage : Page
                     Style = Ui.S(t.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle"),
                     VerticalAlignment = VerticalAlignment.Center
                 });
+                if (t.Deadline.HasValue)
+                {
+                    var urgency = Ui.DeadlineUrgency(t);
+                    itemRow.Children.Add(new TextBlock
+                    {
+                        Text = $"{Ui.RelativeDateTimeText(t.Deadline.Value)}",
+                        Style = Ui.S(urgency switch
+                        {
+                            "overdue" => "MetaDangerTextStyle",
+                            "soon" => "MetaWarningTextStyle",
+                            "done" => "MetaSuccessTextStyle",
+                            _ => "MetaTextStyle"
+                        }),
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+                }
                 var comboItem = new ComboBoxItem { Content = itemRow, Tag = t.Id };
                 FocusTaskCombo.Items.Add(comboItem);
                 if (t.Id == timer.CurrentFocusTaskId)
@@ -82,6 +113,7 @@ public sealed partial class FocusPage : Page
                 }
             }
             FocusTaskCombo.SelectedItem = selectedComboItem;
+            FontHelper.ApplyCurrentFontTo(FocusTaskCombo);
         }
         finally
         {
@@ -203,7 +235,10 @@ public sealed partial class FocusPage : Page
                 if (currentTask.Deadline.HasValue)
                 {
                     var urgency = Ui.DeadlineUrgency(currentTask);
-                    FocusTaskDdlText.Text = Ui.RelativeDateTimeText(currentTask.Deadline.Value);
+                    var rem = Ui.RemainingDescription(currentTask);
+                    FocusTaskDdlText.Text = string.IsNullOrEmpty(rem)
+                        ? $"{Ui.RelativeDateTimeText(currentTask.Deadline.Value)}"
+                        : $"{Ui.RelativeDateTimeText(currentTask.Deadline.Value)}";
                     FocusTaskDdlText.Style = Ui.S(urgency switch
                     {
                         "overdue" => "MetaDangerTextStyle",

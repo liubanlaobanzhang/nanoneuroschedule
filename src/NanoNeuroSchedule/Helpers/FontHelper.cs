@@ -137,9 +137,35 @@ public static class FontHelper
         return results;
     }
 
+    public static void ApplyCurrentFontTo(DependencyObject root)
+    {
+        var fontName = App.CurrentApp.DataService.Store.CustomFontFamily;
+        var uiFont = CreateSafeFontFamily(fontName, DefaultUiFontSource);
+        var displayFont = CreateSafeFontFamily(fontName, DefaultDisplayFontSource);
+        if (root is Control ctrl)
+        {
+            var currentSrc = ctrl.FontFamily?.Source ?? string.Empty;
+            if (!IsMonoOrIconFont(currentSrc))
+            {
+                ctrl.FontFamily = uiFont;
+            }
+        }
+        ApplyFontToTree(root, uiFont, displayFont);
+    }
+
     public static void ApplyFontToTree(DependencyObject root, FontFamily uiFont, FontFamily displayFont)
     {
         if (root is null) return;
+        ApplyFontRecursive(root, uiFont, displayFont, new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance));
+    }
+
+    private static void ApplyFontRecursive(
+        DependencyObject root,
+        FontFamily uiFont,
+        FontFamily displayFont,
+        HashSet<DependencyObject> visited)
+    {
+        if (root is null || !visited.Add(root)) return;
 
         if (root is FontIcon) return;
 
@@ -172,7 +198,31 @@ public static class FontHelper
         for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            ApplyFontToTree(child, uiFont, displayFont);
+            ApplyFontRecursive(child, uiFont, displayFont, visited);
+        }
+
+        // Also walk unmaterialized logical children (e.g., dynamically constructed Button Content or Panels before layout)
+        if (root is Panel panel)
+        {
+            foreach (var child in panel.Children)
+            {
+                if (child is DependencyObject dep)
+                {
+                    ApplyFontRecursive(dep, uiFont, displayFont, visited);
+                }
+            }
+        }
+        else if (root is Border border && border.Child is DependencyObject borderChild)
+        {
+            ApplyFontRecursive(borderChild, uiFont, displayFont, visited);
+        }
+        else if (root is ContentControl cc && cc.Content is DependencyObject contentDep)
+        {
+            ApplyFontRecursive(contentDep, uiFont, displayFont, visited);
+        }
+        else if (root is Viewbox vb && vb.Child is DependencyObject vbChild)
+        {
+            ApplyFontRecursive(vbChild, uiFont, displayFont, visited);
         }
     }
 

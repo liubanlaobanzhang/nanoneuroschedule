@@ -28,8 +28,9 @@ public sealed partial class MiniTimerWindow : Window
         SystemBackdrop = new DesktopAcrylicBackdrop();
         WindowHelper.TrySetAppIcon(this);
 
-        WindowHelper.ResizeDip(this, 276, 76);
+        WindowHelper.ResizeDip(this, 304, 78);
         var appWindow = WindowHelper.GetAppWindow(this);
+        appWindow.IsShownInSwitchers = false;
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
@@ -77,9 +78,11 @@ public sealed partial class MiniTimerWindow : Window
 
         MiniPhaseText.Text = timer.Phase switch
         {
-            PomodoroPhase.Work => timer.IsRunning ? "专注中" : "专注",
-            PomodoroPhase.ShortBreak => "短休息",
-            PomodoroPhase.LongBreak => "长休息",
+            PomodoroPhase.Work => timer.IsRunning
+                ? "专注中"
+                : (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero ? "已暂停" : "专注"),
+            PomodoroPhase.ShortBreak => timer.IsRunning ? "短休息" : "短休息 · 暂停",
+            PomodoroPhase.LongBreak => timer.IsRunning ? "长休息" : "长休息 · 暂停",
             _ => "番茄钟"
         };
 

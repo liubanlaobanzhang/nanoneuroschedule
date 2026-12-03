@@ -35,7 +35,7 @@
 
                 <!-- Built-in Smart Lists -->
                 <StackPanel Grid.Row="1" Spacing="2">
-                    <Button x:Name="NavMyDayButton" Style="{StaticResource NavRowButtonStyle}" Click="NavMyDayButton_Click">
+                    <Button x:Name="NavMyDayButton" Tag="myday" Style="{StaticResource NavRowButtonStyle}" Click="NavMyDayButton_Click" AllowDrop="True" DragOver="SmartNav_DragOver" DragLeave="SmartNav_DragLeave" Drop="SmartNav_Drop">
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="3" />
@@ -50,7 +50,7 @@
                         </Grid>
                     </Button>
 
-                    <Button x:Name="NavImportantButton" Style="{StaticResource NavRowButtonStyle}" Click="NavImportantButton_Click">
+                    <Button x:Name="NavImportantButton" Tag="important" Style="{StaticResource NavRowButtonStyle}" Click="NavImportantButton_Click" AllowDrop="True" DragOver="SmartNav_DragOver" DragLeave="SmartNav_DragLeave" Drop="SmartNav_Drop">
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="3" />
@@ -65,7 +65,7 @@
                         </Grid>
                     </Button>
 
-                    <Button x:Name="NavAllButton" Style="{StaticResource NavRowButtonStyle}" Click="NavAllButton_Click">
+                    <Button x:Name="NavAllButton" Tag="all" Style="{StaticResource NavRowButtonStyle}" Click="NavAllButton_Click" AllowDrop="True" DragOver="SmartNav_DragOver" DragLeave="SmartNav_DragLeave" Drop="SmartNav_Drop">
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="3" />
@@ -127,11 +127,10 @@
         </Grid>
 
         <!-- Center Area -->
-        <Grid Grid.Column="1" Padding="32,24,32,24" RowSpacing="16">
+        <Grid Grid.Column="1" Padding="32,24,32,0" RowSpacing="16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Top Header (Clean title only, no descriptive subtitle) -->
@@ -142,19 +141,14 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border
-                        x:Name="HeaderColorDot"
-                        Width="12"
-                        Height="12"
-                        CornerRadius="6"
-                        VerticalAlignment="Center"
-                        Visibility="Collapsed" />
+
                     <FontIcon
                         x:Name="HeaderIcon"
                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                         Glyph="&#xE8FD;"
                         FontSize="22"
-                        VerticalAlignment="Center" />
+                        VerticalAlignment="Center" 
+                        />
                     <TextBlock
                         x:Name="CurrentHeaderText"
                         Text="全部"
@@ -193,18 +187,41 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Scrollable Task List -->
-            <ScrollViewer Grid.Row="1">
-                <StackPanel x:Name="TaskListPanel" Spacing="6" Padding="0,0,4,12" />
-            </ScrollViewer>
+            <!-- Scrollable Task List + Gradient Gaussian Blur Quick-Add Overlay -->
+            <Grid Grid.Row="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="TaskListPanel" Spacing="6" Padding="0,0,4,124" />
+                </ScrollViewer>
 
-            <!-- Bottom Quick-Add Bar -->
-            <Border
-                x:Name="QuickAddBar"
-                Grid.Row="2"
-                Style="{StaticResource CardStyle}"
-                Padding="12,8">
-                <StackPanel Spacing="8">
+                <Grid VerticalAlignment="Bottom" Margin="-16,0,-16,0">
+                    <!-- Progressive Gaussian Blur Backdrop -->
+                    <Grid IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=QuickAddBar}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="16" />
+                            <RowDefinition Height="16" />
+                            <RowDefinition Height="20" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
+                        <Border Grid.Row="1" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
+                        <Border Grid.Row="2" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
+                        <Border Grid.Row="3" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
+                    </Grid>
+
+                    <!-- Bottom Quick-Add Bar -->
+                    <Border
+                        x:Name="QuickAddBar"
+                        Margin="16,32,16,24"
+                        CornerRadius="12"
+                        Padding="12,8"
+                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        Translation="0,0,16">
+                        <Border.Shadow>
+                            <ThemeShadow />
+                        </Border.Shadow>
+                        <StackPanel Spacing="8">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -335,8 +352,10 @@
                             Content="添加"
                             Click="QuickAddSubmit_Click" />
                     </Grid>
-                </StackPanel>
-            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
         </Grid>
     </Grid>
 </Page>

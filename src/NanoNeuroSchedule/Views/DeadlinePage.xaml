@@ -88,14 +88,22 @@
                 </StackPanel>
             </StackPanel>
 
-            <ToggleButton
-                x:Name="HideCompletedToggle"
-                HorizontalAlignment="Right"
-                Content="隐藏已完成"
-                CornerRadius="14"
-                Padding="10,4"
-                FontSize="12"
-                Click="HideCompletedToggle_Click" />
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ToggleButton
+                    x:Name="CompactRowToggle"
+                    Content="窄行视图"
+                    CornerRadius="14"
+                    Padding="10,4"
+                    FontSize="12"
+                    Click="CompactRowToggle_Click" />
+                <ToggleButton
+                    x:Name="HideCompletedToggle"
+                    Content="隐藏完成的任务"
+                    CornerRadius="14"
+                    Padding="10,4"
+                    FontSize="12"
+                    Click="HideCompletedToggle_Click" />
+            </StackPanel>
         </Grid>
 
         <!-- Unified Gantt Card -->

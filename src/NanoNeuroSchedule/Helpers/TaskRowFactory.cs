@@ -203,6 +203,10 @@ public static class TaskRowFactory
 
         border.PointerEntered += (_, _) =>
         {
+            if (!options.IsSelected)
+            {
+                border.Style = Ui.S("TaskRowHoverStyle");
+            }
             hoverActions.Opacity = 1;
             hoverActions.IsHitTestVisible = true;
             if (starBtn is not null && !task.IsImportant)
@@ -214,6 +218,10 @@ public static class TaskRowFactory
 
         border.PointerExited += (_, _) =>
         {
+            if (!options.IsSelected)
+            {
+                border.Style = Ui.S("TaskRowStyle");
+            }
             hoverActions.Opacity = 0;
             hoverActions.IsHitTestVisible = false;
             if (starBtn is not null && !task.IsImportant)

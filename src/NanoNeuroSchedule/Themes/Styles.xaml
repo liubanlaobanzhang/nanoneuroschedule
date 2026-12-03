@@ -148,7 +148,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <Grid x:Name="RootGrid" Background="Transparent" ColumnSpacing="8">
+                    <Grid x:Name="RootGrid" Background="Transparent" ColumnSpacing="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -361,6 +361,11 @@
         <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
     </Style>
 
+    <Style x:Key="TaskRowHoverStyle" TargetType="Border" BasedOn="{StaticResource TaskRowStyle}">
+        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+    </Style>
+
     <Style x:Key="ScheduleTaskCardStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -372,6 +377,11 @@
     <Style x:Key="ScheduleTaskCardSelectedStyle" TargetType="Border" BasedOn="{StaticResource ScheduleTaskCardStyle}">
         <Setter Property="Background" Value="{ThemeResource BrandSubtleBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+    </Style>
+
+    <Style x:Key="ScheduleTaskCardHoverStyle" TargetType="Border" BasedOn="{StaticResource ScheduleTaskCardStyle}">
+        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
     </Style>
 
     <Style x:Key="DayCardStyle" TargetType="Border">
@@ -497,6 +507,27 @@
         <Setter Property="Padding" Value="10,4" />
     </Style>
 
+    <Style x:Key="BreakCapsuleStyle" TargetType="Border" BasedOn="{StaticResource FocusCapsuleStyle}">
+        <Setter Property="Background" Value="{ThemeResource BreakSubtleBrush}" />
+    </Style>
+
+    <Style x:Key="TitleTimerFocusTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource FocusBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="TitleTimerBreakTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTimerFocusTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+    </Style>
+
+    <Style x:Key="ImminentDdlCapsuleStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource ImminentDdlBackgroundBrush}" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="10,4" />
+    </Style>
+
     <Style x:Key="ToastStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -544,7 +575,7 @@
     <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
         <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
         <Setter Property="FontSize" Value="28" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="LineHeight" Value="38" />
     </Style>
 
@@ -611,7 +642,6 @@
 
     <Style x:Key="CountTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="LineHeight" Value="18" />
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Models;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace NanoNeuroSchedule.Views;
@@ -37,6 +38,7 @@ public sealed partial class TasksPage : Page
             if (App.CurrentApp.MainWindow is not null)
             {
                 App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
+                App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
             }
             RefreshAll();
         };
@@ -46,6 +48,7 @@ public sealed partial class TasksPage : Page
             if (App.CurrentApp.MainWindow is not null)
             {
                 App.CurrentApp.MainWindow.ActiveDetailTaskChanged -= OnActiveDetailTaskChanged;
+                App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
             }
         };
     }
@@ -90,6 +93,8 @@ public sealed partial class TasksPage : Page
     private void OnDataChanged(object? sender, EventArgs e) => RefreshAll();
 
     private void OnActiveDetailTaskChanged(object? sender, Guid? e) => RefreshTaskList();
+
+    private void OnCurrentDateChanged(object? sender, DateOnly today) => RefreshAll();
 
     private void RefreshAll()
     {
@@ -155,7 +160,9 @@ public sealed partial class TasksPage : Page
             {
                 Style = Ui.S(isSelected ? "NavRowSelectedButtonStyle" : "NavRowButtonStyle"),
                 Content = grid,
-                ContextFlyout = BuildFolderContextMenu(folder)
+                ContextFlyout = BuildFolderContextMenu(folder),
+                CanDrag = true,
+                AllowDrop = true
             };
 
             var capturedId = folder.Id;
@@ -167,8 +174,53 @@ public sealed partial class TasksPage : Page
                 RefreshAll();
             };
 
+            btn.DragStarting += (_, args) =>
+            {
+                args.Data.SetText($"folder:{capturedId}");
+                args.Data.RequestedOperation = DataPackageOperation.Move;
+            };
+            btn.DragOver += (_, args) =>
+            {
+                if (!args.DataView.Contains(StandardDataFormats.Text)) return;
+                args.AcceptedOperation = DataPackageOperation.Move;
+                btn.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+                btn.BorderThickness = new Thickness(1.5);
+            };
+            btn.DragLeave += (_, _) =>
+            {
+                btn.ClearValue(Control.BorderBrushProperty);
+                btn.ClearValue(Control.BorderThicknessProperty);
+            };
+            btn.Drop += async (_, args) =>
+            {
+                btn.ClearValue(Control.BorderBrushProperty);
+                btn.ClearValue(Control.BorderThicknessProperty);
+                if (!args.DataView.Contains(StandardDataFormats.Text)) return;
+                var payload = (await args.DataView.GetTextAsync())?.Trim();
+                if (string.IsNullOrEmpty(payload)) return;
+
+                if (payload.StartsWith("folder:", StringComparison.OrdinalIgnoreCase) &&
+                    Guid.TryParse(payload[7..], out var srcFolderId) &&
+                    srcFolderId != capturedId)
+                {
+                    data.ReorderFolder(srcFolderId, capturedId);
+                }
+                else if (payload.StartsWith("task:", StringComparison.OrdinalIgnoreCase) &&
+                         Guid.TryParse(payload[5..], out var taskId))
+                {
+                    var task = data.GetTaskById(taskId);
+                    if (task is not null && task.FolderId != capturedId)
+                    {
+                        task.FolderId = capturedId;
+                        data.UpdateTask(task);
+                    }
+                }
+            };
+
             FolderListPanel.Children.Add(btn);
         }
+
+        FontHelper.ApplyCurrentFontTo(FolderListPanel);
 
         bool isFolderView = _viewMode == SmartViewMode.Folder && _selectedFolderId.HasValue;
         FolderMoreButton.Visibility = isFolderView ? Visibility.Visible : Visibility.Collapsed;
@@ -346,17 +398,23 @@ public sealed partial class TasksPage : Page
             "ddl" => source.OrderBy(t => t.Deadline ?? DateTimeOffset.MaxValue).ThenByDescending(t => t.IsImportant),
             "important" => source.OrderByDescending(t => t.IsImportant).ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue),
             "created" => source.OrderByDescending(t => t.CreatedAt),
-            _ => source.OrderByDescending(t => t.IsImportant).ThenByDescending(t => t.CreatedAt)
+            _ => source
         };
     }
 
     private void RefreshTaskList()
     {
+        RefreshTaskListCore();
+        FontHelper.ApplyCurrentFontTo(TaskListPanel);
+    }
+
+    private void RefreshTaskListCore()
+    {
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
         TaskListPanel.Children.Clear();
 
-        HeaderColorDot.Visibility = Visibility.Collapsed;
+//        HeaderColorDot.Visibility = Visibility.Collapsed;
         HeaderIcon.Visibility = Visibility.Visible;
         CurrentHeaderText.ClearValue(TextBlock.ForegroundProperty);
 
@@ -476,8 +534,8 @@ public sealed partial class TasksPage : Page
         var folderColor = Ui.FolderColor(currentFolder);
 
         HeaderIcon.Visibility = Visibility.Collapsed;
-        HeaderColorDot.Background = new SolidColorBrush(folderColor);
-        HeaderColorDot.Visibility = Visibility.Visible;
+//        HeaderColorDot.Background = new SolidColorBrush(folderColor);
+//        HeaderColorDot.Visibility = Visibility.Visible;
         CurrentHeaderText.Text = folderName;
         CurrentHeaderText.Foreground = new SolidColorBrush(folderColor);
 
@@ -566,7 +624,7 @@ public sealed partial class TasksPage : Page
 
     private UIElement BuildTaskRow(TaskItem task, bool showFolderBadge)
     {
-        return TaskRowFactory.BuildRow(task, new TaskRowOptions
+        var border = TaskRowFactory.BuildRow(task, new TaskRowOptions
         {
             IsSelected = App.CurrentApp.MainWindow?.ActiveDetailTaskId == task.Id,
             ShowFolderBadge = showFolderBadge,
@@ -575,6 +633,103 @@ public sealed partial class TasksPage : Page
             EnableContextMenu = true,
             OnRowClicked = t => App.CurrentApp.MainWindow?.OpenTaskDetail(t.Id)
         });
+
+        var capturedId = task.Id;
+        border.CanDrag = true;
+        border.AllowDrop = true;
+        border.DragStarting += (_, args) =>
+        {
+            args.Data.SetText($"task:{capturedId}");
+            args.Data.RequestedOperation = DataPackageOperation.Move;
+        };
+        border.DragOver += (_, args) =>
+        {
+            if (!args.DataView.Contains(StandardDataFormats.Text)) return;
+            args.AcceptedOperation = DataPackageOperation.Move;
+            border.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        };
+        border.DragLeave += (_, _) =>
+        {
+            border.ClearValue(Border.BorderBrushProperty);
+        };
+        border.Drop += async (_, args) =>
+        {
+            border.ClearValue(Border.BorderBrushProperty);
+            if (!args.DataView.Contains(StandardDataFormats.Text)) return;
+            var payload = (await args.DataView.GetTextAsync())?.Trim();
+            if (string.IsNullOrEmpty(payload)) return;
+
+            if (payload.StartsWith("task:", StringComparison.OrdinalIgnoreCase) &&
+                Guid.TryParse(payload[5..], out var srcTaskId) &&
+                srcTaskId != capturedId)
+            {
+                if (_sortMode != "default")
+                {
+                    _sortMode = "default";
+                    SortLabelText.Text = "默认";
+                }
+                App.CurrentApp.DataService.ReorderTask(srcTaskId, capturedId);
+            }
+        };
+
+        return border;
+    }
+
+    private void SmartNav_DragOver(object sender, DragEventArgs e)
+    {
+        if (sender is Button btn && e.DataView.Contains(StandardDataFormats.Text))
+        {
+            e.AcceptedOperation = DataPackageOperation.Move;
+            btn.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            btn.BorderThickness = new Thickness(1.5);
+        }
+    }
+
+    private void SmartNav_DragLeave(object sender, DragEventArgs e)
+    {
+        if (sender is Button btn)
+        {
+            btn.ClearValue(Control.BorderBrushProperty);
+            btn.ClearValue(Control.BorderThicknessProperty);
+        }
+    }
+
+    private async void SmartNav_Drop(object sender, DragEventArgs e)
+    {
+        if (sender is not Button btn) return;
+        btn.ClearValue(Control.BorderBrushProperty);
+        btn.ClearValue(Control.BorderThicknessProperty);
+
+        if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+        var payload = (await e.DataView.GetTextAsync())?.Trim();
+        if (string.IsNullOrEmpty(payload) ||
+            !payload.StartsWith("task:", StringComparison.OrdinalIgnoreCase) ||
+            !Guid.TryParse(payload[5..], out var taskId))
+        {
+            return;
+        }
+
+        var data = App.CurrentApp.DataService;
+        var task = data.GetTaskById(taskId);
+        if (task is null) return;
+
+        switch (btn.Tag as string)
+        {
+            case "myday":
+                task.PlannedDate = new DateTimeOffset(DateTime.Now.Date.AddHours(9));
+                data.UpdateTask(task);
+                break;
+            case "important":
+                if (!task.IsImportant) data.ToggleTaskImportant(task.Id);
+                break;
+            case "all":
+                if (task.FolderId.HasValue)
+                {
+                    task.FolderId = null;
+                    data.UpdateTask(task);
+                }
+                break;
+        }
     }
 
     // -------------------------------------------------------------------------

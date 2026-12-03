@@ -20,14 +20,17 @@ public sealed partial class MainWindow : Window
     private bool _allowForcedClose;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _toastTimer;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _lockClockTimer;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _imminentDdlTimer;
     private readonly FocusKeyboardBlocker _keyboardBlocker = new();
     private readonly SemaphoreSlim _uriDialogGate = new(1, 1);
+    private DateOnly _lastKnownDate = DateOnly.FromDateTime(DateTime.Now);
 
     public Guid? ActiveDetailTaskId => GlobalDetailOverlay.Visibility == Visibility.Visible
         ? GlobalDetailDrawer.CurrentTaskId
         : null;
 
     public event EventHandler<Guid?>? ActiveDetailTaskChanged;
+    public event EventHandler<DateOnly>? CurrentDateChanged;
 
     public MainWindow()
     {
@@ -54,9 +57,22 @@ public sealed partial class MainWindow : Window
         _lockClockTimer.IsRepeating = true;
         _lockClockTimer.Tick += (_, _) => UpdateLockClock();
 
+        _imminentDdlTimer = DispatcherQueue.CreateTimer();
+        _imminentDdlTimer.Interval = TimeSpan.FromSeconds(15);
+        _imminentDdlTimer.IsRepeating = true;
+        _imminentDdlTimer.Tick += (_, _) =>
+        {
+            CheckDateRollover();
+            UpdateImminentDdlCapsule();
+        };
+
+        Activated += (_, _) => CheckDateRollover();
+
         Closed += (_, _) =>
         {
             _lockClockTimer.Stop();
+            _imminentDdlTimer.Stop();
+            App.CurrentApp.DataService.DataChanged -= OnDataServiceChangedForTitleBar;
             _keyboardBlocker.Dispose();
         };
 
@@ -66,6 +82,8 @@ public sealed partial class MainWindow : Window
             ApplyFont(App.CurrentApp.DataService.Store.CustomFontFamily);
             UpdateTitleBarMetrics();
             UpdateTimerCapsule();
+            UpdateImminentDdlCapsule();
+            _imminentDdlTimer.Start();
         };
         ContentFrame.Navigated += (_, _) => ApplyCurrentFontToFrame();
         RootContainer.ActualThemeChanged += (_, _) =>
@@ -74,6 +92,8 @@ public sealed partial class MainWindow : Window
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarMetrics();
         TitleTimerCapsuleButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        TitleImminentDdlButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        App.CurrentApp.DataService.DataChanged += OnDataServiceChangedForTitleBar;
 
         var timer = App.CurrentApp.FocusTimerService;
         timer.StateChanged += OnFocusTimerStateChanged;
@@ -84,19 +104,106 @@ public sealed partial class MainWindow : Window
         NavigateToTag("tasks");
     }
 
+    private Storyboard? _detailDrawerStoryboard;
+    private int _detailAnimToken;
+    private bool _isClosingDetail;
+
     public void OpenTaskDetail(Guid taskId)
     {
+        bool isVisible = GlobalDetailOverlay.Visibility == Visibility.Visible;
+        double startX = isVisible ? GlobalDetailSlideTransform.X : 380;
+        double startOpacity = isVisible ? GlobalDetailScrim.Opacity : 0;
+
+        _detailAnimToken++;
+        _isClosingDetail = false;
+        _detailDrawerStoryboard?.Stop();
+
         GlobalDetailDrawer.LoadTask(taskId);
+        FontHelper.ApplyCurrentFontTo(GlobalDetailDrawer);
+
+        GlobalDetailSlideTransform.X = 0;
+        GlobalDetailScrim.Opacity = 1;
         GlobalDetailOverlay.Visibility = Visibility.Visible;
+
+        if (!isVisible || startX > 1)
+        {
+            var slide = new DoubleAnimation
+            {
+                From = startX,
+                To = 0,
+                Duration = TimeSpan.FromMilliseconds(280),
+                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5 }
+            };
+            Storyboard.SetTarget(slide, GlobalDetailSlideTransform);
+            Storyboard.SetTargetProperty(slide, "X");
+
+            var fade = new DoubleAnimation
+            {
+                From = startOpacity,
+                To = 1,
+                Duration = TimeSpan.FromMilliseconds(200),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            Storyboard.SetTarget(fade, GlobalDetailScrim);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+
+            var sb = new Storyboard();
+            sb.Children.Add(slide);
+            sb.Children.Add(fade);
+            _detailDrawerStoryboard = sb;
+            sb.Begin();
+        }
+
         ActiveDetailTaskChanged?.Invoke(this, taskId);
     }
 
     public void CloseTaskDetail()
     {
-        if (GlobalDetailOverlay.Visibility != Visibility.Visible) return;
-        GlobalDetailDrawer.ClearTask();
-        GlobalDetailOverlay.Visibility = Visibility.Collapsed;
-        ActiveDetailTaskChanged?.Invoke(this, null);
+        if (GlobalDetailOverlay.Visibility != Visibility.Visible || _isClosingDetail) return;
+
+        double startX = GlobalDetailSlideTransform.X;
+        double startOpacity = GlobalDetailScrim.Opacity;
+
+        _isClosingDetail = true;
+        int token = ++_detailAnimToken;
+        _detailDrawerStoryboard?.Stop();
+
+        GlobalDetailSlideTransform.X = 380;
+        GlobalDetailScrim.Opacity = 0;
+
+        var slide = new DoubleAnimation
+        {
+            From = startX,
+            To = 380,
+            Duration = TimeSpan.FromMilliseconds(240),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+        };
+        Storyboard.SetTarget(slide, GlobalDetailSlideTransform);
+        Storyboard.SetTargetProperty(slide, "X");
+
+        var fade = new DoubleAnimation
+        {
+            From = startOpacity,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(200),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, GlobalDetailScrim);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+
+        var sb = new Storyboard();
+        sb.Children.Add(slide);
+        sb.Children.Add(fade);
+        sb.Completed += (_, _) =>
+        {
+            if (token != _detailAnimToken) return;
+            _isClosingDetail = false;
+            GlobalDetailDrawer.ClearTask();
+            GlobalDetailOverlay.Visibility = Visibility.Collapsed;
+            ActiveDetailTaskChanged?.Invoke(this, null);
+        };
+        _detailDrawerStoryboard = sb;
+        sb.Begin();
     }
 
     private void GlobalDetailScrim_Tapped(object sender, TappedRoutedEventArgs e) => CloseTaskDetail();
@@ -140,18 +247,20 @@ public sealed partial class MainWindow : Window
 
     private void ApplyCurrentFontToFrame()
     {
-        var fontName = App.CurrentApp.DataService.Store.CustomFontFamily;
-        var uiFont = FontHelper.CreateSafeFontFamily(fontName, FontHelper.DefaultUiFontSource);
-        var displayFont = FontHelper.CreateSafeFontFamily(fontName, FontHelper.DefaultDisplayFontSource);
+        if (ContentFrame.Content is not FrameworkElement fe) return;
 
-        if (ContentFrame.Content is Control pageCtrl)
+        if (fe.IsLoaded)
         {
-            pageCtrl.FontFamily = uiFont;
+            DispatcherQueue.TryEnqueue(() => FontHelper.ApplyCurrentFontTo(fe));
+            return;
         }
-        if (ContentFrame.Content is DependencyObject dobj)
+
+        void OnPageLoaded(object sender, RoutedEventArgs e)
         {
-            DispatcherQueue.TryEnqueue(() => FontHelper.ApplyFontToTree(dobj, uiFont, displayFont));
+            fe.Loaded -= OnPageLoaded;
+            FontHelper.ApplyCurrentFontTo(fe);
         }
+        fe.Loaded += OnPageLoaded;
     }
 
     private void UpdateTitleBarMetrics()
@@ -175,22 +284,30 @@ public sealed partial class MainWindow : Window
             if (RootContainer.XamlRoot is null) return;
             var appWindow = WindowHelper.GetAppWindow(this);
             var nonClient = InputNonClientPointerSource.GetForWindowId(appWindow.Id);
+            var scale = RootContainer.XamlRoot.RasterizationScale;
+            var rects = new List<RectInt32>();
 
-            if (TitleTimerCapsuleButton.Visibility != Visibility.Visible || TitleTimerCapsuleButton.ActualWidth <= 0)
+            void AddButtonRect(Button btn)
+            {
+                if (btn.Visibility != Visibility.Visible || btn.ActualWidth <= 0) return;
+                var transform = btn.TransformToVisual(null);
+                var bounds = transform.TransformBounds(new Rect(0, 0, btn.ActualWidth, btn.ActualHeight));
+                rects.Add(new RectInt32(
+                    (int)Math.Floor(bounds.X * scale),
+                    (int)Math.Floor(bounds.Y * scale),
+                    (int)Math.Ceiling(bounds.Width * scale),
+                    (int)Math.Ceiling(bounds.Height * scale)));
+            }
+
+            AddButtonRect(TitleImminentDdlButton);
+            AddButtonRect(TitleTimerCapsuleButton);
+
+            if (rects.Count == 0)
             {
                 nonClient.ClearRegionRects(NonClientRegionKind.Passthrough);
                 return;
             }
-
-            var scale = RootContainer.XamlRoot.RasterizationScale;
-            var transform = TitleTimerCapsuleButton.TransformToVisual(null);
-            var bounds = transform.TransformBounds(new Rect(0, 0, TitleTimerCapsuleButton.ActualWidth, TitleTimerCapsuleButton.ActualHeight));
-            var rect = new RectInt32(
-                (int)Math.Floor(bounds.X * scale),
-                (int)Math.Floor(bounds.Y * scale),
-                (int)Math.Ceiling(bounds.Width * scale),
-                (int)Math.Ceiling(bounds.Height * scale));
-            nonClient.SetRegionRects(NonClientRegionKind.Passthrough, [rect]);
+            nonClient.SetRegionRects(NonClientRegionKind.Passthrough, [.. rects]);
         }
         catch
         {
@@ -206,14 +323,22 @@ public sealed partial class MainWindow : Window
 
     private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (!_allowForcedClose && App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
+        if (!_allowForcedClose)
         {
             args.Cancel = true;
-            SetUnlockFeedback("请先验证解锁。", isError: true);
+            if (App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
+            {
+                SetUnlockFeedback("请先验证解锁。", isError: true);
+                return;
+            }
+
+            App.CurrentApp.MinimizeToTray();
             return;
         }
 
         _lockClockTimer.Stop();
+        _imminentDdlTimer.Stop();
+        App.CurrentApp.DataService.DataChanged -= OnDataServiceChangedForTitleBar;
         _keyboardBlocker.Dispose();
         App.CurrentApp.TrayIconService.Dispose();
         App.CurrentApp.SoundService.Dispose();
@@ -850,6 +975,22 @@ public sealed partial class MainWindow : Window
         NavigateToTag("focus");
     }
 
+    public void CheckDateRollover()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (today == _lastKnownDate) return;
+
+        _lastKnownDate = today;
+        UpdateImminentDdlCapsule();
+
+        if (GlobalDetailOverlay.Visibility == Visibility.Visible && ActiveDetailTaskId.HasValue)
+        {
+            GlobalDetailDrawer.LoadTask(ActiveDetailTaskId.Value);
+        }
+
+        CurrentDateChanged?.Invoke(this, today);
+    }
+
     private void UpdateTimerCapsule()
     {
         var timer = App.CurrentApp.FocusTimerService;
@@ -860,6 +1001,11 @@ public sealed partial class MainWindow : Window
         TitleTimerCapsuleButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (show)
         {
+            bool isWork = timer.Phase == PomodoroPhase.Work;
+            TitleTimerCapsuleBorder.Style = Ui.S(isWork ? "FocusCapsuleStyle" : "BreakCapsuleStyle");
+            TitleTimerIcon.Style = Ui.S(isWork ? "IconFocusStyle" : "IconSuccessStyle");
+            TitleTimerText.Style = Ui.S(isWork ? "TitleTimerFocusTextStyle" : "TitleTimerBreakTextStyle");
+
             TitleTimerText.Text = timer.FormattedRemaining;
             TitleTimerStateText.Text = "已暂停";
             TitleTimerStateText.Visibility = timer.IsRunning ? Visibility.Collapsed : Visibility.Visible;
@@ -869,6 +1015,118 @@ public sealed partial class MainWindow : Window
         {
             DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
         }
+    }
+
+    private void OnDataServiceChangedForTitleBar(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(UpdateImminentDdlCapsule);
+    }
+
+    private static List<TaskItem> GetImminentDeadlineTasks()
+    {
+        var now = DateTimeOffset.Now;
+        var threshold = TimeSpan.FromHours(2.5);
+        return App.CurrentApp.DataService.Store.Tasks
+            .Where(t => !t.IsCompleted && t.Deadline.HasValue)
+            .Where(t =>
+            {
+                var rem = t.Deadline!.Value - now;
+                return rem > TimeSpan.Zero && rem <= threshold;
+            })
+            .OrderBy(t => t.Deadline!.Value)
+            .ToList();
+    }
+
+    private void UpdateImminentDdlCapsule()
+    {
+        var tasks = GetImminentDeadlineTasks();
+        bool show = tasks.Count > 0 && !App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked;
+
+        var prevVis = TitleImminentDdlButton.Visibility;
+        TitleImminentDdlButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            TitleImminentDdlText.Text = $"{tasks.Count} 个任务即将截止";
+        }
+
+        if (prevVis != TitleImminentDdlButton.Visibility)
+        {
+            DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
+        }
+    }
+
+    private void ImminentDdlFlyout_Opening(object? sender, object e)
+    {
+        ImminentDdlListPanel.Children.Clear();
+        var data = App.CurrentApp.DataService;
+        var tasks = GetImminentDeadlineTasks();
+        if (tasks.Count == 0)
+        {
+            ImminentDdlListPanel.Children.Add(new TextBlock
+            {
+                Text = "当前没有 2.5 小时内截止的任务",
+                Style = Ui.S("MetaTextStyle")
+            });
+            UpdateImminentDdlCapsule();
+            return;
+        }
+
+        foreach (var task in tasks)
+        {
+            var capturedId = task.Id;
+            var folder = data.GetFolderById(task.FolderId);
+            var ddl = task.Deadline!.Value;
+
+            var rowGrid = new Grid { ColumnSpacing = 8 };
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var dot = Ui.Dot(folder is not null ? Ui.FolderColor(folder) : Ui.UnassignedDotColor, 8);
+            var textStack = new StackPanel { Spacing = 2 };
+            textStack.Children.Add(new TextBlock
+            {
+                Text = task.Title,
+                Style = Ui.S("TaskTitleStyle"),
+                FontSize = 13
+            });
+
+            var metaLine = folder is not null
+                ? $"{folder.Name} · 截止 {ddl.ToLocalTime():HH:mm} · {Ui.RemainingDescription(task)}"
+                : $"截止 {ddl.ToLocalTime():HH:mm} · {Ui.RemainingDescription(task)}";
+            textStack.Children.Add(new TextBlock
+            {
+                Text = metaLine,
+                Style = Ui.S("MetaDangerTextStyle"),
+                FontSize = 11.5
+            });
+
+            var chevron = Ui.Icon("\uE76C", "IconSecondaryStyle", 11);
+            chevron.VerticalAlignment = VerticalAlignment.Center;
+
+            Grid.SetColumn(dot, 0);
+            Grid.SetColumn(textStack, 1);
+            Grid.SetColumn(chevron, 2);
+            rowGrid.Children.Add(dot);
+            rowGrid.Children.Add(textStack);
+            rowGrid.Children.Add(chevron);
+
+            var itemBtn = new Button
+            {
+                Style = Ui.S("GhostButtonStyle"),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(8, 6, 8, 6),
+                Content = rowGrid
+            };
+            itemBtn.Click += (_, _) =>
+            {
+                ImminentDdlFlyout.Hide();
+                OpenTaskDetail(capturedId);
+            };
+            ImminentDdlListPanel.Children.Add(itemBtn);
+        }
+
+        FontHelper.ApplyCurrentFontTo(ImminentDdlListPanel);
     }
 
     private void OnFocusTimerStateChanged(object? sender, EventArgs e)
@@ -888,15 +1146,17 @@ public sealed partial class MainWindow : Window
         MainShellGrid.Visibility = isLocked ? Visibility.Collapsed : Visibility.Visible;
         AppTitleBar.Visibility = isLocked ? Visibility.Collapsed : Visibility.Visible;
         UpdateTimerCapsule();
+        UpdateImminentDdlCapsule();
 
         if (isLocked)
         {
             _keyboardBlocker.Enable();
             UpdateLockClock();
             _lockClockTimer.Start();
-            UnlockPinBox.Password = string.Empty;
+            UnlockPinInput.Clear();
             SetUnlockFeedback(string.Empty, isError: false);
             RefreshLockOverlayUi();
+            DispatcherQueue.TryEnqueue(() => FontHelper.ApplyCurrentFontTo(ForcedFullscreenOverlay));
         }
         else
         {
@@ -920,8 +1180,12 @@ public sealed partial class MainWindow : Window
         var (title, message) = timer.LastCompletedPhase switch
         {
             PomodoroPhase.Work => ("专注完成", timer.Phase == PomodoroPhase.LongBreak ? "已自动开始长休息" : "已自动开始短休息"),
-            _ => ("休息结束", "已切换至专注")
+            _ => ("休息结束", "已自动开始专注")
         };
+        if (timer.IsForcedFullscreenLocked)
+        {
+            SetUnlockFeedback($"{title}，{message}", isError: false);
+        }
         ShowBanner(title, message, InfoBarSeverity.Success);
     }
 
@@ -963,12 +1227,27 @@ public sealed partial class MainWindow : Window
             }
             LockFocusTaskTitleText.Text = task.Title;
 
-            LockFocusTaskMetaText.Text = task.Deadline.HasValue
-                ? Ui.RelativeDateTimeText(task.Deadline.Value)
-                : string.Empty;
-            LockFocusTaskMetaText.Visibility = string.IsNullOrEmpty(LockFocusTaskMetaText.Text)
-                ? Visibility.Collapsed
-                : Visibility.Visible;
+            if (task.Deadline.HasValue)
+            {
+                var rem = Ui.RemainingDescription(task);
+                LockFocusTaskMetaText.Text = string.IsNullOrEmpty(rem)
+                    ? $"截止 {Ui.RelativeDateTimeText(task.Deadline.Value)}"
+                    : $"截止 {Ui.RelativeDateTimeText(task.Deadline.Value)} · {rem}";
+                var urgency = Ui.DeadlineUrgency(task);
+                LockFocusTaskMetaText.Style = Ui.S(urgency switch
+                {
+                    "overdue" => "MetaDangerTextStyle",
+                    "soon" => "MetaWarningTextStyle",
+                    "done" => "MetaSuccessTextStyle",
+                    _ => "MetaTextStyle"
+                });
+                LockFocusTaskMetaText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                LockFocusTaskMetaText.Text = string.Empty;
+                LockFocusTaskMetaText.Visibility = Visibility.Collapsed;
+            }
             LockCompleteTaskButton.IsEnabled = !task.IsCompleted;
         }
         else
@@ -1075,27 +1354,25 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void UnlockPinBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter)
-        {
-            TryUnlockWithPin();
-        }
-    }
+    private void UnlockPinInput_PinCompleted(object? sender, string pin) => TryUnlockWithPin();
+
+    private void UnlockPinInput_EnterPressed(object? sender, EventArgs e) => TryUnlockWithPin();
 
     private void UnlockWithPinButton_Click(object sender, RoutedEventArgs e) => TryUnlockWithPin();
 
     private void TryUnlockWithPin()
     {
-        var pin = UnlockPinBox.Password;
+        var pin = UnlockPinInput.Pin;
         if (App.CurrentApp.SecurityAuthService.VerifyPin(pin))
         {
-            UnlockPinBox.Password = string.Empty;
+            UnlockPinInput.Clear();
             App.CurrentApp.FocusTimerService.UnlockForcedFullscreen();
             ShowBanner("已解锁", "密码验证通过", InfoBarSeverity.Success);
         }
         else
         {
+            UnlockPinInput.Clear();
+            UnlockPinInput.FocusInput();
             SetUnlockFeedback("密码不正确", isError: true);
         }
     }

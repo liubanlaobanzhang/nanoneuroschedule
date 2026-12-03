@@ -12,7 +12,7 @@
             </Grid.RowDefinitions>
 
             <!-- Page Header -->
-            <TextBlock Grid.Row="0" Text="专注模式" Style="{StaticResource PageTitleStyle}" />
+            <TextBlock Grid.Row="0" Text="专注模式" Style="{StaticResource PageTitleStyle}" FontWeight="Bold" />
 
             <!-- Two-Column Workspace -->
             <Grid Grid.Row="1" ColumnSpacing="20">
@@ -168,12 +168,11 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" Spacing="6">
+                                        <StackPanel Grid.Column="0" Spacing="3">
                                             <TextBlock
                                                 x:Name="FocusTaskTitleText"
                                                 Text=""
                                                 Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                                LineHeight="23"
                                                 TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -191,11 +190,9 @@
                                                 x:Name="FocusTaskNotesText"
                                                 Text=""
                                                 Style="{StaticResource MetaTextStyle}"
-                                                LineHeight="20"
                                                 MaxLines="3"
                                                 TextWrapping="Wrap"
-                                                TextTrimming="WordEllipsis"
-                                                Margin="0,2,0,0" />
+                                                TextTrimming="WordEllipsis" />
                                         </StackPanel>
 
                                         <FontIcon

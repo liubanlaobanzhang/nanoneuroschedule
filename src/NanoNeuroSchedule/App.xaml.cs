@@ -47,6 +47,7 @@ public partial class App : Application
 
         MainWindow = new MainWindow();
         MainWindow.Activate();
+        TrayIconService.Show(BuildTrayTooltip());
 
         if (!string.IsNullOrWhiteSpace(Program.StartupProtocolUri))
         {
@@ -77,8 +78,18 @@ public partial class App : Application
 
     private void WireTrayEvents()
     {
+        TrayIconService.MenuStateProvider = () => (FocusTimerService.IsRunning, IsMiniTimerVisible);
         TrayIconService.RestoreRequested += (_, _) => _uiDispatcher?.TryEnqueue(RestoreFromTray);
-        TrayIconService.TogglePauseRequested += (_, _) => _uiDispatcher?.TryEnqueue(() => FocusTimerService.ToggleStartPause());
+        TrayIconService.TogglePauseRequested += (_, _) => _uiDispatcher?.TryEnqueue(() =>
+        {
+            if (FocusTimerService.IsForcedFullscreenLocked)
+            {
+                RestoreFromTray();
+                return;
+            }
+
+            FocusTimerService.ToggleStartPause();
+        });
         TrayIconService.ToggleTopMostRequested += (_, _) => _uiDispatcher?.TryEnqueue(ToggleMiniTimerWindow);
         TrayIconService.ExitRequested += (_, _) => _uiDispatcher?.TryEnqueue(ExitApplication);
     }
@@ -93,9 +104,13 @@ public partial class App : Application
 
     private string BuildTrayTooltip()
     {
+        if (!FocusTimerService.IsRunning)
+        {
+            return "NanoNeuro WorkBench";
+        }
+
         var taskTitle = FocusTimerService.CurrentFocusTask?.Title ?? "未指定任务";
-        var status = FocusTimerService.IsRunning ? "专注中" : "已暂停";
-        return $"{FocusTimerService.FormattedRemaining} ({status}) {taskTitle}";
+        return $"{FocusTimerService.FormattedRemaining} (专注中) {taskTitle}";
     }
 
     public void SyncMiniTimerTheme()
@@ -118,7 +133,6 @@ public partial class App : Application
     public void RestoreFromTray()
     {
         if (MainWindow is null) return;
-        TrayIconService.Hide();
         WindowHelper.ShowAndActivateWindow(MainWindow);
     }
 

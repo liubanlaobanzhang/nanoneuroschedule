@@ -27,23 +27,39 @@
             VerticalAlignment="Center" />
 
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Grid ColumnSpacing="8" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="68" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBlock
                     x:Name="MiniTimeText"
+                    Grid.Column="0"
                     Text="25:00"
+                    Typography.NumeralAlignment="Tabular"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
                     FontFamily="{StaticResource DisplayFontFamily}"
                     FontSize="22"
                     FontWeight="SemiBold"
                     LineHeight="26" />
-                <TextBlock
-                    x:Name="MiniPhaseText"
-                    Text="专注中"
-                    Style="{StaticResource MetaTextStyle}"
-                    FontSize="11"
-                    LineHeight="16"
-                    VerticalAlignment="Bottom"
-                    Margin="0,0,0,2" />
-            </StackPanel>
+                <Border
+                    x:Name="MiniPhaseBadge"
+                    Grid.Column="1"
+                    CornerRadius="6"
+                    Padding="6,2"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+                    <TextBlock
+                        x:Name="MiniPhaseText"
+                        Text="专注中"
+                        Style="{StaticResource MetaTextStyle}"
+                        FontSize="11"
+                        VerticalAlignment="Center" />
+                </Border>
+            </Grid>
             <TextBlock
                 x:Name="MiniTaskTitleText"
                 Text="未指定专注项目"

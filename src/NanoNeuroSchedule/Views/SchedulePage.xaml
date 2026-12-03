@@ -78,19 +78,38 @@
         </Grid>
 
         <!-- Row 1: Compact 7-Day Overview Tile Strip (Click to select, Drop to schedule) -->
-        <Grid
-            x:Name="WeekStripGrid"
-            Grid.Row="1"
-            ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <Grid x:Name="WeekStripHost" Grid.Row="1">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="WeekStripSlideTransform" />
+            </Grid.RenderTransform>
+            <Grid
+                x:Name="WeekStripGrid"
+                ColumnSpacing="8"
+                SizeChanged="WeekStripGrid_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+            </Grid>
+            <Border
+                x:Name="WeekSelectionIndicator"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Stretch"
+                CornerRadius="12"
+                BorderThickness="2"
+                BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                Background="{ThemeResource BrandSubtleBrush}"
+                IsHitTestVisible="False"
+                Visibility="Collapsed">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="WeekSelectionTransform" />
+                </Border.RenderTransform>
+            </Border>
         </Grid>
 
         <!-- Row 2: Spacious Bottom Two-Pane Workspace -->
@@ -110,7 +129,10 @@
                 DragOver="AgendaCardBorder_DragOver"
                 DragLeave="AgendaCardBorder_DragLeave"
                 Drop="AgendaCardBorder_Drop">
-                <Grid RowSpacing="12">
+                <Grid x:Name="AgendaContentGrid" RowSpacing="12">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="AgendaSlideTransform" />
+                    </Grid.RenderTransform>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />

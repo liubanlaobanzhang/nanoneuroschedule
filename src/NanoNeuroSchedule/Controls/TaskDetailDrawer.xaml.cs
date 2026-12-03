@@ -99,6 +99,8 @@ public sealed partial class TaskDetailDrawer : UserControl
             DetailFolderCombo.SelectedItem = selectedItem ?? noneItem;
 
             DetailStartPicker.Date = task.StartDate;
+            DetailStartTimePicker.Time = task.StartDate?.LocalDateTime.TimeOfDay ?? TimeSpan.Zero;
+            DetailStartTimePicker.Visibility = task.StartDate.HasValue ? Visibility.Visible : Visibility.Collapsed;
             DetailPlannedPicker.Date = task.PlannedDate;
             DetailDdlDatePicker.Date = task.Deadline;
             DetailDdlTimePicker.Time = task.Deadline?.LocalDateTime.TimeOfDay ?? new TimeSpan(23, 59, 0);
@@ -197,7 +199,19 @@ public sealed partial class TaskDetailDrawer : UserControl
         var data = App.CurrentApp.DataService;
         var task = data.GetTaskById(_taskId.Value);
         if (task is null) return;
-        task.StartDate = args.NewDate;
+        task.StartDate = args.NewDate.HasValue
+            ? new DateTimeOffset(args.NewDate.Value.Date + DetailStartTimePicker.Time)
+            : null;
+        data.UpdateTask(task);
+    }
+
+    private void DetailStartTimePicker_TimeChanged(object? sender, TimePickerValueChangedEventArgs e)
+    {
+        if (_suppressEvents || !_taskId.HasValue || !DetailStartPicker.Date.HasValue) return;
+        var data = App.CurrentApp.DataService;
+        var task = data.GetTaskById(_taskId.Value);
+        if (task is null) return;
+        task.StartDate = new DateTimeOffset(DetailStartPicker.Date.Value.Date + e.NewTime);
         data.UpdateTask(task);
     }
 

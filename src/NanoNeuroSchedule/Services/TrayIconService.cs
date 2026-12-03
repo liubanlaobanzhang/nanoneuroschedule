@@ -40,6 +40,7 @@ public sealed class TrayIconService : IDisposable
     private bool _disposed;
 
     public bool IsVisible => _isVisible;
+    public Func<(bool IsFocusing, bool IsMiniVisible)>? MenuStateProvider { get; set; }
 
     public event EventHandler? RestoreRequested;
     public event EventHandler? TogglePauseRequested;
@@ -50,7 +51,27 @@ public sealed class TrayIconService : IDisposable
     {
         _wndProcDelegate = WndProc;
         CreateMessageWindow();
-        _tomatoIcon = CreateTomatoIcon(32);
+        _tomatoIcon = TryLoadAppIcon();
+        if (_tomatoIcon == IntPtr.Zero)
+        {
+            _tomatoIcon = CreateTomatoIcon(32);
+        }
+    }
+
+    private static IntPtr TryLoadAppIcon()
+    {
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+            if (!File.Exists(iconPath)) return IntPtr.Zero;
+            const uint IMAGE_ICON = 1;
+            const uint LR_LOADFROMFILE = 0x0010;
+            return LoadImageW(IntPtr.Zero, iconPath, IMAGE_ICON, 32, 32, LR_LOADFROMFILE);
+        }
+        catch
+        {
+            return IntPtr.Zero;
+        }
     }
 
     public void Show(string tooltip)
@@ -176,11 +197,14 @@ public sealed class TrayIconService : IDisposable
 
         try
         {
-            AppendMenuW(hMenu, MF_STRING, CMD_RESTORE, "恢复主窗口");
-            AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_PAUSE, "开始 / 暂停番茄钟");
-            AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_TOPMOST, "显示 / 隐藏置顶悬浮窗");
+            var (isFocusing, isMiniVisible) = MenuStateProvider?.Invoke() ?? (false, false);
+
+            AppendMenuW(hMenu, MF_STRING, CMD_RESTORE, "显示主窗口");
             AppendMenuW(hMenu, MF_SEPARATOR, 0, null);
-            AppendMenuW(hMenu, MF_STRING, CMD_EXIT, "退出 NanoNeuro WorkBench");
+            AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_PAUSE, isFocusing ? "关闭专注模式" : "开启专注模式");
+            AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_TOPMOST, isMiniVisible ? "关闭专注悬浮窗" : "开启专注悬浮窗");
+            AppendMenuW(hMenu, MF_SEPARATOR, 0, null);
+            AppendMenuW(hMenu, MF_STRING, CMD_EXIT, "退出程序");
 
             GetCursorPos(out var pt);
             SetForegroundWindow(_hwnd);
@@ -418,6 +442,9 @@ public sealed class TrayIconService : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr CreateIconIndirect(ref ICONINFO piconinfo);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadImageW(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -46,6 +46,8 @@ public sealed class DataService
 
     private void LoadOrSeed()
     {
+        BackupExistingStorageFile();
+
         if (File.Exists(_storageFilePath))
         {
             try
@@ -72,6 +74,25 @@ public sealed class DataService
         SeedSampleData();
         EnsureDefaultPinInitialized();
         Save();
+    }
+
+    private void BackupExistingStorageFile()
+    {
+        if (!File.Exists(_storageFilePath)) return;
+
+        try
+        {
+            var backupPath = _storageFilePath + ".bak";
+            if (File.Exists(backupPath))
+            {
+                File.Delete(backupPath);
+            }
+            File.Copy(_storageFilePath, backupPath, overwrite: true);
+        }
+        catch
+        {
+            // Best-effort backup; never block startup.
+        }
     }
 
     private void EnsureDefaultPinInitialized()
@@ -248,6 +269,47 @@ public sealed class DataService
 
         Store.UriFolderAliases.RemoveAll(a => a.TargetFolderId == folderId);
         Store.Folders.Remove(folder);
+        Save();
+        return true;
+    }
+
+    public bool ReorderFolder(Guid sourceFolderId, Guid targetFolderId)
+    {
+        if (sourceFolderId == targetFolderId) return false;
+        var ordered = Store.Folders.OrderBy(f => f.SortOrder).ToList();
+        int srcIdx = ordered.FindIndex(f => f.Id == sourceFolderId);
+        int tgtIdx = ordered.FindIndex(f => f.Id == targetFolderId);
+        if (srcIdx < 0 || tgtIdx < 0) return false;
+
+        var src = ordered[srcIdx];
+        ordered.RemoveAt(srcIdx);
+        ordered.Insert(tgtIdx, src);
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].SortOrder = i;
+        }
+        Store.Folders = ordered;
+        Save();
+        return true;
+    }
+
+    public bool ReorderTask(Guid sourceTaskId, Guid targetTaskId, bool syncFolder = true)
+    {
+        if (sourceTaskId == targetTaskId) return false;
+        int srcIdx = Store.Tasks.FindIndex(t => t.Id == sourceTaskId);
+        int tgtIdx = Store.Tasks.FindIndex(t => t.Id == targetTaskId);
+        if (srcIdx < 0 || tgtIdx < 0) return false;
+
+        var src = Store.Tasks[srcIdx];
+        var tgt = Store.Tasks[tgtIdx];
+        if (syncFolder)
+        {
+            src.FolderId = tgt.FolderId;
+        }
+
+        Store.Tasks.RemoveAt(srcIdx);
+        Store.Tasks.Insert(tgtIdx, src);
         Save();
         return true;
     }

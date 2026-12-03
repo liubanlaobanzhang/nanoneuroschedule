@@ -50,8 +50,8 @@ public sealed partial class SettingsUriPage : Page
         {
             var capturedUri = uri;
 
-            var textStack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-            textStack.Children.Add(new TextBlock { Text = label, FontSize = 13, LineHeight = 21 });
+            var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            textStack.Children.Add(new TextBlock { Text = label, FontSize = 13 });
             textStack.Children.Add(new TextBlock
             {
                 Text = uri,
@@ -340,24 +340,92 @@ public sealed partial class SettingsUriPage : Page
         RefreshUi();
     }
 
-    private void SavePinButton_Click(object sender, RoutedEventArgs e)
+    private async void ChangePinButton_Click(object sender, RoutedEventArgs e)
     {
-        var p1 = NewPinBox.Password;
-        var p2 = ConfirmPinBox.Password;
-        if (p1 != p2)
+        if (XamlRoot is null) return;
+
+        var newPinInput = new Controls.PinCodeInput();
+        var confirmPinInput = new Controls.PinCodeInput();
+        var errorText = new TextBlock
         {
-            ShowPinResult("两次密码不一致", isError: true);
-            return;
+            Style = Ui.S("MetaDangerTextStyle"),
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed
+        };
+
+        var panel = new StackPanel { Spacing = 14, MinWidth = 310 };
+        panel.Children.Add(new StackPanel
+        {
+            Spacing = 6,
+            Children =
+            {
+                new TextBlock { Text = "新密码（6 位数字）", Style = Ui.S("MetaTextStyle") },
+                newPinInput
+            }
+        });
+        panel.Children.Add(new StackPanel
+        {
+            Spacing = 6,
+            Children =
+            {
+                new TextBlock { Text = "确认密码", Style = Ui.S("MetaTextStyle") },
+                confirmPinInput
+            }
+        });
+        panel.Children.Add(errorText);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "设置 6 位数字密码",
+            Content = panel,
+            PrimaryButtonText = "保存",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        newPinInput.PinCompleted += (_, _) => confirmPinInput.FocusInput();
+        dialog.Opened += (_, _) => newPinInput.FocusInput();
+
+        void ValidateAndSave(ContentDialogButtonClickEventArgs? args)
+        {
+            var p1 = newPinInput.Pin;
+            var p2 = confirmPinInput.Pin;
+            if (p1.Length != 6)
+            {
+                errorText.Text = "请输入完整的 6 位数字密码";
+                errorText.Visibility = Visibility.Visible;
+                if (args is not null) args.Cancel = true;
+                newPinInput.FocusInput();
+                return;
+            }
+            if (p1 != p2)
+            {
+                errorText.Text = "两次输入的密码不一致";
+                errorText.Visibility = Visibility.Visible;
+                if (args is not null) args.Cancel = true;
+                confirmPinInput.Clear();
+                confirmPinInput.FocusInput();
+                return;
+            }
+
+            var res = App.CurrentApp.SecurityAuthService.SetCustomPin(p1);
+            if (!res.Success)
+            {
+                errorText.Text = res.Message;
+                errorText.Visibility = Visibility.Visible;
+                if (args is not null) args.Cancel = true;
+                return;
+            }
+
+            ShowPinResult(res.Message, isError: false);
+            RefreshUi();
+            App.CurrentApp.MainWindow?.ShowBanner("密码已更新", res.Message, InfoBarSeverity.Success);
         }
 
-        var res = App.CurrentApp.SecurityAuthService.SetCustomPin(p1);
-        ShowPinResult(res.Message, isError: !res.Success);
-        if (res.Success)
-        {
-            NewPinBox.Password = string.Empty;
-            ConfirmPinBox.Password = string.Empty;
-            RefreshUi();
-        }
+        dialog.PrimaryButtonClick += (_, args) => ValidateAndSave(args);
+        await dialog.ShowAsync();
     }
 
     private void ExecuteUriButton_Click(object sender, RoutedEventArgs e)
@@ -423,8 +491,7 @@ public sealed partial class SettingsUriPage : Page
                 {
                     Text = "暂无映射规则。添加后，URI 中的对应标签将自动归入指定列表。",
                     Style = Ui.S("MetaTextStyle"),
-                    TextWrapping = TextWrapping.Wrap,
-                    LineHeight = 20
+                    TextWrapping = TextWrapping.Wrap
                 });
                 return;
             }
@@ -571,6 +638,33 @@ public sealed partial class SettingsUriPage : Page
         UriAliasFeedbackText.Text = text;
         UriAliasFeedbackText.Style = Ui.S(isError ? "MetaDangerTextStyle" : "MetaSuccessTextStyle");
         UriAliasFeedbackText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void ExportJsonBackupButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.CurrentApp.MainWindow is null) return;
+        try
+        {
+            var picker = new FileSavePicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = $"nanoneuro_backup_{DateTime.Now:yyyyMMdd_HHmmss}"
+            };
+            picker.FileTypeChoices.Add("JSON 备份文件", [".json"]);
+
+            InitializeWithWindow.Initialize(picker, WindowHelper.GetWindowHandle(App.CurrentApp.MainWindow));
+            var targetFile = await picker.PickSaveFileAsync();
+            if (targetFile is null) return;
+
+            var data = App.CurrentApp.DataService;
+            data.Save();
+            File.Copy(data.StorageFilePath, targetFile.Path, overwrite: true);
+            App.CurrentApp.MainWindow?.ShowBanner("已导出 JSON 备份", targetFile.Path, InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            App.CurrentApp.MainWindow?.ShowBanner("导出备份失败", ex.Message, InfoBarSeverity.Error);
+        }
     }
 
     private void OpenStorageFolderButton_Click(object sender, RoutedEventArgs e)

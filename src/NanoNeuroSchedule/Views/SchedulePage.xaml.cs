@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Models;
@@ -21,6 +22,14 @@ public sealed partial class SchedulePage : Page
     private readonly Ui.DoubleBackspaceDetacher _dayQuickBackspaceDetacher = new();
     private readonly Ui.DoubleBackspaceDetacher _backlogQuickBackspaceDetacher = new();
 
+    private static readonly SolidColorBrush FocusTaskBorderBrush = new(Windows.UI.Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B));
+
+    private int _lastSelectedDayIndex = -1;
+    private Guid? _lastFocusTaskId;
+    private Storyboard? _weekSelectionStoryboard;
+    private Storyboard? _weekSlideStoryboard;
+    private Storyboard? _agendaTransitionStoryboard;
+
     public SchedulePage()
     {
         InitializeComponent();
@@ -28,19 +37,24 @@ public sealed partial class SchedulePage : Page
 
         Loaded += (_, _) =>
         {
+            _lastFocusTaskId = App.CurrentApp.FocusTimerService.CurrentFocusTaskId;
             App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            App.CurrentApp.FocusTimerService.StateChanged += OnFocusTimerStateChanged;
             if (App.CurrentApp.MainWindow is not null)
             {
                 App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
+                App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
             }
             RefreshView();
         };
         Unloaded += (_, _) =>
         {
             App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+            App.CurrentApp.FocusTimerService.StateChanged -= OnFocusTimerStateChanged;
             if (App.CurrentApp.MainWindow is not null)
             {
                 App.CurrentApp.MainWindow.ActiveDetailTaskChanged -= OnActiveDetailTaskChanged;
+                App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
             }
         };
     }
@@ -59,6 +73,24 @@ public sealed partial class SchedulePage : Page
 
     private void OnActiveDetailTaskChanged(object? sender, Guid? e) => RefreshView();
 
+    private void OnCurrentDateChanged(object? sender, DateOnly today)
+    {
+        if (_selectedDate == today.AddDays(-1))
+        {
+            _selectedDate = today;
+            _weekStartDate = GetMonday(today);
+        }
+        RefreshView();
+    }
+
+    private void OnFocusTimerStateChanged(object? sender, EventArgs e)
+    {
+        var currentFocusId = App.CurrentApp.FocusTimerService.CurrentFocusTaskId;
+        if (currentFocusId == _lastFocusTaskId) return;
+        _lastFocusTaskId = currentFocusId;
+        RefreshView();
+    }
+
     private static DateOnly GetMonday(DateOnly date)
     {
         int diff = ((int)date.DayOfWeek + 6) % 7;
@@ -70,12 +102,12 @@ public sealed partial class SchedulePage : Page
         return App.CurrentApp.DataService.Store.Tasks
             .Where(t => t.IsAssignedToDate(day))
             .OrderBy(t => t.IsCompleted)
-            .ThenByDescending(t => t.IsImportant)
-            .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
             .ToList();
     }
 
-    private void RefreshView()
+    private void RefreshView() => RefreshView(weekSlideDirection: 0, animateDaySelection: false, dayDirection: 0);
+
+    private void RefreshView(int weekSlideDirection, bool animateDaySelection, int dayDirection = 0)
     {
         var weekEnd = _weekStartDate.AddDays(6);
         RangeTitleText.Text = _weekStartDate.Year == weekEnd.Year
@@ -91,6 +123,179 @@ public sealed partial class SchedulePage : Page
         BuildWeekStrip();
         BuildAgendaPane();
         BuildBacklogRail();
+        FontHelper.ApplyCurrentFontTo(this);
+
+        if (weekSlideDirection != 0)
+        {
+            UpdateWeekSelectionIndicator(animate: false);
+            PlayWeekSlideAnimation(weekSlideDirection);
+        }
+        else
+        {
+            UpdateWeekSelectionIndicator(animate: animateDaySelection);
+            if (animateDaySelection && !_isWeekMode && dayDirection != 0)
+            {
+                PlayAgendaDayChangeAnimation(dayDirection);
+            }
+        }
+    }
+
+    private void WeekStripGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateWeekSelectionIndicator(animate: false);
+    }
+
+    private void UpdateWeekSelectionIndicator(bool animate)
+    {
+        int selectedIdx = Math.Clamp(_selectedDate.DayNumber - _weekStartDate.DayNumber, 0, 6);
+        double gridWidth = WeekStripGrid.ActualWidth;
+        if (gridWidth <= 0)
+        {
+            DispatcherQueue.TryEnqueue(() => UpdateWeekSelectionIndicator(animate: false));
+            return;
+        }
+
+        const double gap = 8.0;
+        double colWidth = Math.Max(0, (gridWidth - 6 * gap) / 7.0);
+        double targetX = selectedIdx * (colWidth + gap);
+
+        WeekSelectionIndicator.Width = colWidth;
+        WeekSelectionIndicator.Visibility = Visibility.Visible;
+
+        if (animate && _lastSelectedDayIndex >= 0 && _lastSelectedDayIndex != selectedIdx)
+        {
+            double fromX = WeekSelectionTransform.X;
+            _weekSelectionStoryboard?.Stop();
+
+            WeekSelectionTransform.X = targetX;
+            WeekSelectionIndicator.Opacity = 1.0;
+
+            var slide = new DoubleAnimation
+            {
+                From = fromX,
+                To = targetX,
+                Duration = TimeSpan.FromMilliseconds(240),
+                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
+            };
+            Storyboard.SetTarget(slide, WeekSelectionTransform);
+            Storyboard.SetTargetProperty(slide, "X");
+
+            var fade = new DoubleAnimation
+            {
+                From = 0.65,
+                To = 1.0,
+                Duration = TimeSpan.FromMilliseconds(200),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            Storyboard.SetTarget(fade, WeekSelectionIndicator);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+
+            var sb = new Storyboard();
+            sb.Children.Add(slide);
+            sb.Children.Add(fade);
+            _weekSelectionStoryboard = sb;
+            sb.Begin();
+        }
+        else
+        {
+            _weekSelectionStoryboard?.Stop();
+            WeekSelectionTransform.X = targetX;
+            WeekSelectionIndicator.Opacity = 1.0;
+        }
+
+        _lastSelectedDayIndex = selectedIdx;
+    }
+
+    private void PlayWeekSlideAnimation(int direction)
+    {
+        _weekSlideStoryboard?.Stop();
+        _agendaTransitionStoryboard?.Stop();
+
+        WeekStripSlideTransform.X = 0;
+        WeekStripHost.Opacity = 1.0;
+        AgendaSlideTransform.X = 0;
+        AgendaContentGrid.Opacity = 1.0;
+
+        var stripSlide = new DoubleAnimation
+        {
+            From = direction * 48,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(260),
+            EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
+        };
+        Storyboard.SetTarget(stripSlide, WeekStripSlideTransform);
+        Storyboard.SetTargetProperty(stripSlide, "X");
+
+        var stripFade = new DoubleAnimation
+        {
+            From = 0.35,
+            To = 1.0,
+            Duration = TimeSpan.FromMilliseconds(200),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(stripFade, WeekStripHost);
+        Storyboard.SetTargetProperty(stripFade, "Opacity");
+
+        var agendaSlide = new DoubleAnimation
+        {
+            From = direction * 32,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(260),
+            EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
+        };
+        Storyboard.SetTarget(agendaSlide, AgendaSlideTransform);
+        Storyboard.SetTargetProperty(agendaSlide, "X");
+
+        var agendaFade = new DoubleAnimation
+        {
+            From = 0.4,
+            To = 1.0,
+            Duration = TimeSpan.FromMilliseconds(220),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(agendaFade, AgendaContentGrid);
+        Storyboard.SetTargetProperty(agendaFade, "Opacity");
+
+        var sb = new Storyboard();
+        sb.Children.Add(stripSlide);
+        sb.Children.Add(stripFade);
+        sb.Children.Add(agendaSlide);
+        sb.Children.Add(agendaFade);
+        _weekSlideStoryboard = sb;
+        sb.Begin();
+    }
+
+    private void PlayAgendaDayChangeAnimation(int dayDirection)
+    {
+        _agendaTransitionStoryboard?.Stop();
+        AgendaSlideTransform.X = 0;
+        AgendaContentGrid.Opacity = 1.0;
+
+        var slide = new DoubleAnimation
+        {
+            From = dayDirection * 18,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(220),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(slide, AgendaSlideTransform);
+        Storyboard.SetTargetProperty(slide, "X");
+
+        var fade = new DoubleAnimation
+        {
+            From = 0.55,
+            To = 1.0,
+            Duration = TimeSpan.FromMilliseconds(190),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, AgendaContentGrid);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+
+        var sb = new Storyboard();
+        sb.Children.Add(slide);
+        sb.Children.Add(fade);
+        _agendaTransitionStoryboard = sb;
+        sb.Begin();
     }
 
     private void BuildWeekStrip()
@@ -212,9 +417,7 @@ public sealed partial class SchedulePage : Page
             Grid.SetRow(dotsPanel, 2);
             tileGrid.Children.Add(dotsPanel);
 
-            string normalStyle = isSelected
-                ? "DayCardSelectedStyle"
-                : (isPast ? "DayCardPastStyle" : (isWeekend ? "DayCardWeekendStyle" : "DayCardStyle"));
+            string normalStyle = isPast ? "DayCardPastStyle" : (isWeekend ? "DayCardWeekendStyle" : "DayCardStyle");
 
             var tile = new Border
             {
@@ -226,8 +429,10 @@ public sealed partial class SchedulePage : Page
             var capturedDay = day;
             tile.Tapped += (_, _) =>
             {
+                if (capturedDay == _selectedDate) return;
+                int dir = capturedDay.DayNumber > _selectedDate.DayNumber ? 1 : -1;
                 _selectedDate = capturedDay;
-                RefreshView();
+                RefreshView(weekSlideDirection: 0, animateDaySelection: true, dayDirection: dir);
             };
 
             tile.DragOver += (_, e) =>
@@ -388,9 +593,24 @@ public sealed partial class SchedulePage : Page
         }
     }
 
+    private static void ApplyFocusTaskBorder(Border target, bool isFocused)
+    {
+        if (isFocused)
+        {
+            target.BorderBrush = FocusTaskBorderBrush;
+            target.BorderThickness = new Thickness(1.5);
+        }
+        else
+        {
+            target.ClearValue(Border.BorderBrushProperty);
+            target.ClearValue(Border.BorderThicknessProperty);
+        }
+    }
+
     private Border BuildDraggableAgendaRow(TaskItem task)
     {
         var data = App.CurrentApp.DataService;
+        bool isFocused = App.CurrentApp.FocusTimerService.CurrentFocusTaskId == task.Id;
         var row = TaskRowFactory.BuildRow(task, new TaskRowOptions
         {
             IsSelected = App.CurrentApp.MainWindow?.ActiveDetailTaskId == task.Id,
@@ -407,13 +627,52 @@ public sealed partial class SchedulePage : Page
             }
         });
 
+        ApplyFocusTaskBorder(row, isFocused);
         row.CanDrag = true;
+        row.AllowDrop = true;
+
         var capturedId = task.Id;
         row.DragStarting += (_, e) =>
         {
             e.Data.SetText(capturedId.ToString());
             e.Data.RequestedOperation = DataPackageOperation.Move;
         };
+        row.DragOver += (_, e) =>
+        {
+            if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+            e.AcceptedOperation = DataPackageOperation.Move;
+            e.Handled = true;
+            row.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            row.BorderThickness = new Thickness(1.5);
+        };
+        row.DragLeave += (_, _) => ApplyFocusTaskBorder(row, isFocused);
+        row.Drop += async (_, e) =>
+        {
+            e.Handled = true;
+            ApplyFocusTaskBorder(row, isFocused);
+            if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+            var raw = (await e.DataView.GetTextAsync())?.Trim();
+            if (string.IsNullOrEmpty(raw)) return;
+            if (raw.StartsWith("task:", StringComparison.OrdinalIgnoreCase))
+            {
+                raw = raw[5..];
+            }
+            if (!Guid.TryParse(raw, out var taskId) || taskId == capturedId) return;
+
+            var srcTask = data.GetTaskById(taskId);
+            var tgtTask = data.GetTaskById(capturedId);
+            if (srcTask is null || tgtTask is null) return;
+
+            if (tgtTask.PlannedDate.HasValue &&
+                (!srcTask.PlannedDate.HasValue ||
+                 DateOnly.FromDateTime(srcTask.PlannedDate.Value.ToLocalTime().DateTime) !=
+                 DateOnly.FromDateTime(tgtTask.PlannedDate.Value.ToLocalTime().DateTime)))
+            {
+                srcTask.PlannedDate = tgtTask.PlannedDate;
+            }
+            data.ReorderTask(srcTask.Id, tgtTask.Id, syncFolder: false);
+        };
+
         return row;
     }
 
@@ -544,14 +803,23 @@ public sealed partial class SchedulePage : Page
             Child = grid,
             ContextFlyout = BuildBacklogContextMenu(task)
         };
+        ApplyFocusTaskBorder(card, App.CurrentApp.FocusTimerService.CurrentFocusTaskId == task.Id);
 
         card.PointerEntered += (_, _) =>
         {
+            if (!isSelected)
+            {
+                card.Style = Ui.S("ScheduleTaskCardHoverStyle");
+            }
             quickAssignBtn.Opacity = 1;
             quickAssignBtn.IsHitTestVisible = true;
         };
         card.PointerExited += (_, _) =>
         {
+            if (!isSelected)
+            {
+                card.Style = Ui.S("ScheduleTaskCardStyle");
+            }
             quickAssignBtn.Opacity = 0;
             quickAssignBtn.IsHitTestVisible = false;
         };
@@ -824,20 +1092,24 @@ public sealed partial class SchedulePage : Page
     {
         _weekStartDate = _weekStartDate.AddDays(-7);
         _selectedDate = _selectedDate.AddDays(-7);
-        RefreshView();
+        RefreshView(weekSlideDirection: -1, animateDaySelection: false);
     }
 
     private void TodayButton_Click(object sender, RoutedEventArgs e)
     {
+        var oldWeek = _weekStartDate;
+        var oldDate = _selectedDate;
         _selectedDate = DateOnly.FromDateTime(DateTime.Now);
         _weekStartDate = GetMonday(_selectedDate);
-        RefreshView();
+        int weekDir = Math.Sign(_weekStartDate.DayNumber - oldWeek.DayNumber);
+        int dayDir = Math.Sign(_selectedDate.DayNumber - oldDate.DayNumber);
+        RefreshView(weekSlideDirection: weekDir, animateDaySelection: weekDir == 0 && dayDir != 0, dayDirection: dayDir);
     }
 
     private void NextWeekButton_Click(object sender, RoutedEventArgs e)
     {
         _weekStartDate = _weekStartDate.AddDays(7);
         _selectedDate = _selectedDate.AddDays(7);
-        RefreshView();
+        RefreshView(weekSlideDirection: 1, animateDaySelection: false);
     }
 }

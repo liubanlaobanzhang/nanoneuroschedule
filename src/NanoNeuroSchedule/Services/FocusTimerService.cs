@@ -86,7 +86,7 @@ public sealed class FocusTimerService
 
     public void SetPhase(PomodoroPhase phase)
     {
-        if (IsForcedFullscreenLocked) return;
+        if (IsForcedFullscreenLocked || phase == Phase) return;
         StopInternal();
         Phase = phase;
         ApplyPhaseDuration(phase);
@@ -213,7 +213,11 @@ public sealed class FocusTimerService
 
             Phase = GetNextPhase(finishedPhase);
             ApplyPhaseDuration(Phase);
-            if (finishedPhase == PomodoroPhase.Work)
+            if (Phase == PomodoroPhase.Work)
+            {
+                Start();
+            }
+            else
             {
                 IsRunning = true;
                 _timer.Start();

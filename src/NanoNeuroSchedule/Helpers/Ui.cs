@@ -206,8 +206,7 @@ public static class Ui
         var prefix = input[..idx].Trim();
         if (string.IsNullOrEmpty(prefix)) return false;
 
-        var match = App.CurrentApp.DataService.Store.Folders.FirstOrDefault(f =>
-            string.Equals(f.Name.Trim(), prefix, StringComparison.OrdinalIgnoreCase));
+        var match = App.CurrentApp.DataService.FindFolderForUri(prefix);
         if (match is null) return false;
 
         folder = match;

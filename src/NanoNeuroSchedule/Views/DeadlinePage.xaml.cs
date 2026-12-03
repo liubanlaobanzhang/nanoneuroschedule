@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Models;
@@ -11,6 +12,7 @@ public sealed partial class DeadlinePage : Page
     private DateOnly _weekStartDate;
     private int _spanDays = 7;
     private bool _hideCompleted;
+    private bool _isCompactView;
 
     public DeadlinePage()
     {
@@ -20,9 +22,20 @@ public sealed partial class DeadlinePage : Page
         Loaded += (_, _) =>
         {
             App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            if (App.CurrentApp.MainWindow is not null)
+            {
+                App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+            }
             RefreshView();
         };
-        Unloaded += (_, _) => App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+        Unloaded += (_, _) =>
+        {
+            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+            if (App.CurrentApp.MainWindow is not null)
+            {
+                App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+            }
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -35,6 +48,15 @@ public sealed partial class DeadlinePage : Page
     }
 
     private void OnDataChanged(object? sender, EventArgs e) => RefreshView();
+
+    private void OnCurrentDateChanged(object? sender, DateOnly today)
+    {
+        if (_weekStartDate == GetMonday(today.AddDays(-1)) && GetMonday(today) != _weekStartDate)
+        {
+            _weekStartDate = GetMonday(today);
+        }
+        RefreshView();
+    }
 
     private static DateOnly GetMonday(DateOnly date)
     {
@@ -55,6 +77,7 @@ public sealed partial class DeadlinePage : Page
         var allWithDdl = App.CurrentApp.DataService.Store.Tasks.Where(t => t.Deadline.HasValue).ToList();
         BuildWeekHeaders();
         BuildDeadlineBars(allWithDdl);
+        FontHelper.ApplyCurrentFontTo(this);
     }
 
     private void BuildWeekHeaders()
@@ -130,22 +153,29 @@ public sealed partial class DeadlinePage : Page
         var data = App.CurrentApp.DataService;
         DeadlineBarsPanel.Children.Clear();
 
+        var windowStartDt = new DateTimeOffset(_weekStartDate.ToDateTime(TimeOnly.MinValue));
+        var windowEndDt = new DateTimeOffset(_weekStartDate.AddDays(_spanDays).ToDateTime(TimeOnly.MinValue));
+        var filterMinDt = windowStartDt.AddDays(-7);
+        var filterMaxDt = windowEndDt.AddDays(7);
+
         var tasksWithDdl = allWithDdl
-            .Where(t => !_hideCompleted || !t.IsCompleted)
+            .Where(t => (!_hideCompleted || !t.IsCompleted) &&
+                        t.Deadline!.Value >= filterMinDt &&
+                        t.Deadline.Value <= filterMaxDt)
             .OrderBy(t => t.IsCompleted)
             .ThenBy(t => t.Deadline)
             .ToList();
 
         if (tasksWithDdl.Count == 0)
         {
-            DeadlineBarsPanel.Children.Add(Ui.BuildEmptyState("\uE7C1", "暂无 Deadline"));
+            DeadlineBarsPanel.Children.Add(Ui.BuildEmptyState("\uE7C1", "当前时间范围附近暂无 Deadline"));
             return;
         }
 
-        var windowStartDt = new DateTimeOffset(_weekStartDate.ToDateTime(TimeOnly.MinValue));
-        var windowEndDt = new DateTimeOffset(_weekStartDate.AddDays(_spanDays).ToDateTime(TimeOnly.MinValue));
         var totalWindowSeconds = (windowEndDt - windowStartDt).TotalSeconds;
         var now = DateTimeOffset.Now;
+        bool compact = _isCompactView;
+        double rowHeight = compact ? 36 : 56;
 
         for (int rowIndex = 0; rowIndex < tasksWithDdl.Count; rowIndex++)
         {
@@ -160,11 +190,53 @@ public sealed partial class DeadlinePage : Page
             string urgency = Ui.DeadlineUrgency(task);
 
             var capturedTask = task;
+            var folder = data.GetFolderById(task.FolderId);
+            string normalTitleStyle = compact ? "SmallTaskTitleStyle" : "TaskTitleStyle";
+            string doneTitleStyle = compact ? "SmallTaskTitleDoneStyle" : "TaskTitleDoneStyle";
             var titleText = new TextBlock
             {
                 Text = task.Title,
-                Style = Ui.S(task.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle")
+                Style = Ui.S(task.IsCompleted ? doneTitleStyle : normalTitleStyle),
+                VerticalAlignment = VerticalAlignment.Center
             };
+
+            UIElement titleElement = titleText;
+            if (folder is not null)
+            {
+                var folderColor = Ui.FolderColor(folder);
+                var folderPill = new Border
+                {
+                    CornerRadius = new CornerRadius(compact ? 4 : 5),
+                    Padding = compact ? new Thickness(5, 1, 5, 1) : new Thickness(6, 1.5, 6, 1.5),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x28, folderColor.R, folderColor.G, folderColor.B)),
+                    BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x66, folderColor.R, folderColor.G, folderColor.B)),
+                    BorderThickness = new Thickness(1),
+                    Child = new TextBlock
+                    {
+                        Text = folder.Name,
+                        FontSize = compact ? 10 : 10.5,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(folderColor),
+                        MaxWidth = compact ? 64 : 76,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                };
+
+                var titleRow = new Grid
+                {
+                    ColumnSpacing = 6,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(folderPill, 0);
+                Grid.SetColumn(titleText, 1);
+                titleRow.Children.Add(folderPill);
+                titleRow.Children.Add(titleText);
+                titleElement = titleRow;
+            }
 
             string metaStyle = urgency switch
             {
@@ -173,16 +245,26 @@ public sealed partial class DeadlinePage : Page
                 "done" => "MetaSuccessTextStyle",
                 _ => "MetaTextStyle"
             };
-            var rangeText = new TextBlock
-            {
-                Text = $"{start.ToLocalTime():M/d} → {ddl.ToLocalTime():M/d HH:mm}",
-                Style = Ui.S(metaStyle),
-                FontSize = 11
-            };
+            var rangeSummary = $"{start.ToLocalTime():M/d HH:mm} → {ddl.ToLocalTime():M/d HH:mm}";
 
-            var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            textStack.Children.Add(titleText);
-            textStack.Children.Add(rangeText);
+            UIElement labelContent;
+            if (compact)
+            {
+                labelContent = titleElement;
+            }
+            else
+            {
+                var rangeText = new TextBlock
+                {
+                    Text = rangeSummary,
+                    Style = Ui.S(metaStyle),
+                    FontSize = 11
+                };
+                var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+                textStack.Children.Add(titleElement);
+                textStack.Children.Add(rangeText);
+                labelContent = textStack;
+            }
 
             Grid? targetRowGrid = null;
             CheckBox cb = null!;
@@ -192,8 +274,8 @@ public sealed partial class DeadlinePage : Page
                     isChecked,
                     cb,
                     titleText,
-                    "TaskTitleStyle",
-                    "TaskTitleDoneStyle",
+                    normalTitleStyle,
+                    doneTitleStyle,
                     targetRowGrid));
 
             var focusBtn = Ui.IconButton(
@@ -201,26 +283,34 @@ public sealed partial class DeadlinePage : Page
                 "开始专注",
                 () => App.CurrentApp.MainWindow?.NavigateToFocusWithTask(capturedTask.Id),
                 "IconFocusStyle",
-                14);
+                compact ? 12 : 14);
+            if (compact)
+            {
+                focusBtn.Width = 26;
+                focusBtn.Height = 26;
+            }
             focusBtn.Opacity = 0;
             focusBtn.IsHitTestVisible = false;
 
             var leftGrid = new Grid
             {
                 ColumnSpacing = 8,
-                Padding = new Thickness(12, 8, 8, 8)
+                Padding = compact ? new Thickness(12, 2, 8, 2) : new Thickness(12, 8, 8, 8)
             };
+            if (compact)
+            {
+                ToolTipService.SetToolTip(leftGrid, $"{task.Title}\n{rangeSummary}");
+            }
             leftGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             leftGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             leftGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Grid.SetColumn(cb, 0);
-            Grid.SetColumn(textStack, 1);
+            Grid.SetColumn((FrameworkElement)labelContent, 1);
             Grid.SetColumn(focusBtn, 2);
             leftGrid.Children.Add(cb);
-            leftGrid.Children.Add(textStack);
+            leftGrid.Children.Add(labelContent);
             leftGrid.Children.Add(focusBtn);
 
-            const double rowHeight = 56;
             var trackGrid = new Grid { Height = rowHeight };
             for (int i = 0; i < _spanDays; i++)
             {
@@ -289,7 +379,7 @@ public sealed partial class DeadlinePage : Page
                             Style = Ui.S("MetaTextStyle")
                         }
                     };
-                    Canvas.SetTop(chip, 17);
+                    Canvas.SetTop(chip, compact ? 7 : 17);
                     Canvas.SetLeft(chip, earlier ? 10 : Math.Max(10, width - 80));
                     barCanvas.Children.Add(chip);
                     return;
@@ -324,7 +414,8 @@ public sealed partial class DeadlinePage : Page
                     var insideTitle = new TextBlock
                     {
                         Text = capturedTask.Title,
-                        Style = Ui.S("BarTextStyle")
+                        Style = Ui.S("BarTextStyle"),
+                        FontSize = compact ? 11 : 12
                     };
                     Grid.SetColumn(insideTitle, 0);
                     barContent.Children.Add(insideTitle);
@@ -332,7 +423,7 @@ public sealed partial class DeadlinePage : Page
 
                 if (capturedDdl <= windowEndDt)
                 {
-                    var flag = Ui.Icon("\uE7C1", "IconOnAccentStyle", 11);
+                    var flag = Ui.Icon("\uE7C1", "IconOnAccentStyle", compact ? 10 : 11);
                     flag.VerticalAlignment = VerticalAlignment.Center;
                     Grid.SetColumn(flag, 1);
                     barContent.Children.Add(flag);
@@ -344,11 +435,17 @@ public sealed partial class DeadlinePage : Page
                     Width = barWidth,
                     Child = barContent
                 };
+                if (compact)
+                {
+                    bar.Height = 20;
+                    bar.Padding = new Thickness(6, 1, 6, 1);
+                    bar.CornerRadius = new CornerRadius(4);
+                }
                 ToolTipService.SetToolTip(bar,
                     $"{capturedTask.Title}\n{capturedStart.ToLocalTime():yyyy/M/d HH:mm} → {capturedDdl.ToLocalTime():yyyy/M/d HH:mm}\n{Ui.RemainingDescription(capturedTask)}");
 
                 Canvas.SetLeft(bar, leftPx);
-                Canvas.SetTop(bar, 15);
+                Canvas.SetTop(bar, compact ? 8 : 15);
                 barCanvas.Children.Add(bar);
 
                 if (!showTitleInside)
@@ -365,7 +462,7 @@ public sealed partial class DeadlinePage : Page
                         labelLeft = Math.Max(4, leftPx - 120);
                     }
                     Canvas.SetLeft(extLabel, labelLeft);
-                    Canvas.SetTop(extLabel, 20);
+                    Canvas.SetTop(extLabel, compact ? 10 : 20);
                     barCanvas.Children.Add(extLabel);
                 }
             }
@@ -437,6 +534,12 @@ public sealed partial class DeadlinePage : Page
     private void HideCompletedToggle_Click(object sender, RoutedEventArgs e)
     {
         _hideCompleted = HideCompletedToggle.IsChecked == true;
+        RefreshView();
+    }
+
+    private void CompactRowToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _isCompactView = CompactRowToggle.IsChecked == true;
         RefreshView();
     }
 
