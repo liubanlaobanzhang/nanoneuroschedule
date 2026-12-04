@@ -1,17 +1,30 @@
-using System.Runtime.InteropServices.WindowsRuntime;
+using System.Runtime.InteropServices;
 using Windows.Media.Core;
 using Windows.Media.Playback;
-using Windows.Storage.Streams;
 
 namespace NanoNeuroSchedule.Services;
 
 public sealed class SoundService : IDisposable
 {
+    private const uint SND_SYNC = 0x0000;
+    private const uint SND_ASYNC = 0x0001;
+    private const uint SND_NODEFAULT = 0x0002;
+    private const uint SND_MEMORY = 0x0004;
+    private const long MaxCachedWavBytes = 10L * 1024 * 1024;
+
     private readonly DataService _dataService;
     private readonly byte[] _defaultDingWavBytes;
+    private GCHandle _defaultDingHandle;
     private readonly object _playbackLock = new();
+
+    private string? _cachedWavPath;
+    private DateTime _cachedWavWriteTimeUtc;
+    private byte[]? _cachedWavBytes;
+    private GCHandle _cachedWavHandle;
+
     private MediaPlayer? _player;
-    private TaskCompletionSource<bool>? _activePlaybackTcs;
+    private MediaSource? _cachedMediaSource;
+    private string? _cachedSourcePath;
     private bool _disposed;
 
     public string MusicDirectory => Path.Combine(AppContext.BaseDirectory, "music");
@@ -20,6 +33,13 @@ public sealed class SoundService : IDisposable
     {
         _dataService = dataService;
         _defaultDingWavBytes = BuildDefaultDingWavBytes();
+        _defaultDingHandle = GCHandle.Alloc(_defaultDingWavBytes, GCHandleType.Pinned);
+
+        var customPath = ResolvedCustomSoundPath;
+        if (customPath is not null && !IsWavPath(customPath))
+        {
+            _ = Task.Run(() => PrewarmCustomNonWav(customPath));
+        }
     }
 
     public string? ResolvedCustomSoundPath
@@ -39,114 +59,250 @@ public sealed class SoundService : IDisposable
         }
     }
 
+    private static bool IsWavPath(string path) =>
+        string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase);
+
     public void PlayTaskCompleted(bool forceEvenIfDisabled = false)
     {
         if (_disposed) return;
         if (!forceEvenIfDisabled && !_dataService.Store.CompletionSoundEnabled) return;
 
-        CompleteActivePlayback();
-        try
+        var customPath = ResolvedCustomSoundPath;
+        if (customPath is null || IsWavPath(customPath))
         {
-            StartPlayback(out _);
+            ThreadPool.QueueUserWorkItem(_ => PlayWavOnWorker(customPath));
+            return;
         }
-        catch
-        {
-            // Ignore audio playback errors (e.g., missing audio device or unsupported codec).
-        }
+
+        ThreadPool.QueueUserWorkItem(_ => PlayCustomMediaOnWorker(customPath));
     }
 
-    public async Task PlayTaskCompletedAsync(CancellationToken cancellationToken = default)
+    public Task PlayTaskCompletedAsync(CancellationToken cancellationToken = default)
     {
-        if (_disposed) return;
-        if (!_dataService.Store.CompletionSoundEnabled)
+        if (_disposed) return Task.CompletedTask;
+        if (cancellationToken.IsCancellationRequested)
         {
-            await Task.Delay(260, cancellationToken);
-            return;
+            return Task.FromCanceled(cancellationToken);
         }
 
-        TaskCompletionSource<bool> tcs;
-        bool isCustom;
+        PlayTaskCompleted();
+        return Task.CompletedTask;
+    }
+
+    public void StopPlayback()
+    {
         lock (_playbackLock)
-        {
-            CompleteActivePlaybackLocked();
-            tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _activePlaybackTcs = tcs;
-        }
-
-        try
-        {
-            isCustom = StartPlayback(out _);
-        }
-        catch
-        {
-            CompleteActivePlayback();
-            return;
-        }
-
-        using var reg = cancellationToken.Register(() =>
         {
             try
             {
-                _player?.Pause();
+                PlaySoundW(IntPtr.Zero, IntPtr.Zero, SND_SYNC);
             }
             catch
             {
             }
-            tcs.TrySetCanceled(cancellationToken);
-        });
 
-        var timeoutMs = isCustom ? 15000 : 3000;
-        var finished = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs, cancellationToken));
-        if (finished == tcs.Task && tcs.Task.IsCanceled)
-        {
-            throw new OperationCanceledException(cancellationToken);
+            if (_player is not null)
+            {
+                try
+                {
+                    _player.Pause();
+                }
+                catch
+                {
+                }
+            }
         }
-        cancellationToken.ThrowIfCancellationRequested();
     }
 
-    private bool StartPlayback(out bool isCustomSound)
+    private void PlayWavOnWorker(string? customWavPath)
     {
-        var player = EnsurePlayer();
-        player.Pause();
+        if (_disposed) return;
 
-        var customPath = ResolvedCustomSoundPath;
-        isCustomSound = customPath is not null;
-        if (customPath is not null)
-        {
-            player.Source = MediaSource.CreateFromUri(new Uri(customPath));
-        }
-        else
-        {
-            var stream = new InMemoryRandomAccessStream();
-            stream.WriteAsync(_defaultDingWavBytes.AsBuffer()).AsTask().GetAwaiter().GetResult();
-            stream.Seek(0);
-            player.Source = MediaSource.CreateFromStream(stream, "audio/wav");
-        }
-
-        player.Play();
-        return isCustomSound;
-    }
-
-    private void CompleteActivePlayback()
-    {
         lock (_playbackLock)
         {
-            CompleteActivePlaybackLocked();
+            if (_disposed) return;
+
+            try
+            {
+                if (_player is not null)
+                {
+                    _player.Pause();
+                }
+
+                if (customWavPath is not null && TryGetPinnedCustomWavPtr(customWavPath, out var customPtr))
+                {
+                    PlaySoundW(customPtr, IntPtr.Zero, SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
+                    return;
+                }
+
+                if (customWavPath is not null)
+                {
+                    // Custom WAV exceeded size limit or failed to load into memory: fall back to MediaPlayer.
+                    PlayCustomMediaLocked(customWavPath);
+                    return;
+                }
+
+                if (_defaultDingHandle.IsAllocated)
+                {
+                    PlaySoundW(_defaultDingHandle.AddrOfPinnedObject(), IntPtr.Zero, SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
+                }
+            }
+            catch
+            {
+                // Ignore audio playback errors (e.g., missing audio device).
+            }
         }
     }
 
-    private void CompleteActivePlaybackLocked()
+    private bool TryGetPinnedCustomWavPtr(string path, out IntPtr ptr)
     {
-        if (_activePlaybackTcs is not null)
+        ptr = IntPtr.Zero;
+        try
         {
-            _activePlaybackTcs.TrySetResult(true);
-            _activePlaybackTcs = null;
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length <= 0 || info.Length > MaxCachedWavBytes)
+            {
+                return false;
+            }
+
+            var writeTime = info.LastWriteTimeUtc;
+            if (!string.Equals(_cachedWavPath, path, StringComparison.OrdinalIgnoreCase) ||
+                _cachedWavWriteTimeUtc != writeTime ||
+                !_cachedWavHandle.IsAllocated)
+            {
+                ReleaseCachedWavLocked();
+                var bytes = File.ReadAllBytes(path);
+                _cachedWavBytes = bytes;
+                _cachedWavHandle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                _cachedWavPath = path;
+                _cachedWavWriteTimeUtc = writeTime;
+            }
+
+            ptr = _cachedWavHandle.AddrOfPinnedObject();
+            return true;
+        }
+        catch
+        {
+            ReleaseCachedWavLocked();
+            return false;
         }
     }
 
-    private void OnPlaybackEnded(MediaPlayer sender, object args) => CompleteActivePlayback();
+    private void PrewarmCustomNonWav(string customPath)
+    {
+        if (_disposed) return;
+        lock (_playbackLock)
+        {
+            if (_disposed) return;
+            try
+            {
+                EnsureCustomMediaPreparedLocked(customPath);
+            }
+            catch
+            {
+            }
+        }
+    }
 
-    private void OnPlaybackFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args) => CompleteActivePlayback();
+    private void PlayCustomMediaOnWorker(string customPath)
+    {
+        if (_disposed) return;
+
+        lock (_playbackLock)
+        {
+            if (_disposed) return;
+            try
+            {
+                PlaySoundW(IntPtr.Zero, IntPtr.Zero, SND_SYNC);
+                PlayCustomMediaLocked(customPath);
+            }
+            catch
+            {
+                // Ignore audio playback errors (e.g., missing audio device or unsupported codec).
+            }
+        }
+    }
+
+    private void PlayCustomMediaLocked(string customPath)
+    {
+        var player = EnsureCustomMediaPreparedLocked(customPath);
+        player.Pause();
+        try
+        {
+            player.PlaybackSession.Position = TimeSpan.Zero;
+        }
+        catch
+        {
+        }
+        player.Play();
+    }
+
+    private MediaPlayer EnsureCustomMediaPreparedLocked(string customPath)
+    {
+        var player = EnsurePlayerLocked();
+        if (!string.Equals(_cachedSourcePath, customPath, StringComparison.OrdinalIgnoreCase) || _cachedMediaSource is null)
+        {
+            player.Source = null;
+            _cachedMediaSource?.Dispose();
+            _cachedMediaSource = MediaSource.CreateFromUri(new Uri(customPath));
+            _cachedSourcePath = customPath;
+            player.Source = _cachedMediaSource;
+        }
+        return player;
+    }
+
+    private MediaPlayer EnsurePlayerLocked()
+    {
+        if (_player is not null) return _player;
+        _player = new MediaPlayer
+        {
+            AudioCategory = MediaPlayerAudioCategory.SoundEffects,
+            AutoPlay = false,
+            Volume = 0.85
+        };
+        return _player;
+    }
+
+    private void DisposeMediaPlayerLocked()
+    {
+        if (_player is not null)
+        {
+            try
+            {
+                _player.Pause();
+                _player.Source = null;
+                _player.Dispose();
+            }
+            catch
+            {
+            }
+            _player = null;
+        }
+
+        if (_cachedMediaSource is not null)
+        {
+            try
+            {
+                _cachedMediaSource.Dispose();
+            }
+            catch
+            {
+            }
+            _cachedMediaSource = null;
+        }
+        _cachedSourcePath = null;
+    }
+
+    private void ReleaseCachedWavLocked()
+    {
+        if (_cachedWavHandle.IsAllocated)
+        {
+            _cachedWavHandle.Free();
+        }
+        _cachedWavBytes = null;
+        _cachedWavPath = null;
+        _cachedWavWriteTimeUtc = default;
+    }
 
     public string ImportCustomSound(string sourceFilePath)
     {
@@ -155,10 +311,17 @@ public sealed class SoundService : IDisposable
             throw new FileNotFoundException("找不到所选音频文件。", sourceFilePath);
         }
 
-        if (_player is not null)
+        lock (_playbackLock)
         {
-            _player.Pause();
-            _player.Source = null;
+            try
+            {
+                PlaySoundW(IntPtr.Zero, IntPtr.Zero, SND_SYNC);
+            }
+            catch
+            {
+            }
+            ReleaseCachedWavLocked();
+            DisposeMediaPlayerLocked();
         }
 
         Directory.CreateDirectory(MusicDirectory);
@@ -172,32 +335,31 @@ public sealed class SoundService : IDisposable
 
         var relativePath = Path.Combine("music", fileName);
         _dataService.SetCompletionSound(enabled: true, soundFile: relativePath);
+
+        if (!IsWavPath(destPath))
+        {
+            _ = Task.Run(() => PrewarmCustomNonWav(destPath));
+        }
+
         return relativePath;
     }
 
     public void ResetToDefaultSound()
     {
-        if (_player is not null)
+        lock (_playbackLock)
         {
-            _player.Pause();
-            _player.Source = null;
+            try
+            {
+                PlaySoundW(IntPtr.Zero, IntPtr.Zero, SND_SYNC);
+            }
+            catch
+            {
+            }
+            ReleaseCachedWavLocked();
+            DisposeMediaPlayerLocked();
         }
 
         _dataService.SetCompletionSound(_dataService.Store.CompletionSoundEnabled, string.Empty);
-    }
-
-    private MediaPlayer EnsurePlayer()
-    {
-        if (_player is not null) return _player;
-        _player = new MediaPlayer
-        {
-            AudioCategory = MediaPlayerAudioCategory.SoundEffects,
-            AutoPlay = false,
-            Volume = 0.85
-        };
-        _player.MediaEnded += OnPlaybackEnded;
-        _player.MediaFailed += OnPlaybackFailed;
-        return _player;
     }
 
     private static byte[] BuildDefaultDingWavBytes()
@@ -239,7 +401,8 @@ public sealed class SoundService : IDisposable
             if (abs > maxAbs) maxAbs = abs;
         }
 
-        double scale = maxAbs > 0 ? (0.75 * short.MaxValue) / maxAbs : 0;
+        // 0.64 ~= 0.75 * 0.85 to preserve perceived volume without MediaPlayer overhead
+        double scale = maxAbs > 0 ? (0.64 * short.MaxValue) / maxAbs : 0;
 
         using var ms = new MemoryStream(44 + sampleCount * 2);
         using var bw = new BinaryWriter(ms);
@@ -273,13 +436,28 @@ public sealed class SoundService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        CompleteActivePlayback();
-        if (_player is not null)
+
+        lock (_playbackLock)
         {
-            _player.MediaEnded -= OnPlaybackEnded;
-            _player.MediaFailed -= OnPlaybackFailed;
-            _player.Dispose();
-            _player = null;
+            try
+            {
+                PlaySoundW(IntPtr.Zero, IntPtr.Zero, SND_SYNC);
+            }
+            catch
+            {
+            }
+
+            ReleaseCachedWavLocked();
+            DisposeMediaPlayerLocked();
+
+            if (_defaultDingHandle.IsAllocated)
+            {
+                _defaultDingHandle.Free();
+            }
         }
     }
+
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PlaySoundW(IntPtr pszSound, IntPtr hmod, uint fdwSound);
 }

@@ -126,13 +126,29 @@
                         Style="{ThemeResource BodyStrongTextBlockStyle}"
                         VerticalAlignment="Center"
                         Margin="14,10" />
-                    <Grid x:Name="WeekHeaderGrid" Grid.Column="1" />
+                    <Grid
+                        x:Name="WeekHeaderClipHost"
+                        Grid.Column="1"
+                        SizeChanged="WeekHeaderClipHost_SizeChanged">
+                        <Grid.Clip>
+                            <RectangleGeometry x:Name="WeekHeaderClipRect" />
+                        </Grid.Clip>
+                        <Grid x:Name="WeekHeaderGrid">
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="WeekHeaderSlideTransform" />
+                            </Grid.RenderTransform>
+                        </Grid>
+                    </Grid>
                 </Grid>
 
                 <Border Grid.Row="1" Style="{StaticResource DividerStyle}" />
 
                 <ScrollViewer Grid.Row="2">
-                    <StackPanel x:Name="DeadlineBarsPanel" Spacing="0" />
+                    <StackPanel x:Name="DeadlineBarsPanel" Spacing="0">
+                        <StackPanel.RenderTransform>
+                            <TranslateTransform x:Name="DeadlineBarsSlideTransform" />
+                        </StackPanel.RenderTransform>
+                    </StackPanel>
                 </ScrollViewer>
             </Grid>
         </Border>

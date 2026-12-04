@@ -53,6 +53,41 @@
                 Margin="0,0,8,0"
                 VerticalAlignment="Center">
                 <Button
+                    x:Name="TitleOverdueDdlButton"
+                    Style="{StaticResource GhostButtonStyle}"
+                    Padding="0"
+                    CornerRadius="8"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed"
+                    ToolTipService.ToolTip="查看已逾期的任务">
+                    <Border Style="{StaticResource ImminentDdlCapsuleStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE783;" FontSize="12" />
+                            <TextBlock
+                                x:Name="TitleOverdueDdlText"
+                                Text=""
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Button.Flyout>
+                        <Flyout x:Name="OverdueDdlFlyout" Opening="OverdueDdlFlyout_Opening">
+                            <StackPanel MinWidth="280" MaxWidth="360" Spacing="8">
+                                <TextBlock
+                                    Text="已逾期的任务"
+                                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <Border Style="{StaticResource DividerStyle}" />
+                                <ScrollViewer MaxHeight="300">
+                                    <StackPanel x:Name="OverdueDdlListPanel" Spacing="6" />
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <Button
                     x:Name="TitleImminentDdlButton"
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="0"
@@ -60,15 +95,15 @@
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
                     ToolTipService.ToolTip="查看即将截止的任务">
-                    <Border Style="{StaticResource ImminentDdlCapsuleStyle}">
+                    <Border Style="{StaticResource SoonDdlCapsuleStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE7BA;" FontSize="12" />
+                            <FontIcon Style="{StaticResource IconWarningStyle}" Glyph="&#xE7BA;" FontSize="12" />
                             <TextBlock
                                 x:Name="TitleImminentDdlText"
                                 Text=""
                                 FontSize="12"
                                 FontWeight="SemiBold"
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
                                 VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>

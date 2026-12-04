@@ -17,10 +17,12 @@ public sealed partial class SchedulePage : Page
     private DateOnly _weekStartDate;
     private bool _isWeekMode;
     private bool _showBacklog = true;
+    private bool _isYesterdayFolderExpanded;
     private Guid? _dayQuickFolderId;
     private Guid? _backlogQuickFolderId;
     private readonly Ui.DoubleBackspaceDetacher _dayQuickBackspaceDetacher = new();
     private readonly Ui.DoubleBackspaceDetacher _backlogQuickBackspaceDetacher = new();
+    private readonly Dictionary<DateOnly, List<TaskItem>> _weekTasksByDay = new();
 
     private static readonly SolidColorBrush FocusTaskBorderBrush = new(Windows.UI.Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B));
 
@@ -97,11 +99,53 @@ public sealed partial class SchedulePage : Page
         return date.AddDays(-diff);
     }
 
-    private List<TaskItem> GetTasksForDay(DateOnly day)
+    private void RebuildWeekTaskIndex()
     {
+        _weekTasksByDay.Clear();
+        for (int i = 0; i < 7; i++)
+        {
+            _weekTasksByDay[_weekStartDate.AddDays(i)] = [];
+        }
+
+        var weekEnd = _weekStartDate.AddDays(6);
+        foreach (var task in App.CurrentApp.DataService.Store.Tasks)
+        {
+            DateOnly? assigned = null;
+            if (task.PlannedDate.HasValue)
+            {
+                assigned = DateOnly.FromDateTime(task.PlannedDate.Value.LocalDateTime);
+            }
+            else if (task.Deadline.HasValue)
+            {
+                assigned = DateOnly.FromDateTime(task.Deadline.Value.LocalDateTime);
+            }
+
+            if (assigned.HasValue && assigned.Value >= _weekStartDate && assigned.Value <= weekEnd)
+            {
+                _weekTasksByDay[assigned.Value].Add(task);
+            }
+        }
+
+        foreach (var list in _weekTasksByDay.Values)
+        {
+            list.Sort((a, b) => a.IsCompleted.CompareTo(b.IsCompleted));
+        }
+    }
+
+    private List<TaskItem> GetTasksForDay(DateOnly day) =>
+        _weekTasksByDay.TryGetValue(day, out var list) ? list : [];
+
+    private static bool IsYesterdayPlannedOrDeadline(TaskItem task, DateOnly yesterday) =>
+        (task.PlannedDate.HasValue && DateOnly.FromDateTime(task.PlannedDate.Value.ToLocalTime().DateTime) == yesterday) ||
+        (task.Deadline.HasValue && DateOnly.FromDateTime(task.Deadline.Value.ToLocalTime().DateTime) == yesterday);
+
+    private static List<TaskItem> GetYesterdayUnfinishedTasks(DateOnly today)
+    {
+        var yesterday = today.AddDays(-1);
         return App.CurrentApp.DataService.Store.Tasks
-            .Where(t => t.IsAssignedToDate(day))
-            .OrderBy(t => t.IsCompleted)
+            .Where(t => !t.IsCompleted && !t.IsAssignedToDate(today) && IsYesterdayPlannedOrDeadline(t, yesterday))
+            .OrderByDescending(t => t.IsImportant)
+            .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
             .ToList();
     }
 
@@ -120,6 +164,7 @@ public sealed partial class SchedulePage : Page
         BacklogColumn.Width = _showBacklog ? new GridLength(280) : new GridLength(0);
         BacklogRailBorder.Visibility = _showBacklog ? Visibility.Visible : Visibility.Collapsed;
 
+        RebuildWeekTaskIndex();
         BuildWeekStrip();
         BuildAgendaPane();
         BuildBacklogRail();
@@ -128,12 +173,15 @@ public sealed partial class SchedulePage : Page
         if (weekSlideDirection != 0)
         {
             UpdateWeekSelectionIndicator(animate: false);
-            PlayWeekSlideAnimation(weekSlideDirection);
+            if (Ui.AnimationsEnabled)
+            {
+                PlayWeekSlideAnimation(weekSlideDirection);
+            }
         }
         else
         {
-            UpdateWeekSelectionIndicator(animate: animateDaySelection);
-            if (animateDaySelection && !_isWeekMode && dayDirection != 0)
+            UpdateWeekSelectionIndicator(animate: animateDaySelection && Ui.AnimationsEnabled);
+            if (animateDaySelection && Ui.AnimationsEnabled && !_isWeekMode && dayDirection != 0)
             {
                 PlayAgendaDayChangeAnimation(dayDirection);
             }
@@ -491,9 +539,29 @@ public sealed partial class SchedulePage : Page
             SelectedDayRatioText.Text = total == 0 ? string.Empty : $"{completed}/{total}";
             SelectedDayProgressBar.Value = ratio;
 
-            if (dayTasks.Count == 0)
+            var yesterdayTasks = _selectedDate == today
+                ? GetYesterdayUnfinishedTasks(today)
+                : [];
+
+            if (yesterdayTasks.Count > 0)
+            {
+                AgendaTasksPanel.Children.Add(BuildYesterdayUnfinishedFolder(yesterdayTasks, today));
+            }
+
+            if (dayTasks.Count == 0 && yesterdayTasks.Count == 0)
             {
                 AgendaTasksPanel.Children.Add(Ui.BuildEmptyState("\uE8BF", "暂无安排"));
+                return;
+            }
+
+            if (dayTasks.Count == 0)
+            {
+                AgendaTasksPanel.Children.Add(new TextBlock
+                {
+                    Text = "今日暂无其他安排",
+                    Style = Ui.S("EmptyStateTextStyle"),
+                    Margin = new Thickness(0, 16, 0, 16)
+                });
                 return;
             }
 
@@ -575,7 +643,13 @@ public sealed partial class SchedulePage : Page
 
             AgendaTasksPanel.Children.Add(sectionHeader);
 
-            if (dayTasks.Count == 0)
+            var yesterdayTasks = isToday ? GetYesterdayUnfinishedTasks(today) : [];
+            if (yesterdayTasks.Count > 0)
+            {
+                AgendaTasksPanel.Children.Add(BuildYesterdayUnfinishedFolder(yesterdayTasks, today));
+            }
+
+            if (dayTasks.Count == 0 && yesterdayTasks.Count == 0)
             {
                 AgendaTasksPanel.Children.Add(new Border
                 {
@@ -593,6 +667,129 @@ public sealed partial class SchedulePage : Page
         }
     }
 
+    private Border BuildYesterdayUnfinishedFolder(List<TaskItem> tasks, DateOnly today)
+    {
+        var chevron = Ui.Icon(_isYesterdayFolderExpanded ? "\uE70D" : "\uE76C", "IconSecondaryStyle", 11);
+        chevron.VerticalAlignment = VerticalAlignment.Center;
+
+        var folderIcon = Ui.Icon(_isYesterdayFolderExpanded ? "\uE838" : "\uE8B7", "IconWarningStyle", 14);
+        folderIcon.VerticalAlignment = VerticalAlignment.Center;
+
+        var titleText = new TextBlock
+        {
+            Text = "前日未完成",
+            FontSize = 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var countText = new TextBlock
+        {
+            Text = tasks.Count.ToString(),
+            Style = Ui.S("MetaWarningTextStyle"),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var headerStack = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 7,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        headerStack.Children.Add(chevron);
+        headerStack.Children.Add(folderIcon);
+        headerStack.Children.Add(titleText);
+        headerStack.Children.Add(countText);
+
+        var toggleBtn = new Button
+        {
+            Style = Ui.S("GhostButtonStyle"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(4, 3, 8, 3),
+            Content = headerStack
+        };
+
+        var moveAllBtn = new Button
+        {
+            Style = Ui.S("ChipButtonStyle"),
+            Content = "全部移至今日",
+            FontSize = 11,
+            MinHeight = 24,
+            Padding = new Thickness(8, 2, 8, 2),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        moveAllBtn.Click += (_, _) =>
+        {
+            var targetDt = new DateTimeOffset(today.ToDateTime(new TimeOnly(9, 0)));
+            foreach (var t in tasks)
+            {
+                t.PlannedDate = targetDt;
+            }
+            App.CurrentApp.DataService.Save();
+        };
+
+        var headerGrid = new Grid { ColumnSpacing = 8 };
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(toggleBtn, 0);
+        Grid.SetColumn(moveAllBtn, 1);
+        headerGrid.Children.Add(toggleBtn);
+        headerGrid.Children.Add(moveAllBtn);
+
+        var bodyPanel = new StackPanel
+        {
+            Spacing = 6,
+            Margin = new Thickness(0, 8, 0, 0),
+            Visibility = _isYesterdayFolderExpanded ? Visibility.Visible : Visibility.Collapsed
+        };
+
+        bool populated = false;
+        void EnsurePopulated()
+        {
+            if (populated) return;
+            populated = true;
+            foreach (var task in tasks)
+            {
+                bodyPanel.Children.Add(BuildDraggableAgendaRow(task, showUnassignAction: false));
+            }
+            FontHelper.ApplyCurrentFontTo(bodyPanel);
+        }
+
+        if (_isYesterdayFolderExpanded)
+        {
+            EnsurePopulated();
+        }
+
+        toggleBtn.Click += (_, _) =>
+        {
+            _isYesterdayFolderExpanded = !_isYesterdayFolderExpanded;
+            chevron.Glyph = _isYesterdayFolderExpanded ? "\uE70D" : "\uE76C";
+            folderIcon.Glyph = _isYesterdayFolderExpanded ? "\uE838" : "\uE8B7";
+            if (_isYesterdayFolderExpanded)
+            {
+                EnsurePopulated();
+                bodyPanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                bodyPanel.Visibility = Visibility.Collapsed;
+            }
+        };
+
+        var rootStack = new StackPanel();
+        rootStack.Children.Add(headerGrid);
+        rootStack.Children.Add(bodyPanel);
+
+        return new Border
+        {
+            Style = Ui.S("ScheduleTaskCardStyle"),
+            Padding = new Thickness(10, 8, 10, 8),
+            Margin = new Thickness(0, 0, 0, 4),
+            Child = rootStack
+        };
+    }
+
     private static void ApplyFocusTaskBorder(Border target, bool isFocused)
     {
         if (isFocused)
@@ -607,7 +804,7 @@ public sealed partial class SchedulePage : Page
         }
     }
 
-    private Border BuildDraggableAgendaRow(TaskItem task)
+    private Border BuildDraggableAgendaRow(TaskItem task, bool showUnassignAction = true)
     {
         var data = App.CurrentApp.DataService;
         bool isFocused = App.CurrentApp.FocusTimerService.CurrentFocusTaskId == task.Id;
@@ -616,7 +813,7 @@ public sealed partial class SchedulePage : Page
             IsSelected = App.CurrentApp.MainWindow?.ActiveDetailTaskId == task.Id,
             ShowFolderBadge = true,
             ShowStar = true,
-            ShowUnassignAction = true,
+            ShowUnassignAction = showUnassignAction,
             ShowNotesIndicator = true,
             EnableContextMenu = true,
             OnRowClicked = t => App.CurrentApp.MainWindow?.OpenTaskDetail(t.Id),
@@ -842,8 +1039,19 @@ public sealed partial class SchedulePage : Page
 
     private MenuFlyout BuildBacklogContextMenu(TaskItem task)
     {
-        var data = App.CurrentApp.DataService;
         var flyout = new MenuFlyout();
+        var capturedTask = task;
+        flyout.Opening += (_, _) =>
+        {
+            flyout.Items.Clear();
+            PopulateBacklogContextMenu(flyout, capturedTask);
+        };
+        return flyout;
+    }
+
+    private void PopulateBacklogContextMenu(MenuFlyout flyout, TaskItem task)
+    {
+        var data = App.CurrentApp.DataService;
 
         var detailItem = new MenuFlyoutItem { Text = "查看详情", Icon = Ui.Icon("\uE8AC") };
         detailItem.Click += (_, _) => App.CurrentApp.MainWindow?.OpenTaskDetail(task.Id);
@@ -877,8 +1085,6 @@ public sealed partial class SchedulePage : Page
             data.DeleteTask(task.Id);
         };
         flyout.Items.Add(deleteItem);
-
-        return flyout;
     }
 
     private void ModeDayButton_Click(object sender, RoutedEventArgs e)
@@ -953,7 +1159,7 @@ public sealed partial class SchedulePage : Page
     {
         if (Ui.TryMatchFolderPrefix(rawText, out var matched, out _) && matched is not null)
         {
-            dot.Background = new SolidColorBrush(Ui.FolderColor(matched));
+            dot.Background = Ui.Brush(Ui.FolderColor(matched));
             label.Text = $"Tab → {matched.Name}";
             chipButton.Style = Ui.S("ChipButtonStyle");
             chipButton.Visibility = Visibility.Visible;
@@ -965,7 +1171,7 @@ public sealed partial class SchedulePage : Page
             : null;
         if (selected is not null)
         {
-            dot.Background = new SolidColorBrush(Ui.FolderColor(selected));
+            dot.Background = Ui.Brush(Ui.FolderColor(selected));
             label.Text = selected.Name;
             chipButton.Style = Ui.S("ChipAccentButtonStyle");
             chipButton.Visibility = Visibility.Visible;

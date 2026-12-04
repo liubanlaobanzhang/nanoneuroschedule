@@ -246,13 +246,20 @@ public static class TaskRowFactory
 
         if (options.EnableContextMenu)
         {
-            border.ContextFlyout = BuildContextMenu(task, checkBox, titleText, border, options.OnDeleted);
+            var lazyFlyout = new MenuFlyout();
+            lazyFlyout.Opening += (_, _) =>
+            {
+                lazyFlyout.Items.Clear();
+                PopulateContextMenu(lazyFlyout, task, checkBox, titleText, border, options.OnDeleted);
+            };
+            border.ContextFlyout = lazyFlyout;
         }
 
         return border;
     }
 
-    private static MenuFlyout BuildContextMenu(
+    private static void PopulateContextMenu(
+        MenuFlyout flyout,
         TaskItem task,
         CheckBox checkBox,
         TextBlock titleText,
@@ -263,8 +270,6 @@ public static class TaskRowFactory
         var today = DateOnly.FromDateTime(DateTime.Now);
         bool inMyDay = task.PlannedDate.HasValue &&
                        DateOnly.FromDateTime(task.PlannedDate.Value.ToLocalTime().DateTime) == today;
-
-        var flyout = new MenuFlyout();
 
         var toggleComplete = new MenuFlyoutItem
         {
@@ -345,7 +350,7 @@ public static class TaskRowFactory
             {
                 FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"],
                 Glyph = "\uE8FD",
-                Foreground = new SolidColorBrush(Ui.FolderColor(folder)),
+                Foreground = Ui.Brush(Ui.FolderColor(folder)),
                 FontSize = 13
             };
             var moveItem = new MenuFlyoutItem
@@ -377,8 +382,6 @@ public static class TaskRowFactory
             onDeleted?.Invoke(task);
         };
         flyout.Items.Add(deleteItem);
-
-        return flyout;
     }
 
     public static bool IsInsideButtonBase(DependencyObject? source, DependencyObject stopAt)

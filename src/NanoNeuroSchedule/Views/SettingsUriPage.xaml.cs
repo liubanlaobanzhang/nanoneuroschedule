@@ -612,14 +612,7 @@ public sealed partial class SettingsUriPage : Page
         }
 
         var data = App.CurrentApp.DataService;
-        int savedCount = 0;
-        foreach (var token in tokens)
-        {
-            if (data.UpsertUriFolderAlias(token, targetFolderId))
-            {
-                savedCount++;
-            }
-        }
+        int savedCount = data.UpsertUriFolderAliases(tokens, targetFolderId);
 
         if (savedCount > 0)
         {
@@ -657,7 +650,8 @@ public sealed partial class SettingsUriPage : Page
             if (targetFile is null) return;
 
             var data = App.CurrentApp.DataService;
-            data.Save();
+            data.Save(notify: false, immediate: true);
+            data.FlushPendingSaves();
             File.Copy(data.StorageFilePath, targetFile.Path, overwrite: true);
             App.CurrentApp.MainWindow?.ShowBanner("已导出 JSON 备份", targetFile.Path, InfoBarSeverity.Success);
         }

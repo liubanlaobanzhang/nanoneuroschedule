@@ -1,15 +1,44 @@
 using System.Globalization;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Models;
 using Windows.System;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace NanoNeuroSchedule.Helpers;
 
 public static class Ui
 {
+    private const int MaxBrushCacheSize = 256;
+    private static readonly Dictionary<uint, SolidColorBrush> _brushCache = new();
+    private static readonly UISettings _uiSettings = new();
+
+    public static readonly SolidColorBrush TransparentBrush = new(Colors.Transparent);
+
+    public static bool AnimationsEnabled => _uiSettings.AnimationsEnabled;
+
+    public static SolidColorBrush Brush(Color color)
+    {
+        if (color.A == 0) return TransparentBrush;
+
+        uint key = ((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
+        if (_brushCache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var brush = new SolidColorBrush(color);
+        if (_brushCache.Count >= MaxBrushCacheSize)
+        {
+            _brushCache.Clear();
+        }
+        _brushCache[key] = brush;
+        return brush;
+    }
+
     public static readonly Color[] FolderPalette =
     [
         Color.FromArgb(255, 0x5B, 0x5B, 0xD6), // 0 Indigo
@@ -219,7 +248,7 @@ public static class Ui
         Width = size,
         Height = size,
         CornerRadius = new CornerRadius(size / 2.0),
-        Background = new SolidColorBrush(color),
+        Background = Brush(color),
         VerticalAlignment = VerticalAlignment.Center
     };
 

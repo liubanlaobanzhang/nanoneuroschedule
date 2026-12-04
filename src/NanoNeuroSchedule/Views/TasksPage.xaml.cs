@@ -101,10 +101,29 @@ public sealed partial class TasksPage : Page
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
 
-        int myDayCount = data.Store.Tasks.Count(t => !t.IsCompleted && t.IsAssignedToDate(today));
-        int importantCount = data.Store.Tasks.Count(t => !t.IsCompleted && t.IsImportant);
-        int allCount = data.Store.Tasks.Count(t => !t.IsCompleted);
-        int completedCount = data.Store.Tasks.Count(t => t.IsCompleted);
+        int myDayCount = 0;
+        int importantCount = 0;
+        int allCount = 0;
+        int completedCount = 0;
+        var folderPendingCounts = new Dictionary<Guid, int>();
+
+        foreach (var task in data.Store.Tasks)
+        {
+            if (task.IsCompleted)
+            {
+                completedCount++;
+                continue;
+            }
+
+            allCount++;
+            if (task.IsImportant) importantCount++;
+            if (task.IsAssignedToDate(today)) myDayCount++;
+            if (task.FolderId.HasValue)
+            {
+                folderPendingCounts[task.FolderId.Value] =
+                    folderPendingCounts.GetValueOrDefault(task.FolderId.Value) + 1;
+            }
+        }
 
         CountMyDayText.Text = myDayCount > 0 ? myDayCount.ToString() : string.Empty;
         CountImportantText.Text = importantCount > 0 ? importantCount.ToString() : string.Empty;
@@ -120,7 +139,7 @@ public sealed partial class TasksPage : Page
         FolderListPanel.Children.Clear();
         foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
         {
-            var pendingCount = data.Store.Tasks.Count(t => t.FolderId == folder.Id && !t.IsCompleted);
+            var pendingCount = folderPendingCounts.GetValueOrDefault(folder.Id);
             bool isSelected = _viewMode == SmartViewMode.Folder && _selectedFolderId == folder.Id;
 
             var grid = new Grid { ColumnSpacing = 10 };
@@ -249,7 +268,12 @@ public sealed partial class TasksPage : Page
     private MenuFlyout BuildFolderContextMenu(FolderItem folder)
     {
         var flyout = new MenuFlyout();
-        PopulateFolderMenu(flyout, folder);
+        var capturedFolder = folder;
+        flyout.Opening += (_, _) =>
+        {
+            flyout.Items.Clear();
+            PopulateFolderMenu(flyout, capturedFolder);
+        };
         return flyout;
     }
 
@@ -282,7 +306,7 @@ public sealed partial class TasksPage : Page
                 {
                     FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"],
                     Glyph = "\uE8FD",
-                    Foreground = new SolidColorBrush(Ui.FolderPalette[idx]),
+                    Foreground = Ui.Brush(Ui.FolderPalette[idx]),
                     FontSize = 13
                 }
             };
@@ -369,7 +393,7 @@ public sealed partial class TasksPage : Page
         else
         {
             QuickFolderDot.Visibility = Visibility.Visible;
-            QuickFolderDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
+            QuickFolderDot.Background = Ui.Brush(Ui.FolderColor(folder));
             QuickFolderLabel.Text = folder.Name;
             QuickFolderButton.Style = Ui.S("ChipAccentButtonStyle");
         }
@@ -414,7 +438,6 @@ public sealed partial class TasksPage : Page
         var today = DateOnly.FromDateTime(DateTime.Now);
         TaskListPanel.Children.Clear();
 
-//        HeaderColorDot.Visibility = Visibility.Collapsed;
         HeaderIcon.Visibility = Visibility.Visible;
         CurrentHeaderText.ClearValue(TextBlock.ForegroundProperty);
 
@@ -503,7 +526,7 @@ public sealed partial class TasksPage : Page
             HeaderIcon.Glyph = "\uE706";
             HeaderIcon.ClearValue(FrameworkElement.StyleProperty);
             HeaderIcon.FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"];
-            HeaderIcon.Foreground = new SolidColorBrush(Ui.FolderPalette[3]);
+            HeaderIcon.Foreground = Ui.Brush(Ui.FolderPalette[3]);
             HeaderIcon.FontSize = 22;
             CurrentHeaderText.Text = "我的一天";
 
@@ -534,10 +557,8 @@ public sealed partial class TasksPage : Page
         var folderColor = Ui.FolderColor(currentFolder);
 
         HeaderIcon.Visibility = Visibility.Collapsed;
-//        HeaderColorDot.Background = new SolidColorBrush(folderColor);
-//        HeaderColorDot.Visibility = Visibility.Visible;
         CurrentHeaderText.Text = folderName;
-        CurrentHeaderText.Foreground = new SolidColorBrush(folderColor);
+        CurrentHeaderText.Foreground = Ui.Brush(folderColor);
 
         var folderTasks = data.Store.Tasks.Where(t => t.FolderId == _selectedFolderId).ToList();
         var folderPending = ApplySearchAndSort(folderTasks.Where(t => !t.IsCompleted)).ToList();
@@ -1179,16 +1200,12 @@ public sealed partial class TasksPage : Page
             planned = new DateTimeOffset(DateTime.Now.Date);
         }
 
-        var created = App.CurrentApp.DataService.AddTask(
+        App.CurrentApp.DataService.AddTask(
             title: title,
             folderId: _quickAddFolderId,
             plannedDate: planned,
-            deadline: _quickAddDeadline);
-
-        if (_viewMode == SmartViewMode.Important)
-        {
-            App.CurrentApp.DataService.ToggleTaskImportant(created.Id);
-        }
+            deadline: _quickAddDeadline,
+            isImportant: _viewMode == SmartViewMode.Important);
 
         QuickAddTitleBox.Text = string.Empty;
         QuickFolderTabHint.Visibility = Visibility.Collapsed;

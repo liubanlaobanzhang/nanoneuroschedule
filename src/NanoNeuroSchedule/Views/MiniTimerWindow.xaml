@@ -10,7 +10,10 @@
         Background="Transparent"
         Padding="12,10,10,10"
         ColumnSpacing="10"
-        PointerPressed="MiniRootGrid_PointerPressed">
+        PointerPressed="MiniRootGrid_PointerPressed"
+        PointerMoved="MiniRootGrid_PointerMoved"
+        PointerReleased="MiniRootGrid_PointerReleased"
+        PointerCaptureLost="MiniRootGrid_PointerCaptureLost">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />

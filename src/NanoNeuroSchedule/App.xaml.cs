@@ -18,7 +18,10 @@ public partial class App : Application
 
     public MainWindow? MainWindow { get; private set; }
     private MiniTimerWindow? _miniTimerWindow;
+    private TrayMenuWindow? _trayMenuWindow;
     private DispatcherQueue? _uiDispatcher;
+    private bool _isExiting;
+    private string _lastTrayTooltip = string.Empty;
 
     private static readonly object PendingUriLock = new();
     private static readonly Queue<string> PendingProtocolUris = new();
@@ -47,7 +50,13 @@ public partial class App : Application
 
         MainWindow = new MainWindow();
         MainWindow.Activate();
-        TrayIconService.Show(BuildTrayTooltip());
+        _lastTrayTooltip = BuildTrayTooltip();
+        TrayIconService.Show(_lastTrayTooltip);
+
+        if (DataService.Store.FocusSettings.AlwaysOnTopMini)
+        {
+            SetMiniTimerVisible(true);
+        }
 
         if (!string.IsNullOrWhiteSpace(Program.StartupProtocolUri))
         {
@@ -78,27 +87,66 @@ public partial class App : Application
 
     private void WireTrayEvents()
     {
-        TrayIconService.MenuStateProvider = () => (FocusTimerService.IsRunning, IsMiniTimerVisible);
         TrayIconService.RestoreRequested += (_, _) => _uiDispatcher?.TryEnqueue(RestoreFromTray);
-        TrayIconService.TogglePauseRequested += (_, _) => _uiDispatcher?.TryEnqueue(() =>
-        {
-            if (FocusTimerService.IsForcedFullscreenLocked)
-            {
-                RestoreFromTray();
-                return;
-            }
+        TrayIconService.ContextMenuRequested += (_, pos) => _uiDispatcher?.TryEnqueue(() => ShowTrayContextMenu(pos.X, pos.Y));
+    }
 
-            FocusTimerService.ToggleStartPause();
-        });
-        TrayIconService.ToggleTopMostRequested += (_, _) => _uiDispatcher?.TryEnqueue(ToggleMiniTimerWindow);
-        TrayIconService.ExitRequested += (_, _) => _uiDispatcher?.TryEnqueue(ExitApplication);
+    private void ShowTrayContextMenu(int cursorPhysX, int cursorPhysY)
+    {
+        if (_isExiting) return;
+
+        if (_trayMenuWindow is null)
+        {
+            _trayMenuWindow = new TrayMenuWindow();
+            _trayMenuWindow.RestoreRequested += (_, _) => RestoreFromTray();
+            _trayMenuWindow.ToggleFocusRequested += (_, _) =>
+            {
+                if (FocusTimerService.IsForcedFullscreenLocked)
+                {
+                    RestoreFromTray();
+                    return;
+                }
+                FocusTimerService.ToggleStartPause();
+            };
+            _trayMenuWindow.ToggleMiniRequested += (_, _) => ToggleMiniTimerWindow();
+            _trayMenuWindow.ExitRequested += (_, _) => ExitApplication();
+            _trayMenuWindow.Closed += (_, _) => _trayMenuWindow = null;
+        }
+
+        var timer = FocusTimerService;
+        bool isPausedMidSession = !timer.IsRunning &&
+                                  timer.Remaining < timer.TotalDuration &&
+                                  timer.Remaining > TimeSpan.Zero;
+        string phaseLabel = timer.Phase switch
+        {
+            PomodoroPhase.Work => timer.IsRunning ? "专注中" : "已暂停",
+            PomodoroPhase.ShortBreak => timer.IsRunning ? "短休息" : "短休息 · 暂停",
+            PomodoroPhase.LongBreak => timer.IsRunning ? "长休息" : "长休息 · 暂停",
+            _ => "专注"
+        };
+        string summary = $"{timer.FormattedRemaining} · {phaseLabel}";
+
+        _trayMenuWindow.ShowAt(
+            cursorPhysX,
+            cursorPhysY,
+            isFocusing: timer.IsRunning,
+            isPausedMidSession: isPausedMidSession,
+            isWorkPhase: timer.Phase == PomodoroPhase.Work,
+            statusSummary: summary,
+            taskTitle: timer.CurrentFocusTask?.Title,
+            isMiniVisible: IsMiniTimerVisible);
     }
 
     private void OnFocusTimerStateChanged(object? sender, EventArgs e)
     {
         if (TrayIconService.IsVisible)
         {
-            TrayIconService.UpdateTooltip(BuildTrayTooltip());
+            var tip = BuildTrayTooltip();
+            if (!string.Equals(tip, _lastTrayTooltip, StringComparison.Ordinal))
+            {
+                _lastTrayTooltip = tip;
+                TrayIconService.UpdateTooltip(tip);
+            }
         }
     }
 
@@ -116,11 +164,13 @@ public partial class App : Application
     public void SyncMiniTimerTheme()
     {
         _miniTimerWindow?.ApplyTheme(DataService.Store.AppTheme);
+        _trayMenuWindow?.ApplyTheme(DataService.Store.AppTheme);
     }
 
     public void SyncMiniTimerFont()
     {
         _miniTimerWindow?.ApplyFont(DataService.Store.CustomFontFamily);
+        _trayMenuWindow?.ApplyFont(DataService.Store.CustomFontFamily);
     }
 
     public void MinimizeToTray()
@@ -148,20 +198,29 @@ public partial class App : Application
                 _miniTimerWindow.Closed += (_, _) =>
                 {
                     _miniTimerWindow = null;
-                    DataService.Store.FocusSettings.AlwaysOnTopMini = false;
-                    DataService.Save();
+                    if (!_isExiting && DataService.Store.FocusSettings.AlwaysOnTopMini)
+                    {
+                        DataService.Store.FocusSettings.AlwaysOnTopMini = false;
+                        DataService.Save(notify: false);
+                    }
                 };
             }
             _miniTimerWindow.Activate();
-            DataService.Store.FocusSettings.AlwaysOnTopMini = true;
-            DataService.Save();
+            if (!DataService.Store.FocusSettings.AlwaysOnTopMini)
+            {
+                DataService.Store.FocusSettings.AlwaysOnTopMini = true;
+                DataService.Save(notify: false);
+            }
         }
         else if (_miniTimerWindow is not null)
         {
             _miniTimerWindow.Close();
             _miniTimerWindow = null;
-            DataService.Store.FocusSettings.AlwaysOnTopMini = false;
-            DataService.Save();
+            if (DataService.Store.FocusSettings.AlwaysOnTopMini)
+            {
+                DataService.Store.FocusSettings.AlwaysOnTopMini = false;
+                DataService.Save(notify: false);
+            }
         }
     }
 
@@ -175,6 +234,11 @@ public partial class App : Application
             return;
         }
 
+        _isExiting = true;
+        FocusTimerService.PersistSessionState(immediate: true);
+        DataService.FlushPendingSaves();
+
+        _trayMenuWindow?.Close();
         _miniTimerWindow?.Close();
         TrayIconService.Dispose();
         SoundService.Dispose();

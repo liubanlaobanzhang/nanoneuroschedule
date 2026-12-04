@@ -18,6 +18,7 @@ public static class FontHelper
 
     private static readonly Dictionary<string, FontFamily> _fontFamilyCache = new(StringComparer.OrdinalIgnoreCase);
     private static List<string>? _cachedFonts;
+    private static bool _hasAppliedCustomFont;
 
     public static FontFamily CreateSafeFontFamily(string? fontSource, string fallbackSource = DefaultUiFontSource)
     {
@@ -140,22 +141,36 @@ public static class FontHelper
     public static void ApplyCurrentFontTo(DependencyObject root)
     {
         var fontName = App.CurrentApp.DataService.Store.CustomFontFamily;
+        if (string.IsNullOrWhiteSpace(fontName) && !_hasAppliedCustomFont)
+        {
+            return;
+        }
+
         var uiFont = CreateSafeFontFamily(fontName, DefaultUiFontSource);
         var displayFont = CreateSafeFontFamily(fontName, DefaultDisplayFontSource);
         if (root is Control ctrl)
         {
             var currentSrc = ctrl.FontFamily?.Source ?? string.Empty;
-            if (!IsMonoOrIconFont(currentSrc))
+            if (!IsMonoOrIconFont(currentSrc) && !ReferenceEquals(ctrl.FontFamily, uiFont))
             {
                 ctrl.FontFamily = uiFont;
             }
         }
-        ApplyFontToTree(root, uiFont, displayFont);
+        ApplyFontToTree(root, uiFont, displayFont, !string.IsNullOrWhiteSpace(fontName));
     }
 
-    public static void ApplyFontToTree(DependencyObject root, FontFamily uiFont, FontFamily displayFont)
+    public static void ApplyFontToTree(DependencyObject root, FontFamily uiFont, FontFamily displayFont, bool isCustomFont = true)
     {
         if (root is null) return;
+        if (isCustomFont)
+        {
+            _hasAppliedCustomFont = true;
+        }
+        else if (!_hasAppliedCustomFont)
+        {
+            return;
+        }
+
         ApplyFontRecursive(root, uiFont, displayFont, new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance));
     }
 
@@ -182,13 +197,17 @@ public static class FontHelper
             var currentSrc = tb.FontFamily?.Source ?? string.Empty;
             if (!IsMonoOrIconFont(currentSrc))
             {
-                tb.FontFamily = tb.FontSize >= 24 ? displayFont : uiFont;
+                var targetFont = tb.FontSize >= 24 ? displayFont : uiFont;
+                if (!ReferenceEquals(tb.FontFamily, targetFont))
+                {
+                    tb.FontFamily = targetFont;
+                }
             }
         }
         else if (root is Control ctrl)
         {
             var currentSrc = ctrl.FontFamily?.Source ?? string.Empty;
-            if (!IsMonoOrIconFont(currentSrc))
+            if (!IsMonoOrIconFont(currentSrc) && !ReferenceEquals(ctrl.FontFamily, uiFont))
             {
                 ctrl.FontFamily = uiFont;
             }

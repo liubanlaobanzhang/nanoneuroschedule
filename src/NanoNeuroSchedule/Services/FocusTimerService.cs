@@ -17,6 +17,7 @@ public sealed class FocusTimerService
     private readonly DataService _dataService;
     private readonly DispatcherQueue _dispatcherQueue;
     private readonly DispatcherQueueTimer _timer;
+    private int _ticksSinceLastCheckpoint;
 
     public PomodoroPhase Phase { get; private set; } = PomodoroPhase.Work;
     public PomodoroPhase LastCompletedPhase { get; private set; } = PomodoroPhase.Work;
@@ -36,14 +37,73 @@ public sealed class FocusTimerService
         _dataService = dataService;
         _dispatcherQueue = dispatcherQueue;
 
-        CurrentFocusTaskId = _dataService.Store.FocusSettings.LastFocusTaskId;
-        var initialMinutes = Math.Clamp(_dataService.Store.FocusSettings.WorkMinutes, 1, 240);
-        TotalDuration = TimeSpan.FromMinutes(initialMinutes);
-        Remaining = TotalDuration;
+        var settings = _dataService.Store.FocusSettings;
+        var todayKey = TodayDateKey();
+        bool needsSilentSave = false;
+
+        if (settings.LastFocusTaskId.HasValue && _dataService.GetTaskById(settings.LastFocusTaskId.Value) is not null)
+        {
+            CurrentFocusTaskId = settings.LastFocusTaskId;
+        }
+        else if (settings.LastFocusTaskId.HasValue)
+        {
+            CurrentFocusTaskId = null;
+            settings.LastFocusTaskId = null;
+            needsSilentSave = true;
+        }
+
+        if (string.Equals(settings.CompletedPomodorosDate, todayKey, StringComparison.Ordinal))
+        {
+            CompletedPomodorosToday = Math.Max(0, settings.CompletedPomodorosToday);
+        }
+        else
+        {
+            CompletedPomodorosToday = 0;
+            settings.CompletedPomodorosDate = todayKey;
+            settings.CompletedPomodorosToday = 0;
+            needsSilentSave = true;
+        }
+
+        Phase = Enum.TryParse<PomodoroPhase>(settings.SavedPhase, ignoreCase: true, out var savedPhase)
+            ? savedPhase
+            : PomodoroPhase.Work;
+
+        if (settings.HasSavedSession &&
+            settings.SavedTotalSeconds >= 60 &&
+            settings.SavedRemainingSeconds > 0 &&
+            settings.SavedRemainingSeconds <= settings.SavedTotalSeconds)
+        {
+            TotalDuration = TimeSpan.FromSeconds(settings.SavedTotalSeconds);
+            Remaining = TimeSpan.FromSeconds(settings.SavedRemainingSeconds);
+        }
+        else
+        {
+            TotalDuration = TimeSpan.FromMinutes(GetConfiguredMinutes(Phase));
+            Remaining = TotalDuration;
+        }
+
+        if (needsSilentSave)
+        {
+            _dataService.Save(notify: false);
+        }
 
         _timer = _dispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(1);
         _timer.Tick += OnTimerTick;
+    }
+
+    private static string TodayDateKey() => DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
+
+    private int GetConfiguredMinutes(PomodoroPhase phase)
+    {
+        var s = _dataService.Store.FocusSettings;
+        return phase switch
+        {
+            PomodoroPhase.Work => Math.Clamp(s.WorkMinutes, 1, 240),
+            PomodoroPhase.ShortBreak => Math.Clamp(s.ShortBreakMinutes, 1, 60),
+            PomodoroPhase.LongBreak => Math.Clamp(s.LongBreakMinutes, 1, 90),
+            _ => 25
+        };
     }
 
     public TaskItem? CurrentFocusTask => _dataService.GetTaskById(CurrentFocusTaskId);
@@ -58,11 +118,41 @@ public sealed class FocusTimerService
             ? 0
             : Math.Clamp((1.0 - (Remaining.TotalSeconds / TotalDuration.TotalSeconds)) * 100.0, 0, 100);
 
+    public void CheckDateRollover()
+    {
+        var todayKey = TodayDateKey();
+        var settings = _dataService.Store.FocusSettings;
+        if (string.Equals(settings.CompletedPomodorosDate, todayKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        CompletedPomodorosToday = 0;
+        PersistSessionState();
+        RaiseStateChanged();
+    }
+
+    public void PersistSessionState(bool immediate = false)
+    {
+        var settings = _dataService.Store.FocusSettings;
+        int totalSeconds = Math.Max(60, (int)Math.Round(TotalDuration.TotalSeconds));
+        int remainingSeconds = Math.Clamp((int)Math.Round(Remaining.TotalSeconds), 0, totalSeconds);
+
+        settings.LastFocusTaskId = CurrentFocusTaskId;
+        settings.CompletedPomodorosDate = TodayDateKey();
+        settings.CompletedPomodorosToday = CompletedPomodorosToday;
+        settings.SavedPhase = Phase.ToString();
+        settings.SavedTotalSeconds = totalSeconds;
+        settings.SavedRemainingSeconds = remainingSeconds;
+        settings.HasSavedSession = true;
+
+        _dataService.Save(notify: false, immediate: immediate);
+    }
+
     public void SetFocusTask(Guid? taskId)
     {
         CurrentFocusTaskId = taskId;
-        _dataService.Store.FocusSettings.LastFocusTaskId = taskId;
-        _dataService.Save();
+        PersistSessionState();
         RaiseStateChanged();
     }
 
@@ -72,14 +162,15 @@ public sealed class FocusTimerService
         settings.WorkMinutes = Math.Clamp(workMinutes, 1, 240);
         settings.ShortBreakMinutes = Math.Clamp(shortBreakMinutes, 1, 60);
         settings.LongBreakMinutes = Math.Clamp(longBreakMinutes, 1, 90);
-        _dataService.Save();
 
         if (!IsRunning)
         {
             ApplyPhaseDuration(Phase);
+            PersistSessionState();
         }
         else
         {
+            PersistSessionState();
             RaiseStateChanged();
         }
     }
@@ -90,6 +181,7 @@ public sealed class FocusTimerService
         StopInternal();
         Phase = phase;
         ApplyPhaseDuration(phase);
+        PersistSessionState();
     }
 
     public void SetCustomMinutesForCurrentPhase(int minutes)
@@ -103,9 +195,9 @@ public sealed class FocusTimerService
         if (Phase == PomodoroPhase.Work)
         {
             _dataService.Store.FocusSettings.WorkMinutes = clamped;
-            _dataService.Save();
         }
 
+        PersistSessionState();
         RaiseStateChanged();
     }
 
@@ -119,6 +211,7 @@ public sealed class FocusTimerService
         var useForcedFullscreen = enableForcedFullscreenOverride
             ?? (Phase == PomodoroPhase.Work && _dataService.Store.FocusSettings.EnableForcedFullscreen);
         IsRunning = true;
+        _ticksSinceLastCheckpoint = 0;
         _timer.Start();
 
         if (useForcedFullscreen && !IsForcedFullscreenLocked)
@@ -127,6 +220,7 @@ public sealed class FocusTimerService
             ForcedFullscreenLockChanged?.Invoke(this, true);
         }
 
+        PersistSessionState();
         RaiseStateChanged();
     }
 
@@ -135,6 +229,7 @@ public sealed class FocusTimerService
         if (!IsRunning) return;
         IsRunning = false;
         _timer.Stop();
+        PersistSessionState();
         RaiseStateChanged();
     }
 
@@ -149,6 +244,7 @@ public sealed class FocusTimerService
         if (IsForcedFullscreenLocked) return;
         StopInternal();
         ApplyPhaseDuration(Phase);
+        PersistSessionState();
     }
 
     public void UnlockForcedFullscreen()
@@ -162,20 +258,13 @@ public sealed class FocusTimerService
     private void StopInternal()
     {
         IsRunning = false;
+        _ticksSinceLastCheckpoint = 0;
         _timer.Stop();
     }
 
     private void ApplyPhaseDuration(PomodoroPhase phase)
     {
-        var s = _dataService.Store.FocusSettings;
-        var mins = phase switch
-        {
-            PomodoroPhase.Work => Math.Clamp(s.WorkMinutes, 1, 240),
-            PomodoroPhase.ShortBreak => Math.Clamp(s.ShortBreakMinutes, 1, 60),
-            PomodoroPhase.LongBreak => Math.Clamp(s.LongBreakMinutes, 1, 90),
-            _ => 25
-        };
-
+        var mins = GetConfiguredMinutes(phase);
         TotalDuration = TimeSpan.FromMinutes(mins);
         Remaining = TotalDuration;
         RaiseStateChanged();
@@ -196,7 +285,10 @@ public sealed class FocusTimerService
         if (Remaining <= TimeSpan.Zero)
         {
             IsRunning = false;
+            _ticksSinceLastCheckpoint = 0;
             _timer.Stop();
+
+            CheckDateRollover();
 
             var finishedPhase = Phase;
             LastCompletedPhase = finishedPhase;
@@ -221,10 +313,17 @@ public sealed class FocusTimerService
             {
                 IsRunning = true;
                 _timer.Start();
+                PersistSessionState();
                 RaiseStateChanged();
             }
             PhaseCompleted?.Invoke(this, EventArgs.Empty);
             return;
+        }
+
+        if (++_ticksSinceLastCheckpoint >= 30)
+        {
+            _ticksSinceLastCheckpoint = 0;
+            PersistSessionState();
         }
 
         RaiseStateChanged();

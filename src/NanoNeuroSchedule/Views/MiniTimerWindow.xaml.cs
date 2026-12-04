@@ -7,19 +7,29 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Services;
+using Windows.Graphics;
 
 namespace NanoNeuroSchedule.Views;
 
 public sealed partial class MiniTimerWindow : Window
 {
-    private const uint WM_NCLBUTTONDOWN = 0x00A1;
-    private const int HTCAPTION = 2;
+    private PomodoroPhase? _lastPhase;
+    private bool? _lastIsRunning;
+    private bool _isDragging;
+    private uint _dragPointerId;
+    private POINT _dragStartCursor;
+    private PointInt32 _dragStartWindowPos;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 
     [DllImport("user32.dll")]
-    private static extern bool ReleaseCapture();
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out POINT lpPoint);
 
     public MiniTimerWindow()
     {
@@ -72,9 +82,13 @@ public sealed partial class MiniTimerWindow : Window
         var timer = App.CurrentApp.FocusTimerService;
         MiniTimeText.Text = timer.FormattedRemaining;
         MiniProgressRing.Value = timer.ProgressPercent;
-        MiniProgressRing.Style = Ui.S(timer.Phase == PomodoroPhase.Work
-            ? "FocusProgressRingStyle"
-            : "BreakProgressRingStyle");
+        if (_lastPhase != timer.Phase)
+        {
+            MiniProgressRing.Style = Ui.S(timer.Phase == PomodoroPhase.Work
+                ? "FocusProgressRingStyle"
+                : "BreakProgressRingStyle");
+            _lastPhase = timer.Phase;
+        }
 
         MiniPhaseText.Text = timer.Phase switch
         {
@@ -87,18 +101,69 @@ public sealed partial class MiniTimerWindow : Window
         };
 
         MiniTaskTitleText.Text = timer.CurrentFocusTask?.Title ?? "未指定专注项目";
-        MiniStartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
-        ToolTipService.SetToolTip(MiniStartPauseButton, timer.IsRunning ? "暂停" : "开始");
+        if (_lastIsRunning != timer.IsRunning)
+        {
+            MiniStartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
+            ToolTipService.SetToolTip(MiniStartPauseButton, timer.IsRunning ? "暂停" : "开始");
+            _lastIsRunning = timer.IsRunning;
+        }
     }
 
     private void MiniRootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (TaskRowFactory.IsInsideButtonBase(e.OriginalSource as DependencyObject, MiniRootGrid)) return;
         var point = e.GetCurrentPoint(MiniRootGrid);
-        if (point.Properties.IsLeftButtonPressed)
+        if (!point.Properties.IsLeftButtonPressed) return;
+        if (!GetCursorPos(out _dragStartCursor)) return;
+
+        _dragStartWindowPos = WindowHelper.GetAppWindow(this).Position;
+        _dragPointerId = e.Pointer.PointerId;
+        _isDragging = MiniRootGrid.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void MiniRootGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_isDragging || e.Pointer.PointerId != _dragPointerId) return;
+
+        var point = e.GetCurrentPoint(MiniRootGrid);
+        if (!point.Properties.IsLeftButtonPressed)
         {
-            ReleaseCapture();
-            SendMessage(WindowHelper.GetWindowHandle(this), WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+            EndDrag(e.Pointer);
+            return;
+        }
+
+        if (!GetCursorPos(out var currentCursor)) return;
+        int targetX = _dragStartWindowPos.X + (currentCursor.X - _dragStartCursor.X);
+        int targetY = _dragStartWindowPos.Y + (currentCursor.Y - _dragStartCursor.Y);
+        WindowHelper.GetAppWindow(this).Move(new PointInt32(targetX, targetY));
+        e.Handled = true;
+    }
+
+    private void MiniRootGrid_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_isDragging || e.Pointer.PointerId != _dragPointerId) return;
+        EndDrag(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void MiniRootGrid_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        if (_isDragging && e.Pointer.PointerId == _dragPointerId)
+        {
+            _isDragging = false;
+        }
+    }
+
+    private void EndDrag(Pointer pointer)
+    {
+        _isDragging = false;
+        try
+        {
+            MiniRootGrid.ReleasePointerCapture(pointer);
+        }
+        catch
+        {
         }
     }
 

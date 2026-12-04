@@ -24,6 +24,10 @@ public sealed partial class MainWindow : Window
     private readonly FocusKeyboardBlocker _keyboardBlocker = new();
     private readonly SemaphoreSlim _uriDialogGate = new(1, 1);
     private DateOnly _lastKnownDate = DateOnly.FromDateTime(DateTime.Now);
+    private bool _resourcesCleanedUp;
+    private string _lastOverdueText = string.Empty;
+    private string _lastImminentText = string.Empty;
+    private bool? _lastCapsuleIsWork;
 
     public Guid? ActiveDetailTaskId => GlobalDetailOverlay.Visibility == Visibility.Visible
         ? GlobalDetailDrawer.CurrentTaskId
@@ -63,18 +67,12 @@ public sealed partial class MainWindow : Window
         _imminentDdlTimer.Tick += (_, _) =>
         {
             CheckDateRollover();
-            UpdateImminentDdlCapsule();
+            UpdateDeadlineCapsules();
         };
 
         Activated += (_, _) => CheckDateRollover();
 
-        Closed += (_, _) =>
-        {
-            _lockClockTimer.Stop();
-            _imminentDdlTimer.Stop();
-            App.CurrentApp.DataService.DataChanged -= OnDataServiceChangedForTitleBar;
-            _keyboardBlocker.Dispose();
-        };
+        Closed += (_, _) => CleanupResources();
 
         RootContainer.Loaded += (_, _) =>
         {
@@ -82,7 +80,7 @@ public sealed partial class MainWindow : Window
             ApplyFont(App.CurrentApp.DataService.Store.CustomFontFamily);
             UpdateTitleBarMetrics();
             UpdateTimerCapsule();
-            UpdateImminentDdlCapsule();
+            UpdateDeadlineCapsules();
             _imminentDdlTimer.Start();
         };
         ContentFrame.Navigated += (_, _) => ApplyCurrentFontToFrame();
@@ -92,6 +90,7 @@ public sealed partial class MainWindow : Window
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarMetrics();
         TitleTimerCapsuleButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        TitleOverdueDdlButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         TitleImminentDdlButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         App.CurrentApp.DataService.DataChanged += OnDataServiceChangedForTitleBar;
 
@@ -101,7 +100,6 @@ public sealed partial class MainWindow : Window
         timer.PhaseCompleted += OnFocusPhaseCompleted;
 
         RootNavView.SelectedItem = RootNavView.MenuItems[0];
-        NavigateToTag("tasks");
     }
 
     private Storyboard? _detailDrawerStoryboard;
@@ -299,6 +297,7 @@ public sealed partial class MainWindow : Window
                     (int)Math.Ceiling(bounds.Height * scale)));
             }
 
+            AddButtonRect(TitleOverdueDdlButton);
             AddButtonRect(TitleImminentDdlButton);
             AddButtonRect(TitleTimerCapsuleButton);
 
@@ -321,6 +320,25 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
+    private void CleanupResources()
+    {
+        if (_resourcesCleanedUp) return;
+        _resourcesCleanedUp = true;
+
+        _toastTimer.Stop();
+        _lockClockTimer.Stop();
+        _imminentDdlTimer.Stop();
+
+        App.CurrentApp.DataService.DataChanged -= OnDataServiceChangedForTitleBar;
+
+        var timer = App.CurrentApp.FocusTimerService;
+        timer.StateChanged -= OnFocusTimerStateChanged;
+        timer.ForcedFullscreenLockChanged -= OnForcedFullscreenLockChanged;
+        timer.PhaseCompleted -= OnFocusPhaseCompleted;
+
+        _keyboardBlocker.Dispose();
+    }
+
     private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (!_allowForcedClose)
@@ -336,10 +354,9 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        _lockClockTimer.Stop();
-        _imminentDdlTimer.Stop();
-        App.CurrentApp.DataService.DataChanged -= OnDataServiceChangedForTitleBar;
-        _keyboardBlocker.Dispose();
+        App.CurrentApp.FocusTimerService.PersistSessionState(immediate: true);
+        App.CurrentApp.DataService.FlushPendingSaves();
+        CleanupResources();
         App.CurrentApp.TrayIconService.Dispose();
         App.CurrentApp.SoundService.Dispose();
     }
@@ -412,7 +429,13 @@ public sealed partial class MainWindow : Window
             RootNavView.IsPaneOpen = false;
         }
 
+        if (ContentFrame.CurrentSourcePageType == targetType && parameter is null)
+        {
+            return;
+        }
+
         ContentFrame.Navigate(targetType, parameter, new EntranceNavigationTransitionInfo());
+        ContentFrame.BackStack.Clear();
     }
 
     public void NavigateToFocusWithTask(Guid taskId)
@@ -815,9 +838,9 @@ public sealed partial class MainWindow : Window
 
     private static Border BuildRawUriBox(string rawUri) => new()
     {
+        Style = Ui.S("ChipBorderStyle"),
         CornerRadius = new CornerRadius(6),
         Padding = new Thickness(10, 8, 10, 8),
-        Background = Application.Current.Resources["SubtleFillColorSecondaryBrush"] as Brush,
         Child = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(rawUri) ? "(空 URI)" : rawUri.Trim(),
@@ -948,6 +971,7 @@ public sealed partial class MainWindow : Window
             if (ContentFrame.CurrentSourcePageType != typeof(SettingsUriPage))
             {
                 ContentFrame.Navigate(typeof(SettingsUriPage), null, new EntranceNavigationTransitionInfo());
+                ContentFrame.BackStack.Clear();
             }
             return;
         }
@@ -966,6 +990,7 @@ public sealed partial class MainWindow : Window
             if (expected is not null && ContentFrame.CurrentSourcePageType != expected)
             {
                 ContentFrame.Navigate(expected, null, new EntranceNavigationTransitionInfo());
+                ContentFrame.BackStack.Clear();
             }
         }
     }
@@ -981,7 +1006,8 @@ public sealed partial class MainWindow : Window
         if (today == _lastKnownDate) return;
 
         _lastKnownDate = today;
-        UpdateImminentDdlCapsule();
+        App.CurrentApp.FocusTimerService.CheckDateRollover();
+        UpdateDeadlineCapsules();
 
         if (GlobalDetailOverlay.Visibility == Visibility.Visible && ActiveDetailTaskId.HasValue)
         {
@@ -1002,9 +1028,13 @@ public sealed partial class MainWindow : Window
         if (show)
         {
             bool isWork = timer.Phase == PomodoroPhase.Work;
-            TitleTimerCapsuleBorder.Style = Ui.S(isWork ? "FocusCapsuleStyle" : "BreakCapsuleStyle");
-            TitleTimerIcon.Style = Ui.S(isWork ? "IconFocusStyle" : "IconSuccessStyle");
-            TitleTimerText.Style = Ui.S(isWork ? "TitleTimerFocusTextStyle" : "TitleTimerBreakTextStyle");
+            if (_lastCapsuleIsWork != isWork)
+            {
+                TitleTimerCapsuleBorder.Style = Ui.S(isWork ? "FocusCapsuleStyle" : "BreakCapsuleStyle");
+                TitleTimerIcon.Style = Ui.S(isWork ? "IconFocusStyle" : "IconSuccessStyle");
+                TitleTimerText.Style = Ui.S(isWork ? "TitleTimerFocusTextStyle" : "TitleTimerBreakTextStyle");
+                _lastCapsuleIsWork = isWork;
+            }
 
             TitleTimerText.Text = timer.FormattedRemaining;
             TitleTimerStateText.Text = "已暂停";
@@ -1019,58 +1049,118 @@ public sealed partial class MainWindow : Window
 
     private void OnDataServiceChangedForTitleBar(object? sender, EventArgs e)
     {
-        DispatcherQueue.TryEnqueue(UpdateImminentDdlCapsule);
+        DispatcherQueue.TryEnqueue(UpdateDeadlineCapsules);
     }
 
-    private static List<TaskItem> GetImminentDeadlineTasks()
+    private static (List<TaskItem> Overdue, List<TaskItem> Imminent) GetDeadlineAlertTasks()
     {
         var now = DateTimeOffset.Now;
         var threshold = TimeSpan.FromHours(2.5);
-        return App.CurrentApp.DataService.Store.Tasks
-            .Where(t => !t.IsCompleted && t.Deadline.HasValue)
-            .Where(t =>
-            {
-                var rem = t.Deadline!.Value - now;
-                return rem > TimeSpan.Zero && rem <= threshold;
-            })
-            .OrderBy(t => t.Deadline!.Value)
-            .ToList();
-    }
+        var overdue = new List<TaskItem>();
+        var imminent = new List<TaskItem>();
 
-    private void UpdateImminentDdlCapsule()
-    {
-        var tasks = GetImminentDeadlineTasks();
-        bool show = tasks.Count > 0 && !App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked;
-
-        var prevVis = TitleImminentDdlButton.Visibility;
-        TitleImminentDdlButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (show)
+        foreach (var task in App.CurrentApp.DataService.Store.Tasks)
         {
-            TitleImminentDdlText.Text = $"{tasks.Count} 个任务即将截止";
+            if (task.IsCompleted || !task.Deadline.HasValue) continue;
+            var rem = task.Deadline.Value - now;
+            if (rem <= TimeSpan.Zero)
+            {
+                overdue.Add(task);
+            }
+            else if (rem <= threshold)
+            {
+                imminent.Add(task);
+            }
         }
 
-        if (prevVis != TitleImminentDdlButton.Visibility)
+        overdue.Sort((a, b) => a.Deadline!.Value.CompareTo(b.Deadline!.Value));
+        imminent.Sort((a, b) => a.Deadline!.Value.CompareTo(b.Deadline!.Value));
+        return (overdue, imminent);
+    }
+
+    private void UpdateDeadlineCapsules()
+    {
+        var (overdue, imminent) = GetDeadlineAlertTasks();
+        bool locked = App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked;
+
+        bool showOverdue = overdue.Count > 0 && !locked;
+        bool showImminent = imminent.Count > 0 && !locked;
+
+        var prevOverdueVis = TitleOverdueDdlButton.Visibility;
+        var prevImminentVis = TitleImminentDdlButton.Visibility;
+
+        TitleOverdueDdlButton.Visibility = showOverdue ? Visibility.Visible : Visibility.Collapsed;
+        TitleImminentDdlButton.Visibility = showImminent ? Visibility.Visible : Visibility.Collapsed;
+
+        var overdueText = showOverdue ? $"{overdue.Count} 个任务已逾期" : string.Empty;
+        var imminentText = showImminent ? $"{imminent.Count} 个任务即将截止" : string.Empty;
+
+        bool changed = prevOverdueVis != TitleOverdueDdlButton.Visibility ||
+                       prevImminentVis != TitleImminentDdlButton.Visibility ||
+                       !string.Equals(_lastOverdueText, overdueText, StringComparison.Ordinal) ||
+                       !string.Equals(_lastImminentText, imminentText, StringComparison.Ordinal);
+
+        if (showOverdue)
+        {
+            TitleOverdueDdlText.Text = overdueText;
+        }
+        if (showImminent)
+        {
+            TitleImminentDdlText.Text = imminentText;
+        }
+
+        _lastOverdueText = overdueText;
+        _lastImminentText = imminentText;
+
+        if (changed)
         {
             DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
         }
     }
 
+    private void OverdueDdlFlyout_Opening(object? sender, object e)
+    {
+        var (overdue, _) = GetDeadlineAlertTasks();
+        PopulateDeadlineAlertFlyout(
+            OverdueDdlListPanel,
+            OverdueDdlFlyout,
+            overdue,
+            "当前没有已逾期的任务",
+            isOverdue: true);
+    }
+
     private void ImminentDdlFlyout_Opening(object? sender, object e)
     {
-        ImminentDdlListPanel.Children.Clear();
+        var (_, imminent) = GetDeadlineAlertTasks();
+        PopulateDeadlineAlertFlyout(
+            ImminentDdlListPanel,
+            ImminentDdlFlyout,
+            imminent,
+            "当前没有 2.5 小时内截止的任务",
+            isOverdue: false);
+    }
+
+    private void PopulateDeadlineAlertFlyout(
+        StackPanel listPanel,
+        Flyout flyout,
+        List<TaskItem> tasks,
+        string emptyText,
+        bool isOverdue)
+    {
+        listPanel.Children.Clear();
         var data = App.CurrentApp.DataService;
-        var tasks = GetImminentDeadlineTasks();
         if (tasks.Count == 0)
         {
-            ImminentDdlListPanel.Children.Add(new TextBlock
+            listPanel.Children.Add(new TextBlock
             {
-                Text = "当前没有 2.5 小时内截止的任务",
+                Text = emptyText,
                 Style = Ui.S("MetaTextStyle")
             });
-            UpdateImminentDdlCapsule();
+            UpdateDeadlineCapsules();
             return;
         }
 
+        string metaStyle = isOverdue ? "MetaDangerTextStyle" : "MetaWarningTextStyle";
         foreach (var task in tasks)
         {
             var capturedId = task.Id;
@@ -1091,13 +1181,16 @@ public sealed partial class MainWindow : Window
                 FontSize = 13
             });
 
+            var timeText = isOverdue
+                ? $"截止 {Ui.RelativeDateTimeText(ddl)}"
+                : $"截止 {ddl.ToLocalTime():HH:mm}";
             var metaLine = folder is not null
-                ? $"{folder.Name} · 截止 {ddl.ToLocalTime():HH:mm} · {Ui.RemainingDescription(task)}"
-                : $"截止 {ddl.ToLocalTime():HH:mm} · {Ui.RemainingDescription(task)}";
+                ? $"{folder.Name} · {timeText} · {Ui.RemainingDescription(task)}"
+                : $"{timeText} · {Ui.RemainingDescription(task)}";
             textStack.Children.Add(new TextBlock
             {
                 Text = metaLine,
-                Style = Ui.S("MetaDangerTextStyle"),
+                Style = Ui.S(metaStyle),
                 FontSize = 11.5
             });
 
@@ -1120,13 +1213,13 @@ public sealed partial class MainWindow : Window
             };
             itemBtn.Click += (_, _) =>
             {
-                ImminentDdlFlyout.Hide();
+                flyout.Hide();
                 OpenTaskDetail(capturedId);
             };
-            ImminentDdlListPanel.Children.Add(itemBtn);
+            listPanel.Children.Add(itemBtn);
         }
 
-        FontHelper.ApplyCurrentFontTo(ImminentDdlListPanel);
+        FontHelper.ApplyCurrentFontTo(listPanel);
     }
 
     private void OnFocusTimerStateChanged(object? sender, EventArgs e)
@@ -1146,7 +1239,7 @@ public sealed partial class MainWindow : Window
         MainShellGrid.Visibility = isLocked ? Visibility.Collapsed : Visibility.Visible;
         AppTitleBar.Visibility = isLocked ? Visibility.Collapsed : Visibility.Visible;
         UpdateTimerCapsule();
-        UpdateImminentDdlCapsule();
+        UpdateDeadlineCapsules();
 
         if (isLocked)
         {
@@ -1218,7 +1311,7 @@ public sealed partial class MainWindow : Window
             var folder = App.CurrentApp.DataService.GetFolderById(task.FolderId);
             if (folder is not null)
             {
-                LockFocusTaskDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
+                LockFocusTaskDot.Background = Ui.Brush(Ui.FolderColor(folder));
                 LockFocusTaskDot.Visibility = Visibility.Visible;
             }
             else

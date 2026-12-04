@@ -26,6 +26,7 @@ public static class TaskCompletionAnimator
             {
                 existing.Cancel();
                 existing.Dispose();
+                App.CurrentApp.SoundService.StopPlayback();
                 if (titleText is not null)
                 {
                     titleText.Style = Ui.S(normalTitleStyleKey);
@@ -50,6 +51,14 @@ public static class TaskCompletionAnimator
             prior.Dispose();
         }
 
+        App.CurrentApp.SoundService.PlayTaskCompleted();
+
+        if (!Ui.AnimationsEnabled)
+        {
+            data.ToggleTaskCompleted(taskId, forceValue: true, suppressCompletionSound: true);
+            return;
+        }
+
         var cts = new CancellationTokenSource();
         Pending[taskId] = cts;
 
@@ -68,15 +77,11 @@ public static class TaskCompletionAnimator
 
         try
         {
-            await App.CurrentApp.SoundService.PlayTaskCompletedAsync(cts.Token);
+            await Task.Delay(250, cts.Token);
         }
         catch (OperationCanceledException)
         {
             return;
-        }
-        catch
-        {
-            // Continue committing completion even if playback raises unexpectedly.
         }
 
         if (!Pending.TryGetValue(taskId, out var current) || !ReferenceEquals(current, cts) || cts.IsCancellationRequested)

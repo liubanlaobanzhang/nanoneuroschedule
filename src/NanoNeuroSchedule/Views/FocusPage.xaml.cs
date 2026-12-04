@@ -12,6 +12,14 @@ public sealed partial class FocusPage : Page
     private bool _suppressUiEvents;
     private bool _pendingTaskComboRefresh;
 
+    private PomodoroPhase? _lastRenderedPhase;
+    private int _lastRenderedPomodoroCount = -1;
+    private int _lastRenderedActiveMins = -1;
+    private bool? _lastRenderedIsRunning;
+    private bool? _lastRenderedLocked;
+    private Guid? _lastRenderedTaskId;
+    private string? _lastRenderedTaskSignature;
+
     public FocusPage()
     {
         InitializeComponent();
@@ -25,6 +33,13 @@ public sealed partial class FocusPage : Page
                 App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
             }
             _pendingTaskComboRefresh = false;
+            _lastRenderedPhase = null;
+            _lastRenderedPomodoroCount = -1;
+            _lastRenderedActiveMins = -1;
+            _lastRenderedIsRunning = null;
+            _lastRenderedLocked = null;
+            _lastRenderedTaskId = null;
+            _lastRenderedTaskSignature = null;
             RebuildFocusTaskCombo();
             RefreshUi();
             FontHelper.ApplyCurrentFontTo(this);
@@ -154,58 +169,83 @@ public sealed partial class FocusPage : Page
         _suppressUiEvents = true;
         try
         {
-            PhaseWorkButton.Style = Ui.S(timer.Phase == PomodoroPhase.Work ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-            PhaseShortBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.ShortBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-            PhaseLongBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.LongBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+            if (_lastRenderedPhase != timer.Phase)
+            {
+                PhaseWorkButton.Style = Ui.S(timer.Phase == PomodoroPhase.Work ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+                PhaseShortBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.ShortBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+                PhaseLongBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.LongBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+
+                PhaseStatusText.Text = timer.Phase switch
+                {
+                    PomodoroPhase.Work => "专注",
+                    PomodoroPhase.ShortBreak => "短休息",
+                    PomodoroPhase.LongBreak => "长休息",
+                    _ => "专注"
+                };
+
+                TimerProgressRing.Style = Ui.S(timer.Phase == PomodoroPhase.Work
+                    ? "FocusProgressRingStyle"
+                    : "BreakProgressRingStyle");
+                _lastRenderedPhase = timer.Phase;
+            }
 
             bool canChangePhase = !timer.IsForcedFullscreenLocked;
-            PhaseWorkButton.IsEnabled = canChangePhase;
-            PhaseShortBreakButton.IsEnabled = canChangePhase;
-            PhaseLongBreakButton.IsEnabled = canChangePhase;
-
-            PhaseStatusText.Text = timer.Phase switch
+            if (_lastRenderedLocked != timer.IsForcedFullscreenLocked)
             {
-                PomodoroPhase.Work => "专注",
-                PomodoroPhase.ShortBreak => "短休息",
-                PomodoroPhase.LongBreak => "长休息",
-                _ => "专注"
-            };
+                PhaseWorkButton.IsEnabled = canChangePhase;
+                PhaseShortBreakButton.IsEnabled = canChangePhase;
+                PhaseLongBreakButton.IsEnabled = canChangePhase;
+                _lastRenderedLocked = timer.IsForcedFullscreenLocked;
+            }
 
-            TimerProgressRing.Style = Ui.S(timer.Phase == PomodoroPhase.Work
-                ? "FocusProgressRingStyle"
-                : "BreakProgressRingStyle");
             TimerProgressRing.Value = timer.ProgressPercent;
-
             CountdownText.Text = timer.FormattedRemaining;
             TimerStateText.Text = timer.IsRunning
                 ? (timer.Phase == PomodoroPhase.Work ? "专注中" : "休息中")
                 : (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero ? "已暂停" : "就绪");
 
-            StartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
-            ToolTipService.SetToolTip(StartPauseButton, timer.IsRunning ? "暂停" : "开始");
+            if (_lastRenderedIsRunning != timer.IsRunning)
+            {
+                StartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
+                ToolTipService.SetToolTip(StartPauseButton, timer.IsRunning ? "暂停" : "开始");
+                _lastRenderedIsRunning = timer.IsRunning;
+            }
 
             int doneCount = timer.CompletedPomodorosToday;
-            CompletedCountText.Text = doneCount.ToString();
-            PomodoroDotsPanel.Children.Clear();
-            int totalDots = Math.Max(4, Math.Min(8, Math.Max(doneCount, 4)));
-            int filledDots = Math.Min(doneCount, totalDots);
-            for (int i = 0; i < totalDots; i++)
+            if (_lastRenderedPomodoroCount != doneCount)
             {
-                PomodoroDotsPanel.Children.Add(new Border
+                _lastRenderedPomodoroCount = doneCount;
+                CompletedCountText.Text = $"今日 {doneCount}";
+                ToolTipService.SetToolTip(CompletedCountText, $"今日已完成 {doneCount} 个番茄");
+
+                PomodoroDotsPanel.Children.Clear();
+                int totalDots = Math.Max(4, Math.Min(8, doneCount));
+                int filledDots = Math.Min(doneCount, totalDots);
+                for (int i = 0; i < totalDots; i++)
                 {
-                    Style = Ui.S(i < filledDots ? "PomodoroDotFilledStyle" : "PomodoroDotEmptyStyle")
-                });
+                    PomodoroDotsPanel.Children.Add(new Border
+                    {
+                        Style = Ui.S(i < filledDots ? "PomodoroDotFilledStyle" : "PomodoroDotEmptyStyle")
+                    });
+                }
             }
 
             int activeMins = (int)Math.Round(timer.TotalDuration.TotalMinutes);
-            Preset15Button.Style = Ui.S(activeMins == 15 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-            Preset25Button.Style = Ui.S(activeMins == 25 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-            Preset45Button.Style = Ui.S(activeMins == 45 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-            Preset60Button.Style = Ui.S(activeMins == 60 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+            if (_lastRenderedActiveMins != activeMins)
+            {
+                _lastRenderedActiveMins = activeMins;
+                Preset15Button.Style = Ui.S(activeMins == 15 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+                Preset25Button.Style = Ui.S(activeMins == 25 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+                Preset45Button.Style = Ui.S(activeMins == 45 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+                Preset60Button.Style = Ui.S(activeMins == 60 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+            }
 
-            WorkMinutesBox.Value = settings.WorkMinutes;
-            ShortBreakMinutesBox.Value = settings.ShortBreakMinutes;
-            LongBreakMinutesBox.Value = settings.LongBreakMinutes;
+            if (double.IsNaN(WorkMinutesBox.Value) || (int)WorkMinutesBox.Value != settings.WorkMinutes)
+                WorkMinutesBox.Value = settings.WorkMinutes;
+            if (double.IsNaN(ShortBreakMinutesBox.Value) || (int)ShortBreakMinutesBox.Value != settings.ShortBreakMinutes)
+                ShortBreakMinutesBox.Value = settings.ShortBreakMinutes;
+            if (double.IsNaN(LongBreakMinutesBox.Value) || (int)LongBreakMinutesBox.Value != settings.LongBreakMinutes)
+                LongBreakMinutesBox.Value = settings.LongBreakMinutes;
 
             TopMostMiniToggle.IsOn = App.CurrentApp.IsMiniTimerVisible;
             ForcedFullscreenToggle.IsOn = settings.EnableForcedFullscreen;
@@ -213,56 +253,66 @@ public sealed partial class FocusPage : Page
             SyncFocusTaskSelection(timer.CurrentFocusTaskId);
 
             var currentTask = timer.CurrentFocusTask;
-            if (currentTask is not null)
+            string taskSig = currentTask is null
+                ? string.Empty
+                : $"{currentTask.Id}|{currentTask.Title}|{currentTask.FolderId}|{currentTask.Deadline?.UtcTicks}|{currentTask.IsCompleted}|{currentTask.Notes}";
+
+            if (_lastRenderedTaskId != timer.CurrentFocusTaskId || !string.Equals(_lastRenderedTaskSignature, taskSig, StringComparison.Ordinal))
             {
-                FocusTaskDetailPanel.Visibility = Visibility.Visible;
+                _lastRenderedTaskId = timer.CurrentFocusTaskId;
+                _lastRenderedTaskSignature = taskSig;
 
-                var folder = data.GetFolderById(currentTask.FolderId);
-                FocusTaskTitleText.Text = currentTask.Title;
-                if (folder is not null)
+                if (currentTask is not null)
                 {
-                    FocusTaskFolderDot.Background = new SolidColorBrush(Ui.FolderColor(folder));
-                    FocusTaskFolderDot.Visibility = Visibility.Visible;
-                    FocusTaskFolderText.Text = folder.Name;
-                    FocusTaskFolderText.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    FocusTaskFolderDot.Visibility = Visibility.Collapsed;
-                    FocusTaskFolderText.Visibility = Visibility.Collapsed;
-                }
+                    FocusTaskDetailPanel.Visibility = Visibility.Visible;
 
-                if (currentTask.Deadline.HasValue)
-                {
-                    var urgency = Ui.DeadlineUrgency(currentTask);
-                    var rem = Ui.RemainingDescription(currentTask);
-                    FocusTaskDdlText.Text = string.IsNullOrEmpty(rem)
-                        ? $"{Ui.RelativeDateTimeText(currentTask.Deadline.Value)}"
-                        : $"{Ui.RelativeDateTimeText(currentTask.Deadline.Value)}";
-                    FocusTaskDdlText.Style = Ui.S(urgency switch
+                    var folder = data.GetFolderById(currentTask.FolderId);
+                    FocusTaskTitleText.Text = currentTask.Title;
+                    if (folder is not null)
                     {
-                        "overdue" => "MetaDangerTextStyle",
-                        "soon" => "MetaWarningTextStyle",
-                        "done" => "MetaSuccessTextStyle",
-                        _ => "MetaTextStyle"
-                    });
-                    FocusTaskDdlText.Visibility = Visibility.Visible;
+                        FocusTaskFolderDot.Background = Ui.Brush(Ui.FolderColor(folder));
+                        FocusTaskFolderDot.Visibility = Visibility.Visible;
+                        FocusTaskFolderText.Text = folder.Name;
+                        FocusTaskFolderText.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        FocusTaskFolderDot.Visibility = Visibility.Collapsed;
+                        FocusTaskFolderText.Visibility = Visibility.Collapsed;
+                    }
+
+                    if (currentTask.Deadline.HasValue)
+                    {
+                        var urgency = Ui.DeadlineUrgency(currentTask);
+                        var rem = Ui.RemainingDescription(currentTask);
+                        FocusTaskDdlText.Text = string.IsNullOrEmpty(rem)
+                            ? Ui.RelativeDateTimeText(currentTask.Deadline.Value)
+                            : $"{Ui.RelativeDateTimeText(currentTask.Deadline.Value)} · {rem}";
+                        FocusTaskDdlText.Style = Ui.S(urgency switch
+                        {
+                            "overdue" => "MetaDangerTextStyle",
+                            "soon" => "MetaWarningTextStyle",
+                            "done" => "MetaSuccessTextStyle",
+                            _ => "MetaTextStyle"
+                        });
+                        FocusTaskDdlText.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        FocusTaskDdlText.Visibility = Visibility.Collapsed;
+                    }
+
+                    FocusTaskNotesText.Text = currentTask.Notes;
+                    FocusTaskNotesText.Visibility = string.IsNullOrWhiteSpace(currentTask.Notes)
+                        ? Visibility.Collapsed
+                        : Visibility.Visible;
+
+                    CompleteFocusTaskButton.IsEnabled = !currentTask.IsCompleted;
                 }
                 else
                 {
-                    FocusTaskDdlText.Visibility = Visibility.Collapsed;
+                    FocusTaskDetailPanel.Visibility = Visibility.Collapsed;
                 }
-
-                FocusTaskNotesText.Text = currentTask.Notes;
-                FocusTaskNotesText.Visibility = string.IsNullOrWhiteSpace(currentTask.Notes)
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
-
-                CompleteFocusTaskButton.IsEnabled = !currentTask.IsCompleted;
-            }
-            else
-            {
-                FocusTaskDetailPanel.Visibility = Visibility.Collapsed;
             }
 
             if (settings.IsDefaultPin)

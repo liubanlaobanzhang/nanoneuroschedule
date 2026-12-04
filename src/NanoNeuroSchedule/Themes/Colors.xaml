@@ -21,6 +21,7 @@
             <SolidColorBrush x:Key="FocusBrush" Color="#FFE5533D" />
             <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FFE5533D" Opacity="0.10" />
             <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FF0F7B0F" Opacity="0.10" />
+            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FFC2670A" Opacity="0.12" />
             <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FFC42B1C" Opacity="0.12" />
             <SolidColorBrush x:Key="StarBrush" Color="#FFE09B00" />
 
@@ -41,6 +42,7 @@
             <SolidColorBrush x:Key="FocusBrush" Color="#FFFF7A5F" />
             <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FFFF7A5F" Opacity="0.14" />
             <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FF6CCB5F" Opacity="0.16" />
+            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FFFFB74D" Opacity="0.18" />
             <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FFFF6B6B" Opacity="0.18" />
             <SolidColorBrush x:Key="StarBrush" Color="#FFF5C542" />
 
@@ -60,6 +62,7 @@
             <SolidColorBrush x:Key="FocusBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="FocusSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BreakSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="StarBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="BarActiveBrush" Color="{ThemeResource SystemColorHighlightColor}" />

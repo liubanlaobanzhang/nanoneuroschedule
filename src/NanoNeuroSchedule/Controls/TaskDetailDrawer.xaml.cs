@@ -312,8 +312,6 @@ public sealed partial class TaskDetailDrawer : UserControl
         DetailStepsCountText.Text = $"{doneCount}/{steps.Count}";
 
         var capturedTaskId = task.Id;
-        var mutedBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        var normalBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
 
         foreach (var step in steps)
         {
@@ -325,16 +323,15 @@ public sealed partial class TaskDetailDrawer : UserControl
 
             var stepBox = new TextBox
             {
-                Style = Ui.S("BorderlessTextBoxStyle"),
+                Style = Ui.S(step.IsCompleted ? "BorderlessDoneTextBoxStyle" : "BorderlessTextBoxStyle"),
                 Text = step.Title,
                 FontSize = 13,
                 Padding = new Thickness(4, 3, 4, 3),
-                Foreground = step.IsCompleted ? mutedBrush : normalBrush,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            stepBox.Resources["TextControlBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            stepBox.Resources["TextControlBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            stepBox.Resources["TextControlBackgroundFocused"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            stepBox.Resources["TextControlBackground"] = Ui.TransparentBrush;
+            stepBox.Resources["TextControlBackgroundPointerOver"] = Ui.TransparentBrush;
+            stepBox.Resources["TextControlBackgroundFocused"] = Ui.TransparentBrush;
             stepBox.Resources["TextControlBorderThemeThickness"] = new Thickness(0);
             stepBox.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
 

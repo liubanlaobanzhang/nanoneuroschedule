@@ -3,14 +3,13 @@ using System.Runtime.InteropServices;
 namespace NanoNeuroSchedule.Services;
 
 /// <summary>
-/// Native Win32 system tray icon (Shell_NotifyIconW) displaying a programmatically drawn tomato icon.
-/// Supports left-click restore and right-click context menu.
+/// Native Win32 system tray icon (Shell_NotifyIconW) supporting left-click restore
+/// and dispatching right-click coordinates to a WinUI 3 Fluent popup menu.
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
     private const int WM_APP = 0x8000;
     private const int WM_TRAYICON = WM_APP + 101;
-    private const int WM_COMMAND = 0x0111;
     private const int WM_LBUTTONUP = 0x0202;
     private const int WM_LBUTTONDBLCLK = 0x0203;
     private const int WM_RBUTTONUP = 0x0205;
@@ -23,15 +22,6 @@ public sealed class TrayIconService : IDisposable
     private const uint NIM_MODIFY = 0x00000001;
     private const uint NIM_DELETE = 0x00000002;
 
-    private const uint MF_STRING = 0x00000000;
-    private const uint MF_SEPARATOR = 0x00000800;
-    private const uint TPM_RIGHTBUTTON = 0x0002;
-
-    private const uint CMD_RESTORE = 1001;
-    private const uint CMD_TOGGLE_PAUSE = 1002;
-    private const uint CMD_TOGGLE_TOPMOST = 1003;
-    private const uint CMD_EXIT = 1004;
-
     private readonly string _windowClassName = $"NanoNeuroTray_{Guid.NewGuid():N}";
     private readonly WndProcDelegate _wndProcDelegate;
     private IntPtr _hwnd;
@@ -40,12 +30,9 @@ public sealed class TrayIconService : IDisposable
     private bool _disposed;
 
     public bool IsVisible => _isVisible;
-    public Func<(bool IsFocusing, bool IsMiniVisible)>? MenuStateProvider { get; set; }
 
     public event EventHandler? RestoreRequested;
-    public event EventHandler? TogglePauseRequested;
-    public event EventHandler? ToggleTopMostRequested;
-    public event EventHandler? ExitRequested;
+    public event EventHandler<(int X, int Y)>? ContextMenuRequested;
 
     public TrayIconService()
     {
@@ -162,58 +149,13 @@ public sealed class TrayIconService : IDisposable
             }
             if (mouseMsg == WM_RBUTTONUP)
             {
-                ShowContextMenu();
+                GetCursorPos(out var pt);
+                ContextMenuRequested?.Invoke(this, (pt.X, pt.Y));
                 return IntPtr.Zero;
             }
         }
-        else if (msg == WM_COMMAND)
-        {
-            var cmd = (uint)(wParam.ToInt64() & 0xFFFF);
-            switch (cmd)
-            {
-                case CMD_RESTORE:
-                    RestoreRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-                case CMD_TOGGLE_PAUSE:
-                    TogglePauseRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-                case CMD_TOGGLE_TOPMOST:
-                    ToggleTopMostRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-                case CMD_EXIT:
-                    ExitRequested?.Invoke(this, EventArgs.Empty);
-                    break;
-            }
-            return IntPtr.Zero;
-        }
 
         return DefWindowProcW(hWnd, msg, wParam, lParam);
-    }
-
-    private void ShowContextMenu()
-    {
-        var hMenu = CreatePopupMenu();
-        if (hMenu == IntPtr.Zero) return;
-
-        try
-        {
-            var (isFocusing, isMiniVisible) = MenuStateProvider?.Invoke() ?? (false, false);
-
-            AppendMenuW(hMenu, MF_STRING, CMD_RESTORE, "显示主窗口");
-            AppendMenuW(hMenu, MF_SEPARATOR, 0, null);
-            AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_PAUSE, isFocusing ? "关闭专注模式" : "开启专注模式");
-            AppendMenuW(hMenu, MF_STRING, CMD_TOGGLE_TOPMOST, isMiniVisible ? "关闭专注悬浮窗" : "开启专注悬浮窗");
-            AppendMenuW(hMenu, MF_SEPARATOR, 0, null);
-            AppendMenuW(hMenu, MF_STRING, CMD_EXIT, "退出程序");
-
-            GetCursorPos(out var pt);
-            SetForegroundWindow(_hwnd);
-            TrackPopupMenu(hMenu, TPM_RIGHTBUTTON, pt.X, pt.Y, 0, _hwnd, IntPtr.Zero);
-        }
-        finally
-        {
-            DestroyMenu(hMenu);
-        }
     }
 
     /// <summary>
@@ -237,17 +179,15 @@ public sealed class TrayIconService : IDisposable
 
                 uint color = 0x00000000;
 
-                // Tomato body
                 if (distSq <= 1.0f)
                 {
-                    color = 0xFFE53935; // Vivid tomato red
+                    color = 0xFFE53935;
                     if (dx < -0.15f && dy < -0.15f && distSq > 0.35f && distSq < 0.72f)
                     {
-                        color = 0xFFFF8A80; // Subtle highlight
+                        color = 0xFFFF8A80;
                     }
                 }
 
-                // Green leaf / stem on top
                 float lx = x - cx;
                 float ly = y - (size * 0.22f);
                 if (MathF.Abs(lx) < size * 0.06f && ly >= -size * 0.12f && ly <= size * 0.08f)
@@ -267,7 +207,7 @@ public sealed class TrayIconService : IDisposable
         {
             biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
             biWidth = size,
-            biHeight = -size, // Top-down DIB
+            biHeight = -size,
             biPlanes = 1,
             biBitCount = 32,
             biCompression = 0
@@ -316,6 +256,8 @@ public sealed class TrayIconService : IDisposable
             DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
         }
+
+        UnregisterClassW(_windowClassName, GetModuleHandleW(null));
     }
 
     private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -392,6 +334,10 @@ public sealed class TrayIconService : IDisposable
     private static extern ushort RegisterClassExW(ref WNDCLASSEX lpwcx);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnregisterClassW(string lpClassName, IntPtr hInstance);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr CreateWindowExW(
         uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle,
         int x, int y, int nWidth, int nHeight, IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
@@ -407,27 +353,8 @@ public sealed class TrayIconService : IDisposable
     private static extern IntPtr GetModuleHandleW(string? lpModuleName);
 
     [DllImport("user32.dll")]
-    private static extern IntPtr CreatePopupMenu();
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AppendMenuW(IntPtr hMenu, uint uFlags, uint uIDNewItem, string? lpNewItem);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool TrackPopupMenu(IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DestroyMenu(IntPtr hMenu);
-
-    [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT lpPoint);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("gdi32.dll")]
     private static extern IntPtr CreateDIBSection(

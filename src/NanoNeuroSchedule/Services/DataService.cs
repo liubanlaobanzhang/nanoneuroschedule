@@ -13,6 +13,11 @@ public sealed class DataService
     };
 
     private readonly string _storageFilePath;
+    private readonly Dictionary<Guid, FolderItem> _foldersById = new();
+    private readonly Dictionary<Guid, TaskItem> _tasksById = new();
+    private readonly object _saveLock = new();
+    private string? _pendingJson;
+    private Task _activeWriteTask = Task.CompletedTask;
 
     public AppDataStore Store { get; private set; } = new();
 
@@ -62,6 +67,7 @@ public sealed class DataService
                     Store.UriFolderAliases ??= [];
                     EnsureDefaultPinInitialized();
                     NormalizeOrphanFolderIds();
+                    RebuildLookupCaches();
                     return;
                 }
             }
@@ -73,7 +79,23 @@ public sealed class DataService
 
         SeedSampleData();
         EnsureDefaultPinInitialized();
-        Save();
+        RebuildLookupCaches();
+        Save(notify: false, immediate: true);
+    }
+
+    private void RebuildLookupCaches()
+    {
+        _foldersById.Clear();
+        foreach (var folder in Store.Folders)
+        {
+            _foldersById[folder.Id] = folder;
+        }
+
+        _tasksById.Clear();
+        foreach (var task in Store.Tasks)
+        {
+            _tasksById[task.Id] = task;
+        }
     }
 
     private void BackupExistingStorageFile()
@@ -172,7 +194,97 @@ public sealed class DataService
         };
     }
 
-    public void Save()
+    public void Save(bool notify = true, bool immediate = false)
+    {
+        var json = JsonSerializer.Serialize(Store, JsonOptions);
+
+        if (immediate)
+        {
+            Task? inFlight = null;
+            lock (_saveLock)
+            {
+                _pendingJson = null;
+                inFlight = _activeWriteTask;
+            }
+            try
+            {
+                inFlight.GetAwaiter().GetResult();
+            }
+            catch
+            {
+            }
+
+            WriteJsonAtomic(json);
+        }
+        else
+        {
+            lock (_saveLock)
+            {
+                _pendingJson = json;
+                if (_activeWriteTask.IsCompleted)
+                {
+                    _activeWriteTask = Task.Run(ProcessPendingWrites);
+                }
+            }
+        }
+
+        if (notify)
+        {
+            DataChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void FlushPendingSaves()
+    {
+        Task inFlight;
+        lock (_saveLock)
+        {
+            inFlight = _activeWriteTask;
+        }
+        try
+        {
+            inFlight.GetAwaiter().GetResult();
+        }
+        catch
+        {
+        }
+
+        string? remaining;
+        lock (_saveLock)
+        {
+            remaining = _pendingJson;
+            _pendingJson = null;
+        }
+        if (remaining is not null)
+        {
+            WriteJsonAtomic(remaining);
+        }
+    }
+
+    private void ProcessPendingWrites()
+    {
+        while (true)
+        {
+            string? json;
+            lock (_saveLock)
+            {
+                json = _pendingJson;
+                _pendingJson = null;
+                if (json is null) return;
+            }
+
+            try
+            {
+                WriteJsonAtomic(json);
+            }
+            catch
+            {
+                // Best-effort background persistence.
+            }
+        }
+    }
+
+    private void WriteJsonAtomic(string json)
     {
         var dir = Path.GetDirectoryName(_storageFilePath);
         if (!string.IsNullOrEmpty(dir))
@@ -180,9 +292,9 @@ public sealed class DataService
             Directory.CreateDirectory(dir);
         }
 
-        var json = JsonSerializer.Serialize(Store, JsonOptions);
-        File.WriteAllText(_storageFilePath, json);
-        DataChanged?.Invoke(this, EventArgs.Empty);
+        var tmpPath = _storageFilePath + ".tmp";
+        File.WriteAllText(tmpPath, json);
+        File.Move(tmpPath, _storageFilePath, overwrite: true);
     }
 
     public FolderItem AddFolder(string name, int colorIndex = -1, string? customColorHex = null)
@@ -207,13 +319,14 @@ public sealed class DataService
             CustomColorHex = normalizedHex
         };
         Store.Folders.Add(folder);
+        _foldersById[folder.Id] = folder;
         Save();
         return folder;
     }
 
     public void SetFolderColor(Guid folderId, int colorIndex, string? customColorHex = null)
     {
-        var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
+        var folder = GetFolderById(folderId);
         if (folder is null) return;
         folder.ColorIndex = colorIndex;
         folder.CustomColorHex = !string.IsNullOrWhiteSpace(customColorHex) &&
@@ -251,7 +364,7 @@ public sealed class DataService
 
     public void RenameFolder(Guid folderId, string newName)
     {
-        var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
+        var folder = GetFolderById(folderId);
         if (folder is null || string.IsNullOrWhiteSpace(newName)) return;
         folder.Name = newName.Trim();
         Save();
@@ -259,7 +372,7 @@ public sealed class DataService
 
     public bool DeleteFolder(Guid folderId)
     {
-        var folder = Store.Folders.FirstOrDefault(f => f.Id == folderId);
+        var folder = GetFolderById(folderId);
         if (folder is null) return false;
 
         foreach (var task in Store.Tasks.Where(t => t.FolderId == folderId))
@@ -269,6 +382,7 @@ public sealed class DataService
 
         Store.UriFolderAliases.RemoveAll(a => a.TargetFolderId == folderId);
         Store.Folders.Remove(folder);
+        _foldersById.Remove(folderId);
         Save();
         return true;
     }
@@ -337,6 +451,30 @@ public sealed class DataService
 
     public bool UpsertUriFolderAlias(string alias, Guid targetFolderId)
     {
+        if (!UpsertUriFolderAliasCore(alias, targetFolderId)) return false;
+        Save();
+        return true;
+    }
+
+    public int UpsertUriFolderAliases(IEnumerable<string> aliases, Guid targetFolderId)
+    {
+        int count = 0;
+        foreach (var alias in aliases)
+        {
+            if (UpsertUriFolderAliasCore(alias, targetFolderId))
+            {
+                count++;
+            }
+        }
+        if (count > 0)
+        {
+            Save();
+        }
+        return count;
+    }
+
+    private bool UpsertUriFolderAliasCore(string alias, Guid targetFolderId)
+    {
         var trimmed = alias?.Trim();
         if (string.IsNullOrWhiteSpace(trimmed)) return false;
         if (GetFolderById(targetFolderId) is null) return false;
@@ -357,7 +495,6 @@ public sealed class DataService
             });
         }
 
-        Save();
         return true;
     }
 
@@ -411,11 +548,12 @@ public sealed class DataService
         DateTimeOffset? startDate = null,
         DateTimeOffset? plannedDate = null,
         DateTimeOffset? deadline = null,
-        string? notes = null)
+        string? notes = null,
+        bool isImportant = false)
     {
         Guid? targetFolderId = folderId.HasValue &&
                                folderId.Value != Guid.Empty &&
-                               Store.Folders.Any(f => f.Id == folderId.Value)
+                               _foldersById.ContainsKey(folderId.Value)
             ? folderId.Value
             : null;
 
@@ -424,19 +562,21 @@ public sealed class DataService
             Title = title.Trim(),
             Notes = notes?.Trim() ?? string.Empty,
             FolderId = targetFolderId,
+            IsImportant = isImportant,
             StartDate = startDate ?? DateTimeOffset.Now,
             PlannedDate = plannedDate,
             Deadline = deadline
         };
 
         Store.Tasks.Insert(0, task);
+        _tasksById[task.Id] = task;
         Save();
         return task;
     }
 
     public void UpdateTask(TaskItem task)
     {
-        var existing = Store.Tasks.FirstOrDefault(t => t.Id == task.Id);
+        var existing = GetTaskById(task.Id);
         if (existing is null) return;
 
         existing.Title = task.Title.Trim();
@@ -453,7 +593,7 @@ public sealed class DataService
 
     public bool ToggleTaskImportant(Guid taskId)
     {
-        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = GetTaskById(taskId);
         if (task is null) return false;
         task.IsImportant = !task.IsImportant;
         Save();
@@ -462,7 +602,7 @@ public sealed class DataService
 
     public bool ToggleTaskCompleted(Guid taskId, bool? forceValue = null, bool suppressCompletionSound = false)
     {
-        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = GetTaskById(taskId);
         if (task is null) return false;
 
         bool wasCompleted = task.IsCompleted;
@@ -479,7 +619,7 @@ public sealed class DataService
 
     public TaskStep? AddTaskStep(Guid taskId, string title)
     {
-        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = GetTaskById(taskId);
         var trimmed = title?.Trim();
         if (task is null || string.IsNullOrWhiteSpace(trimmed)) return null;
 
@@ -492,7 +632,7 @@ public sealed class DataService
 
     public bool ToggleTaskStepCompleted(Guid taskId, Guid stepId, bool? forceValue = null)
     {
-        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = GetTaskById(taskId);
         var step = task?.Steps?.FirstOrDefault(s => s.Id == stepId);
         if (step is null) return false;
 
@@ -503,7 +643,7 @@ public sealed class DataService
 
     public bool UpdateTaskStepTitle(Guid taskId, Guid stepId, string title)
     {
-        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = GetTaskById(taskId);
         var step = task?.Steps?.FirstOrDefault(s => s.Id == stepId);
         var trimmed = title?.Trim();
         if (step is null || string.IsNullOrWhiteSpace(trimmed)) return false;
@@ -516,7 +656,7 @@ public sealed class DataService
 
     public bool DeleteTaskStep(Guid taskId, Guid stepId)
     {
-        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
+        var task = GetTaskById(taskId);
         if (task?.Steps is null) return false;
 
         var removed = task.Steps.RemoveAll(s => s.Id == stepId) > 0;
@@ -529,9 +669,9 @@ public sealed class DataService
 
     public bool DeleteTask(Guid taskId)
     {
-        var task = Store.Tasks.FirstOrDefault(t => t.Id == taskId);
-        if (task is null) return false;
+        if (!_tasksById.TryGetValue(taskId, out var task)) return false;
         Store.Tasks.Remove(task);
+        _tasksById.Remove(taskId);
         if (Store.FocusSettings.LastFocusTaskId == taskId)
         {
             Store.FocusSettings.LastFocusTaskId = null;
@@ -544,10 +684,10 @@ public sealed class DataService
         GetFolderById(folderId)?.Name ?? string.Empty;
 
     public FolderItem? GetFolderById(Guid? folderId) =>
-        folderId.HasValue && folderId.Value != Guid.Empty
-            ? Store.Folders.FirstOrDefault(f => f.Id == folderId.Value)
+        folderId.HasValue && folderId.Value != Guid.Empty && _foldersById.TryGetValue(folderId.Value, out var folder)
+            ? folder
             : null;
 
     public TaskItem? GetTaskById(Guid? taskId) =>
-        taskId.HasValue ? Store.Tasks.FirstOrDefault(t => t.Id == taskId.Value) : null;
+        taskId.HasValue && _tasksById.TryGetValue(taskId.Value, out var task) ? task : null;
 }

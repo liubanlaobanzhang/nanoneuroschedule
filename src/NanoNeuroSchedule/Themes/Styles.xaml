@@ -522,6 +522,12 @@
         <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
     </Style>
 
+    <Style x:Key="SoonDdlCapsuleStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource SoonDdlBackgroundBrush}" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="10,4" />
+    </Style>
+
     <Style x:Key="ImminentDdlCapsuleStyle" TargetType="Border">
         <Setter Property="Background" Value="{ThemeResource ImminentDdlBackgroundBrush}" />
         <Setter Property="CornerRadius" Value="8" />
@@ -689,6 +695,10 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="4,6" />
+    </Style>
+
+    <Style x:Key="BorderlessDoneTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource BorderlessTextBoxStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
     </Style>
 
     <!-- ===================== FontIcons ===================== -->

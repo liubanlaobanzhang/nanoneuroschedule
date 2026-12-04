@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Models;
@@ -13,6 +14,7 @@ public sealed partial class DeadlinePage : Page
     private int _spanDays = 7;
     private bool _hideCompleted;
     private bool _isCompactView;
+    private Storyboard? _pageSlideStoryboard;
 
     public DeadlinePage()
     {
@@ -64,7 +66,9 @@ public sealed partial class DeadlinePage : Page
         return date.AddDays(-diff);
     }
 
-    private void RefreshView()
+    private void RefreshView() => RefreshView(slideDirection: 0);
+
+    private void RefreshView(int slideDirection)
     {
         Span1WeekButton.Style = Ui.S(_spanDays == 7 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
         Span2WeekButton.Style = Ui.S(_spanDays == 14 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
@@ -78,6 +82,79 @@ public sealed partial class DeadlinePage : Page
         BuildWeekHeaders();
         BuildDeadlineBars(allWithDdl);
         FontHelper.ApplyCurrentFontTo(this);
+
+        if (slideDirection != 0)
+        {
+            PlayPageSlideAnimation(slideDirection);
+        }
+    }
+
+    private void WeekHeaderClipHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        WeekHeaderClipRect.Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
+    }
+
+    private void PlayPageSlideAnimation(int direction)
+    {
+        _pageSlideStoryboard?.Stop();
+
+        WeekHeaderSlideTransform.X = 0;
+        WeekHeaderGrid.Opacity = 1.0;
+        DeadlineBarsSlideTransform.X = 0;
+        DeadlineBarsPanel.Opacity = 1.0;
+
+        if (!Ui.AnimationsEnabled) return;
+
+        double headerOffset = _spanDays == 14 ? 64 : 48;
+        double barsOffset = _spanDays == 14 ? 44 : 36;
+
+        var headerSlide = new DoubleAnimation
+        {
+            From = direction * headerOffset,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(260),
+            EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
+        };
+        Storyboard.SetTarget(headerSlide, WeekHeaderSlideTransform);
+        Storyboard.SetTargetProperty(headerSlide, "X");
+
+        var headerFade = new DoubleAnimation
+        {
+            From = 0.35,
+            To = 1.0,
+            Duration = TimeSpan.FromMilliseconds(200),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(headerFade, WeekHeaderGrid);
+        Storyboard.SetTargetProperty(headerFade, "Opacity");
+
+        var barsSlide = new DoubleAnimation
+        {
+            From = direction * barsOffset,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(260),
+            EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
+        };
+        Storyboard.SetTarget(barsSlide, DeadlineBarsSlideTransform);
+        Storyboard.SetTargetProperty(barsSlide, "X");
+
+        var barsFade = new DoubleAnimation
+        {
+            From = 0.4,
+            To = 1.0,
+            Duration = TimeSpan.FromMilliseconds(220),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(barsFade, DeadlineBarsPanel);
+        Storyboard.SetTargetProperty(barsFade, "Opacity");
+
+        var sb = new Storyboard();
+        sb.Children.Add(headerSlide);
+        sb.Children.Add(headerFade);
+        sb.Children.Add(barsSlide);
+        sb.Children.Add(barsFade);
+        _pageSlideStoryboard = sb;
+        sb.Begin();
     }
 
     private void BuildWeekHeaders()
@@ -209,15 +286,15 @@ public sealed partial class DeadlinePage : Page
                     CornerRadius = new CornerRadius(compact ? 4 : 5),
                     Padding = compact ? new Thickness(5, 1, 5, 1) : new Thickness(6, 1.5, 6, 1.5),
                     VerticalAlignment = VerticalAlignment.Center,
-                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x28, folderColor.R, folderColor.G, folderColor.B)),
-                    BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x66, folderColor.R, folderColor.G, folderColor.B)),
+                    Background = Ui.Brush(Windows.UI.Color.FromArgb(0x28, folderColor.R, folderColor.G, folderColor.B)),
+                    BorderBrush = Ui.Brush(Windows.UI.Color.FromArgb(0x66, folderColor.R, folderColor.G, folderColor.B)),
                     BorderThickness = new Thickness(1),
                     Child = new TextBlock
                     {
                         Text = folder.Name,
                         FontSize = compact ? 10 : 10.5,
                         FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                        Foreground = new SolidColorBrush(folderColor),
+                        Foreground = Ui.Brush(folderColor),
                         MaxWidth = compact ? 64 : 76,
                         TextTrimming = TextTrimming.CharacterEllipsis,
                         VerticalAlignment = VerticalAlignment.Center
@@ -485,7 +562,7 @@ public sealed partial class DeadlinePage : Page
                 IsHitTestVisible = false
             };
 
-            var rowHost = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            var rowHost = new Grid { Background = Ui.TransparentBrush };
             rowHost.Children.Add(hoverOverlay);
             rowHost.Children.Add(rowGrid);
 
@@ -546,18 +623,21 @@ public sealed partial class DeadlinePage : Page
     private void PrevWeekButton_Click(object sender, RoutedEventArgs e)
     {
         _weekStartDate = _weekStartDate.AddDays(-7);
-        RefreshView();
+        RefreshView(slideDirection: -1);
     }
 
     private void ThisWeekButton_Click(object sender, RoutedEventArgs e)
     {
-        _weekStartDate = GetMonday(DateOnly.FromDateTime(DateTime.Now));
-        RefreshView();
+        var oldWeekStart = _weekStartDate;
+        var newMonday = GetMonday(DateOnly.FromDateTime(DateTime.Now));
+        _weekStartDate = newMonday;
+        int dir = Math.Sign(newMonday.DayNumber - oldWeekStart.DayNumber);
+        RefreshView(slideDirection: dir);
     }
 
     private void NextWeekButton_Click(object sender, RoutedEventArgs e)
     {
         _weekStartDate = _weekStartDate.AddDays(7);
-        RefreshView();
+        RefreshView(slideDirection: 1);
     }
 }

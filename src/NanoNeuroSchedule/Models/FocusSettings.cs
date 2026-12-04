@@ -9,6 +9,16 @@ public sealed class FocusSettings
     public bool AlwaysOnTopMini { get; set; }
     public Guid? LastFocusTaskId { get; set; }
 
+    // Daily completed Pomodoro counter
+    public string CompletedPomodorosDate { get; set; } = string.Empty; // yyyy-MM-dd (local)
+    public int CompletedPomodorosToday { get; set; }
+
+    // Persisted focus session state across restarts
+    public string SavedPhase { get; set; } = "Work"; // Work | ShortBreak | LongBreak
+    public int SavedTotalSeconds { get; set; }
+    public int SavedRemainingSeconds { get; set; }
+    public bool HasSavedSession { get; set; }
+
     // 6-digit PIN fallback (salted SHA-256)
     public string PinSaltBase64 { get; set; } = string.Empty;
     public string PinHashBase64 { get; set; } = string.Empty;
