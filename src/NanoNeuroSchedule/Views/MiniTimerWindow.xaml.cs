@@ -40,7 +40,7 @@ public sealed partial class MiniTimerWindow : Window
 
         WindowHelper.ResizeDip(this, 304, 78);
         var appWindow = WindowHelper.GetAppWindow(this);
-        appWindow.IsShownInSwitchers = false;
+        WindowHelper.TryHideFromSwitchers(this);
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
@@ -54,6 +54,7 @@ public sealed partial class MiniTimerWindow : Window
         {
             ApplyTheme(App.CurrentApp.DataService.Store.AppTheme);
             ApplyFont(App.CurrentApp.DataService.Store.CustomFontFamily);
+            MotionHelper.AttachButtonPressFeedbackToTree(MiniRootGrid);
         };
         MiniRootGrid.ActualThemeChanged += (_, _) => WindowHelper.ApplyTitleBarColors(this, MiniRootGrid.ActualTheme);
 

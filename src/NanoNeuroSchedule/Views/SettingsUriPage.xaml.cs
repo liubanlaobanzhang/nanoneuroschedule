@@ -124,6 +124,7 @@ public sealed partial class SettingsUriPage : Page
                 ? Path.GetFileName(customSoundPath)
                 : "默认";
             ResetSoundButton.IsEnabled = !string.IsNullOrWhiteSpace(data.Store.CompletionSoundFile);
+            AnimationsEnabledToggle.IsOn = data.Store.AnimationsEnabled;
         }
         finally
         {
@@ -282,6 +283,13 @@ public sealed partial class SettingsUriPage : Page
     {
         App.CurrentApp.SoundService.ResetToDefaultSound();
         RefreshUi();
+    }
+
+    private void AnimationsEnabledToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppressAppearanceEvents) return;
+        App.CurrentApp.DataService.SetAnimationsEnabled(AnimationsEnabledToggle.IsOn);
+        App.CurrentApp.MainWindow?.SyncMotionPreference();
     }
 
     private void ShowPasskeyResult(string text, bool isError = false)

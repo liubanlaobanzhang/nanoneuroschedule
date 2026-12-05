@@ -210,27 +210,33 @@
                 </Grid>
             </NavigationView>
 
-            <!-- Floating Toast Notification -->
-            <Border
-                x:Name="ToastHost"
-                Style="{StaticResource ToastStyle}"
+            <!-- Floating Toast Notification (outer container holds RenderTransform, inner Border holds Translation for ThemeShadow) -->
+            <Grid
+                x:Name="ToastContainer"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
                 Margin="0,0,20,20"
-                MaxWidth="380"
-                Visibility="Collapsed"
-                Translation="0,0,24">
-                <Border.Shadow>
-                    <ThemeShadow />
-                </Border.Shadow>
-                <InfoBar
-                    x:Name="GlobalInfoBar"
-                    IsOpen="False"
-                    IsClosable="True"
-                    BorderThickness="0"
-                    Background="Transparent"
-                    Closed="GlobalInfoBar_Closed" />
-            </Border>
+                Visibility="Collapsed">
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="ToastSlideTransform" />
+                </Grid.RenderTransform>
+                <Border
+                    x:Name="ToastHost"
+                    Style="{StaticResource ToastStyle}"
+                    MaxWidth="380"
+                    Translation="0,0,24">
+                    <Border.Shadow>
+                        <ThemeShadow />
+                    </Border.Shadow>
+                    <InfoBar
+                        x:Name="GlobalInfoBar"
+                        IsOpen="False"
+                        IsClosable="True"
+                        BorderThickness="0"
+                        Background="Transparent"
+                        Closed="GlobalInfoBar_Closed" />
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- Forced Fullscreen Focus Lock Overlay (Immersive Dark) -->
@@ -347,7 +353,15 @@
                                 ToolTipService.ToolTip="切换专注任务">
                                 <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE70D;" FontSize="12" />
                                 <Button.Flyout>
-                                    <MenuFlyout x:Name="LockFocusTaskFlyout" Opening="LockFocusTaskFlyout_Opening" />
+                                    <Flyout
+                                        x:Name="LockFocusTaskFlyout"
+                                        Opening="LockFocusTaskFlyout_Opening"
+                                        Opened="LockFocusTaskFlyout_Opened">
+                                        <controls:FocusTaskPickerContent
+                                            x:Name="LockFocusTaskPicker"
+                                            TaskSelected="LockFocusTaskPicker_TaskSelected"
+                                            CloseRequested="LockFocusTaskPicker_CloseRequested" />
+                                    </Flyout>
                                 </Button.Flyout>
                             </Button>
                         </Grid>

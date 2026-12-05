@@ -103,7 +103,7 @@
                 CornerRadius="12"
                 BorderThickness="2"
                 BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
-                Background="{ThemeResource BrandSubtleBrush}"
+                Background="Transparent"
                 IsHitTestVisible="False"
                 Visibility="Collapsed">
                 <Border.RenderTransform>
@@ -257,6 +257,9 @@
                 DragOver="BacklogRailBorder_DragOver"
                 DragLeave="BacklogRailBorder_DragLeave"
                 Drop="BacklogRailBorder_Drop">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="BacklogSlideTransform" />
+                </Border.RenderTransform>
                 <Grid RowSpacing="10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />

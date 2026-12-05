@@ -20,6 +20,9 @@ public sealed partial class TasksPage : Page
     private string _searchKeyword = string.Empty;
 
     private readonly HashSet<string> _collapsedGroups = ["__completed__"];
+    private bool _animateNextListRefresh;
+    private bool _animateNewestTask;
+    private Guid? _newlyAddedTaskId;
 
     // Quick-add pending state
     private Guid? _quickAddFolderId;
@@ -40,6 +43,7 @@ public sealed partial class TasksPage : Page
                 App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
                 App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
             }
+            MotionHelper.AttachButtonPressFeedbackToTree(this);
             RefreshAll();
         };
         Unloaded += (_, _) =>
@@ -183,6 +187,7 @@ public sealed partial class TasksPage : Page
                 CanDrag = true,
                 AllowDrop = true
             };
+            MotionHelper.AttachPressFeedback(btn, 0.98f);
 
             var capturedId = folder.Id;
             btn.Click += (_, _) =>
@@ -190,6 +195,7 @@ public sealed partial class TasksPage : Page
                 _viewMode = SmartViewMode.Folder;
                 _selectedFolderId = capturedId;
                 _quickAddFolderId = capturedId;
+                _animateNextListRefresh = true;
                 RefreshAll();
             };
 
@@ -428,8 +434,25 @@ public sealed partial class TasksPage : Page
 
     private void RefreshTaskList()
     {
+        if (_animateNewestTask)
+        {
+            _animateNewestTask = false;
+            _newlyAddedTaskId = App.CurrentApp.DataService.Store.Tasks.FirstOrDefault()?.Id;
+        }
+        else
+        {
+            _newlyAddedTaskId = null;
+        }
+
         RefreshTaskListCore();
+        _newlyAddedTaskId = null;
         FontHelper.ApplyCurrentFontTo(TaskListPanel);
+
+        if (_animateNextListRefresh)
+        {
+            _animateNextListRefresh = false;
+            MotionHelper.PlaySlideFadeIn(TaskListPanel, offsetY: 12, durationMs: 170, fromOpacity: 0.35);
+        }
     }
 
     private void RefreshTaskListCore()
@@ -590,13 +613,19 @@ public sealed partial class TasksPage : Page
     {
         bool isCollapsed = _collapsedGroups.Contains(key);
 
+        var chevron = Ui.Icon("\uE76C", "IconSecondaryStyle", 11);
+        chevron.VerticalAlignment = VerticalAlignment.Center;
+        MotionHelper.SetRotation(chevron, isCollapsed ? 0 : 90);
+        chevron.Loaded += (_, _) =>
+            MotionHelper.SetRotation(chevron, _collapsedGroups.Contains(key) ? 0 : 90);
+
         var headerRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center
         };
-        headerRow.Children.Add(Ui.Icon(isCollapsed ? "\uE76C" : "\uE70D", "IconSecondaryStyle", 11));
+        headerRow.Children.Add(chevron);
         if (dotColor.HasValue)
         {
             headerRow.Children.Add(Ui.Dot(dotColor.Value, 9));
@@ -623,24 +652,58 @@ public sealed partial class TasksPage : Page
             Margin = new Thickness(0, 6, 0, 2),
             Content = headerRow
         };
-        headerBtn.Click += (_, _) =>
+        MotionHelper.AttachPressFeedback(headerBtn, 0.98f);
+
+        var bodyPanel = new StackPanel
         {
-            if (!_collapsedGroups.Add(key))
-            {
-                _collapsedGroups.Remove(key);
-            }
-            RefreshTaskList();
+            Spacing = 6,
+            Visibility = isCollapsed ? Visibility.Collapsed : Visibility.Visible
         };
 
-        TaskListPanel.Children.Add(headerBtn);
+        bool populated = false;
+        void EnsureGroupPopulated()
+        {
+            if (populated) return;
+            populated = true;
+            foreach (var task in tasks)
+            {
+                bodyPanel.Children.Add(BuildTaskRow(task, showFolderBadge));
+            }
+        }
 
         if (!isCollapsed)
         {
-            foreach (var task in tasks)
-            {
-                TaskListPanel.Children.Add(BuildTaskRow(task, showFolderBadge));
-            }
+            EnsureGroupPopulated();
         }
+
+        headerBtn.Click += (_, _) =>
+        {
+            bool nowCollapsed = _collapsedGroups.Add(key);
+            if (!nowCollapsed)
+            {
+                _collapsedGroups.Remove(key);
+            }
+
+            MotionHelper.AnimateRotation(chevron, nowCollapsed ? 0 : 90, 160);
+            if (!nowCollapsed)
+            {
+                bool wasPopulated = populated;
+                EnsureGroupPopulated();
+                if (!wasPopulated)
+                {
+                    FontHelper.ApplyCurrentFontTo(bodyPanel);
+                }
+                bodyPanel.Visibility = Visibility.Visible;
+                MotionHelper.PlaySlideFadeIn(bodyPanel, offsetY: -6, durationMs: 150, fromOpacity: 0.0);
+            }
+            else
+            {
+                bodyPanel.Visibility = Visibility.Collapsed;
+            }
+        };
+
+        TaskListPanel.Children.Add(headerBtn);
+        TaskListPanel.Children.Add(bodyPanel);
     }
 
     private UIElement BuildTaskRow(TaskItem task, bool showFolderBadge)
@@ -692,6 +755,11 @@ public sealed partial class TasksPage : Page
                 App.CurrentApp.DataService.ReorderTask(srcTaskId, capturedId);
             }
         };
+
+        if (_newlyAddedTaskId.HasValue && task.Id == _newlyAddedTaskId.Value)
+        {
+            MotionHelper.PlaySlideFadeIn(border, offsetY: -10, durationMs: 190, fromOpacity: 0.0);
+        }
 
         return border;
     }
@@ -762,6 +830,7 @@ public sealed partial class TasksPage : Page
         _viewMode = SmartViewMode.MyDay;
         _selectedFolderId = null;
         _quickAddFolderId = null;
+        _animateNextListRefresh = true;
         RefreshAll();
     }
 
@@ -770,6 +839,7 @@ public sealed partial class TasksPage : Page
         _viewMode = SmartViewMode.Important;
         _selectedFolderId = null;
         _quickAddFolderId = null;
+        _animateNextListRefresh = true;
         RefreshAll();
     }
 
@@ -778,6 +848,7 @@ public sealed partial class TasksPage : Page
         _viewMode = SmartViewMode.All;
         _selectedFolderId = null;
         _quickAddFolderId = null;
+        _animateNextListRefresh = true;
         RefreshAll();
     }
 
@@ -785,6 +856,7 @@ public sealed partial class TasksPage : Page
     {
         _viewMode = SmartViewMode.Completed;
         _selectedFolderId = null;
+        _animateNextListRefresh = true;
         RefreshAll();
     }
 
@@ -801,6 +873,7 @@ public sealed partial class TasksPage : Page
         {
             _sortMode = tag;
             SortLabelText.Text = item.Text;
+            _animateNextListRefresh = true;
             RefreshTaskList();
         }
     }
@@ -1057,14 +1130,21 @@ public sealed partial class TasksPage : Page
     // Bottom Quick-Add Bar
     // -------------------------------------------------------------------------
 
-    private void QuickAddTitleBox_GotFocus(object sender, RoutedEventArgs e) =>
+    private void ShowQuickAddChipsRow()
+    {
+        if (QuickAddChipsRow.Visibility == Visibility.Visible) return;
         QuickAddChipsRow.Visibility = Visibility.Visible;
+        MotionHelper.PlaySlideFadeIn(QuickAddChipsRow, offsetY: 8, durationMs: 160, fromOpacity: 0.0);
+    }
+
+    private void QuickAddTitleBox_GotFocus(object sender, RoutedEventArgs e) =>
+        ShowQuickAddChipsRow();
 
     private void QuickAddTitleBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (!string.IsNullOrEmpty(QuickAddTitleBox.Text))
         {
-            QuickAddChipsRow.Visibility = Visibility.Visible;
+            ShowQuickAddChipsRow();
             _quickAddBackspaceDetacher.Reset();
         }
 
@@ -1145,7 +1225,7 @@ public sealed partial class TasksPage : Page
         _quickAddFolderId = matched.Id;
         QuickAddTitleBox.Text = remainder;
         QuickAddTitleBox.SelectionStart = remainder.Length;
-        QuickAddChipsRow.Visibility = Visibility.Visible;
+        ShowQuickAddChipsRow();
         QuickFolderTabHint.Visibility = Visibility.Collapsed;
         _quickAddBackspaceDetacher.Reset();
         RefreshQuickAddChips();
@@ -1200,6 +1280,7 @@ public sealed partial class TasksPage : Page
             planned = new DateTimeOffset(DateTime.Now.Date);
         }
 
+        _animateNewestTask = true;
         App.CurrentApp.DataService.AddTask(
             title: title,
             folderId: _quickAddFolderId,

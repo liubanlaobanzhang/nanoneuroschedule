@@ -362,6 +362,13 @@ public sealed class DataService
         Save();
     }
 
+    public void SetAnimationsEnabled(bool enabled)
+    {
+        if (Store.AnimationsEnabled == enabled) return;
+        Store.AnimationsEnabled = enabled;
+        Save(notify: false);
+    }
+
     public void RenameFolder(Guid folderId, string newName)
     {
         var folder = GetFolderById(folderId);

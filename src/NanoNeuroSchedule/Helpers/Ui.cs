@@ -18,7 +18,9 @@ public static class Ui
 
     public static readonly SolidColorBrush TransparentBrush = new(Colors.Transparent);
 
-    public static bool AnimationsEnabled => _uiSettings.AnimationsEnabled;
+    public static bool AnimationsEnabled =>
+        _uiSettings.AnimationsEnabled &&
+        (App.CurrentApp?.DataService?.Store?.AnimationsEnabled ?? true);
 
     public static SolidColorBrush Brush(Color color)
     {
@@ -220,6 +222,7 @@ public static class Ui
         };
         ToolTipService.SetToolTip(btn, tooltip);
         btn.Click += (_, _) => onClick();
+        MotionHelper.AttachPressFeedback(btn, 0.94f);
         return btn;
     }
 

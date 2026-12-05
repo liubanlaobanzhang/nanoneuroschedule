@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using NanoNeuroSchedule.Helpers;
 using NanoNeuroSchedule.Services;
 
@@ -10,7 +11,6 @@ namespace NanoNeuroSchedule.Views;
 public sealed partial class FocusPage : Page
 {
     private bool _suppressUiEvents;
-    private bool _pendingTaskComboRefresh;
 
     private PomodoroPhase? _lastRenderedPhase;
     private int _lastRenderedPomodoroCount = -1;
@@ -19,6 +19,7 @@ public sealed partial class FocusPage : Page
     private bool? _lastRenderedLocked;
     private Guid? _lastRenderedTaskId;
     private string? _lastRenderedTaskSignature;
+    private Storyboard? _phasePillStoryboard;
 
     public FocusPage()
     {
@@ -32,7 +33,6 @@ public sealed partial class FocusPage : Page
             {
                 App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
             }
-            _pendingTaskComboRefresh = false;
             _lastRenderedPhase = null;
             _lastRenderedPomodoroCount = -1;
             _lastRenderedActiveMins = -1;
@@ -40,7 +40,11 @@ public sealed partial class FocusPage : Page
             _lastRenderedLocked = null;
             _lastRenderedTaskId = null;
             _lastRenderedTaskSignature = null;
-            RebuildFocusTaskCombo();
+            SelectFocusTaskBorder.BackgroundTransition = MotionHelper.CreateBrushTransition(120);
+            MotionHelper.AttachPressFeedback(SelectFocusTaskBorder, 0.99f);
+            FocusTaskCardBorder.BackgroundTransition = MotionHelper.CreateBrushTransition(120);
+            MotionHelper.AttachPressFeedback(FocusTaskCardBorder, 0.99f);
+            MotionHelper.AttachButtonPressFeedbackToTree(this);
             RefreshUi();
             FontHelper.ApplyCurrentFontTo(this);
         };
@@ -57,108 +61,9 @@ public sealed partial class FocusPage : Page
 
     private void OnTimerStateChanged(object? sender, EventArgs e) => RefreshUi();
 
-    private void OnDataChanged(object? sender, EventArgs e)
-    {
-        RebuildFocusTaskCombo();
-        RefreshUi();
-    }
+    private void OnDataChanged(object? sender, EventArgs e) => RefreshUi();
 
-    private void OnCurrentDateChanged(object? sender, DateOnly today)
-    {
-        RebuildFocusTaskCombo();
-        RefreshUi();
-    }
-
-    private void RebuildFocusTaskCombo()
-    {
-        if (FocusTaskCombo.IsDropDownOpen)
-        {
-            _pendingTaskComboRefresh = true;
-            return;
-        }
-
-        _pendingTaskComboRefresh = false;
-        var timer = App.CurrentApp.FocusTimerService;
-        var data = App.CurrentApp.DataService;
-        var selectableTasks = data.Store.Tasks
-            .OrderBy(t => t.IsCompleted)
-            .ThenBy(t => t.Deadline ?? DateTimeOffset.MaxValue)
-            .ToList();
-
-        _suppressUiEvents = true;
-        try
-        {
-            FocusTaskCombo.Items.Clear();
-            ComboBoxItem? selectedComboItem = null;
-            foreach (var t in selectableTasks)
-            {
-                var folder = data.GetFolderById(t.FolderId);
-                var itemRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                if (folder is not null)
-                {
-                    itemRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
-                }
-                itemRow.Children.Add(new TextBlock
-                {
-                    Text = t.Title,
-                    Style = Ui.S(t.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle"),
-                    VerticalAlignment = VerticalAlignment.Center
-                });
-                if (t.Deadline.HasValue)
-                {
-                    var urgency = Ui.DeadlineUrgency(t);
-                    itemRow.Children.Add(new TextBlock
-                    {
-                        Text = $"{Ui.RelativeDateTimeText(t.Deadline.Value)}",
-                        Style = Ui.S(urgency switch
-                        {
-                            "overdue" => "MetaDangerTextStyle",
-                            "soon" => "MetaWarningTextStyle",
-                            "done" => "MetaSuccessTextStyle",
-                            _ => "MetaTextStyle"
-                        }),
-                        VerticalAlignment = VerticalAlignment.Center
-                    });
-                }
-                var comboItem = new ComboBoxItem { Content = itemRow, Tag = t.Id };
-                FocusTaskCombo.Items.Add(comboItem);
-                if (t.Id == timer.CurrentFocusTaskId)
-                {
-                    selectedComboItem = comboItem;
-                }
-            }
-            FocusTaskCombo.SelectedItem = selectedComboItem;
-            FontHelper.ApplyCurrentFontTo(FocusTaskCombo);
-        }
-        finally
-        {
-            _suppressUiEvents = false;
-        }
-    }
-
-    private void SyncFocusTaskSelection(Guid? currentTaskId)
-    {
-        if (FocusTaskCombo.IsDropDownOpen) return;
-
-        Guid? currentSelectedId = FocusTaskCombo.SelectedItem is ComboBoxItem currentItem && currentItem.Tag is Guid id
-            ? id
-            : null;
-        if (currentSelectedId == currentTaskId) return;
-
-        ComboBoxItem? target = null;
-        if (currentTaskId.HasValue)
-        {
-            foreach (var item in FocusTaskCombo.Items)
-            {
-                if (item is ComboBoxItem comboItem && comboItem.Tag is Guid tagId && tagId == currentTaskId.Value)
-                {
-                    target = comboItem;
-                    break;
-                }
-            }
-        }
-        FocusTaskCombo.SelectedItem = target;
-    }
+    private void OnCurrentDateChanged(object? sender, DateOnly today) => RefreshUi();
 
     private void RefreshUi()
     {
@@ -171,9 +76,10 @@ public sealed partial class FocusPage : Page
         {
             if (_lastRenderedPhase != timer.Phase)
             {
-                PhaseWorkButton.Style = Ui.S(timer.Phase == PomodoroPhase.Work ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-                PhaseShortBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.ShortBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
-                PhaseLongBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.LongBreak ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+                bool hadPrevPhase = _lastRenderedPhase.HasValue;
+                PhaseWorkButton.Style = Ui.S(timer.Phase == PomodoroPhase.Work ? "PhaseSegmentActiveButtonStyle" : "PhaseSegmentButtonStyle");
+                PhaseShortBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.ShortBreak ? "PhaseSegmentActiveButtonStyle" : "PhaseSegmentButtonStyle");
+                PhaseLongBreakButton.Style = Ui.S(timer.Phase == PomodoroPhase.LongBreak ? "PhaseSegmentActiveButtonStyle" : "PhaseSegmentButtonStyle");
 
                 PhaseStatusText.Text = timer.Phase switch
                 {
@@ -187,6 +93,7 @@ public sealed partial class FocusPage : Page
                     ? "FocusProgressRingStyle"
                     : "BreakProgressRingStyle");
                 _lastRenderedPhase = timer.Phase;
+                UpdatePhaseSelectionPill(animate: hadPrevPhase);
             }
 
             bool canChangePhase = !timer.IsForcedFullscreenLocked;
@@ -206,14 +113,20 @@ public sealed partial class FocusPage : Page
 
             if (_lastRenderedIsRunning != timer.IsRunning)
             {
+                bool hadPrevRunning = _lastRenderedIsRunning.HasValue;
                 StartPauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
                 ToolTipService.SetToolTip(StartPauseButton, timer.IsRunning ? "暂停" : "开始");
                 _lastRenderedIsRunning = timer.IsRunning;
+                if (hadPrevRunning)
+                {
+                    MotionHelper.PlayPopIn(StartPauseIcon, overshoot: 1.2f, durationMs: 190);
+                }
             }
 
             int doneCount = timer.CompletedPomodorosToday;
             if (_lastRenderedPomodoroCount != doneCount)
             {
+                int prevCount = _lastRenderedPomodoroCount;
                 _lastRenderedPomodoroCount = doneCount;
                 CompletedCountText.Text = $"今日 {doneCount}";
                 ToolTipService.SetToolTip(CompletedCountText, $"今日已完成 {doneCount} 个番茄");
@@ -221,12 +134,22 @@ public sealed partial class FocusPage : Page
                 PomodoroDotsPanel.Children.Clear();
                 int totalDots = Math.Max(4, Math.Min(8, doneCount));
                 int filledDots = Math.Min(doneCount, totalDots);
+                Border? newlyFilledDot = null;
                 for (int i = 0; i < totalDots; i++)
                 {
-                    PomodoroDotsPanel.Children.Add(new Border
+                    var dot = new Border
                     {
                         Style = Ui.S(i < filledDots ? "PomodoroDotFilledStyle" : "PomodoroDotEmptyStyle")
-                    });
+                    };
+                    if (prevCount >= 0 && doneCount > prevCount && i == filledDots - 1)
+                    {
+                        newlyFilledDot = dot;
+                    }
+                    PomodoroDotsPanel.Children.Add(dot);
+                }
+                if (newlyFilledDot is not null)
+                {
+                    MotionHelper.PlayPopIn(newlyFilledDot, overshoot: 1.3f, durationMs: 280);
                 }
             }
 
@@ -250,12 +173,19 @@ public sealed partial class FocusPage : Page
             TopMostMiniToggle.IsOn = App.CurrentApp.IsMiniTimerVisible;
             ForcedFullscreenToggle.IsOn = settings.EnableForcedFullscreen;
 
-            SyncFocusTaskSelection(timer.CurrentFocusTaskId);
-
             var currentTask = timer.CurrentFocusTask;
             string taskSig = currentTask is null
                 ? string.Empty
                 : $"{currentTask.Id}|{currentTask.Title}|{currentTask.FolderId}|{currentTask.Deadline?.UtcTicks}|{currentTask.IsCompleted}|{currentTask.Notes}";
+
+            if (currentTask is null)
+            {
+                var today = DateOnly.FromDateTime(DateTime.Now);
+                int todayPending = data.Store.Tasks.Count(t => !t.IsCompleted && t.IsAssignedToDate(today));
+                SelectFocusTaskHintText.Text = todayPending > 0
+                    ? $"今日 {todayPending} 项待办"
+                    : "点击搜索并绑定";
+            }
 
             if (_lastRenderedTaskId != timer.CurrentFocusTaskId || !string.Equals(_lastRenderedTaskSignature, taskSig, StringComparison.Ordinal))
             {
@@ -264,6 +194,8 @@ public sealed partial class FocusPage : Page
 
                 if (currentTask is not null)
                 {
+                    SelectFocusTaskButton.Visibility = Visibility.Collapsed;
+                    SwitchFocusTaskButton.Visibility = Visibility.Visible;
                     FocusTaskDetailPanel.Visibility = Visibility.Visible;
 
                     var folder = data.GetFolderById(currentTask.FolderId);
@@ -312,6 +244,8 @@ public sealed partial class FocusPage : Page
                 else
                 {
                     FocusTaskDetailPanel.Visibility = Visibility.Collapsed;
+                    SwitchFocusTaskButton.Visibility = Visibility.Collapsed;
+                    SelectFocusTaskButton.Visibility = Visibility.Visible;
                 }
             }
 
@@ -329,6 +263,85 @@ public sealed partial class FocusPage : Page
         {
             _suppressUiEvents = false;
         }
+    }
+
+    private void PhaseSwitcherHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdatePhaseSelectionPill(animate: false);
+    }
+
+    private void UpdatePhaseSelectionPill(bool animate)
+    {
+        var activeBtn = App.CurrentApp.FocusTimerService.Phase switch
+        {
+            PomodoroPhase.ShortBreak => PhaseShortBreakButton,
+            PomodoroPhase.LongBreak => PhaseLongBreakButton,
+            _ => PhaseWorkButton
+        };
+
+        if (PhaseSwitcherHost.ActualWidth <= 0 || activeBtn.ActualWidth <= 0)
+        {
+            DispatcherQueue.TryEnqueue(() => UpdatePhaseSelectionPill(animate: false));
+            return;
+        }
+
+        var pt = activeBtn.TransformToVisual(PhaseSwitcherHost).TransformPoint(new Windows.Foundation.Point(0, 0));
+        double targetX = pt.X;
+        double targetW = activeBtn.ActualWidth;
+        bool wasCollapsed = PhaseSelectionPill.Visibility != Visibility.Visible;
+        PhaseSelectionPill.Visibility = Visibility.Visible;
+
+        if (!animate || wasCollapsed || !Ui.AnimationsEnabled)
+        {
+            _phasePillStoryboard?.Stop();
+            PhasePillTransform.X = targetX;
+            PhaseSelectionPill.Width = targetW;
+            return;
+        }
+
+        double fromX = PhasePillTransform.X;
+        double fromW = double.IsNaN(PhaseSelectionPill.Width) || PhaseSelectionPill.Width <= 0
+            ? targetW
+            : PhaseSelectionPill.Width;
+
+        _phasePillStoryboard?.Stop();
+
+        var slide = new DoubleAnimation
+        {
+            From = fromX,
+            To = targetX,
+            Duration = TimeSpan.FromMilliseconds(220),
+            EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
+        };
+        Storyboard.SetTarget(slide, PhasePillTransform);
+        Storyboard.SetTargetProperty(slide, "X");
+
+        var resize = new DoubleAnimation
+        {
+            From = fromW,
+            To = targetW,
+            Duration = TimeSpan.FromMilliseconds(220),
+            EnableDependentAnimation = true,
+            EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
+        };
+        Storyboard.SetTarget(resize, PhaseSelectionPill);
+        Storyboard.SetTargetProperty(resize, "Width");
+
+        var sb = new Storyboard();
+        sb.Children.Add(slide);
+        sb.Children.Add(resize);
+        _phasePillStoryboard = sb;
+        sb.Begin();
+    }
+
+    private void FocusTaskCardBorder_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        FocusTaskCardBorder.Style = Ui.S("TaskRowHoverStyle");
+    }
+
+    private void FocusTaskCardBorder_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        FocusTaskCardBorder.Style = Ui.S("TaskRowStyle");
     }
 
     private void FocusTaskCardBorder_Tapped(object sender, TappedRoutedEventArgs e)
@@ -375,21 +388,36 @@ public sealed partial class FocusPage : Page
         }
     }
 
-    private void FocusTaskCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OpenTaskPicker_Click(object sender, RoutedEventArgs e)
     {
-        if (_suppressUiEvents) return;
-        Guid? selectedId = FocusTaskCombo.SelectedItem is ComboBoxItem item && item.Tag is Guid id
-            ? id
-            : null;
-        if (selectedId == App.CurrentApp.FocusTimerService.CurrentFocusTaskId) return;
-        App.CurrentApp.FocusTimerService.SetFocusTask(selectedId);
+        FocusTaskPicker.Prepare(App.CurrentApp.FocusTimerService.CurrentFocusTaskId);
+        FocusTaskPickerFlyout.ShowAt(sender as FrameworkElement ?? FocusTaskCard);
     }
 
-    private void FocusTaskCombo_DropDownClosed(object sender, object e)
+    private void FocusTaskPickerFlyout_Opened(object? sender, object e)
     {
-        if (!_pendingTaskComboRefresh) return;
-        RebuildFocusTaskCombo();
-        RefreshUi();
+        FocusTaskPicker.FocusSearchBox();
+    }
+
+    private void FocusTaskPicker_TaskSelected(object? sender, Guid? taskId)
+    {
+        FocusTaskPickerFlyout.Hide();
+        App.CurrentApp.FocusTimerService.SetFocusTask(taskId);
+    }
+
+    private void FocusTaskPicker_CloseRequested(object? sender, EventArgs e)
+    {
+        FocusTaskPickerFlyout.Hide();
+    }
+
+    private void SelectFocusTaskBorder_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        SelectFocusTaskBorder.Style = Ui.S("TaskRowHoverStyle");
+    }
+
+    private void SelectFocusTaskBorder_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        SelectFocusTaskBorder.Style = Ui.S("TaskRowStyle");
     }
 
     private void CompleteFocusTaskButton_Click(object sender, RoutedEventArgs e)
@@ -397,6 +425,7 @@ public sealed partial class FocusPage : Page
         var task = App.CurrentApp.FocusTimerService.CurrentFocusTask;
         if (task is null) return;
         App.CurrentApp.DataService.ToggleTaskCompleted(task.Id, forceValue: true);
+        App.CurrentApp.FocusTimerService.SetFocusTask(null);
     }
 
     private void ClearFocusTaskButton_Click(object sender, RoutedEventArgs e) =>

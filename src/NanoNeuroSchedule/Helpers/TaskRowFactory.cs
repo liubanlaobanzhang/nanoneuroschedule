@@ -134,7 +134,8 @@ public static class TaskRowFactory
             Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
             Opacity = 0,
-            IsHitTestVisible = false
+            IsHitTestVisible = false,
+            OpacityTransition = MotionHelper.CreateOpacityTransition(140)
         };
 
         var focusBtn = Ui.IconButton(
@@ -165,6 +166,7 @@ public static class TaskRowFactory
                 () => data.ToggleTaskImportant(task.Id),
                 task.IsImportant ? "IconStarStyle" : "IconSecondaryStyle",
                 14);
+            starBtn.OpacityTransition = MotionHelper.CreateOpacityTransition(140);
             if (!task.IsImportant)
             {
                 starBtn.Opacity = 0;
@@ -197,9 +199,11 @@ public static class TaskRowFactory
         var border = new Border
         {
             Style = Ui.S(options.IsSelected ? "TaskRowSelectedStyle" : "TaskRowStyle"),
+            BackgroundTransition = MotionHelper.CreateBrushTransition(120),
             Child = rowGrid
         };
         rowBorder = border;
+        MotionHelper.AttachPressFeedback(border, 0.99f);
 
         border.PointerEntered += (_, _) =>
         {

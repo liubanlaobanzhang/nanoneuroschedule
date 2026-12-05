@@ -117,6 +117,26 @@
                             </Button>
                         </StackPanel>
                     </Grid>
+
+                    <Border Style="{StaticResource DividerStyle}" />
+
+                    <!-- Interface Animations -->
+                    <Grid Padding="16,12" ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE945;" FontSize="18" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="界面动效" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <ToggleSwitch
+                            x:Name="AnimationsEnabledToggle"
+                            Grid.Column="2"
+                            MinWidth="0"
+                            OnContent=""
+                            OffContent=""
+                            Toggled="AnimationsEnabledToggle_Toggled" />
+                    </Grid>
                 </StackPanel>
             </Border>
 

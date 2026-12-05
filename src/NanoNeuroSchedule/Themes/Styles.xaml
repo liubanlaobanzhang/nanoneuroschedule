@@ -58,7 +58,11 @@
                             x:Name="HoverLayer"
                             Background="Transparent"
                             CornerRadius="{TemplateBinding CornerRadius}"
-                            IsHitTestVisible="False" />
+                            IsHitTestVisible="False">
+                            <Border.BackgroundTransition>
+                                <BrushTransition Duration="0:0:0.12" />
+                            </Border.BackgroundTransition>
+                        </Border>
                         <ContentPresenter
                             x:Name="ContentPresenter"
                             Content="{TemplateBinding Content}"
@@ -67,7 +71,11 @@
                             HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                             VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                             Padding="{TemplateBinding Padding}"
-                            Foreground="{TemplateBinding Foreground}" />
+                            Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.10" />
+                            </ContentPresenter.OpacityTransition>
+                        </ContentPresenter>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -106,6 +114,20 @@
         <Setter Property="Padding" Value="10,4" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="MinHeight" Value="28" />
+    </Style>
+
+    <Style x:Key="PhaseSegmentButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="14,5" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+    </Style>
+
+    <Style x:Key="PhaseSegmentActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PhaseSegmentButtonStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style x:Key="RoundAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
@@ -395,6 +417,11 @@
 
     <Style x:Key="DayCardWeekendStyle" TargetType="Border" BasedOn="{StaticResource DayCardStyle}">
         <Setter Property="Background" Value="{ThemeResource WeekendShadeBrush}" />
+    </Style>
+
+    <Style x:Key="DayCardHoverStyle" TargetType="Border" BasedOn="{StaticResource DayCardStyle}">
+        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
     </Style>
 
     <Style x:Key="DayCardPastStyle" TargetType="Border" BasedOn="{StaticResource DayCardStyle}">

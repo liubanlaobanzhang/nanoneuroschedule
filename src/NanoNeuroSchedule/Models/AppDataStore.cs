@@ -17,4 +17,5 @@ public sealed class AppDataStore
     public string CustomFontFamily { get; set; } = string.Empty;
     public bool CompletionSoundEnabled { get; set; } = true;
     public string CompletionSoundFile { get; set; } = string.Empty;
+    public bool AnimationsEnabled { get; set; } = true;
 }

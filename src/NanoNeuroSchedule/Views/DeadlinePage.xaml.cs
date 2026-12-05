@@ -14,7 +14,9 @@ public sealed partial class DeadlinePage : Page
     private int _spanDays = 7;
     private bool _hideCompleted;
     private bool _isCompactView;
+    private bool _animateBarsReveal = true;
     private Storyboard? _pageSlideStoryboard;
+    private Storyboard? _nowDotBreathSb;
 
     public DeadlinePage()
     {
@@ -28,10 +30,14 @@ public sealed partial class DeadlinePage : Page
             {
                 App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
             }
+            _animateBarsReveal = true;
+            MotionHelper.AttachButtonPressFeedbackToTree(this);
             RefreshView();
         };
         Unloaded += (_, _) =>
         {
+            _nowDotBreathSb?.Stop();
+            _nowDotBreathSb = null;
             App.CurrentApp.DataService.DataChanged -= OnDataChanged;
             if (App.CurrentApp.MainWindow is not null)
             {
@@ -228,7 +234,12 @@ public sealed partial class DeadlinePage : Page
     private void BuildDeadlineBars(List<TaskItem> allWithDdl)
     {
         var data = App.CurrentApp.DataService;
+        _nowDotBreathSb?.Stop();
+        _nowDotBreathSb = null;
         DeadlineBarsPanel.Children.Clear();
+
+        bool shouldRevealBars = _animateBarsReveal && Ui.AnimationsEnabled;
+        _animateBarsReveal = false;
 
         var windowStartDt = new DateTimeOffset(_weekStartDate.ToDateTime(TimeOnly.MinValue));
         var windowEndDt = new DateTimeOffset(_weekStartDate.AddDays(_spanDays).ToDateTime(TimeOnly.MinValue));
@@ -413,6 +424,8 @@ public sealed partial class DeadlinePage : Page
             var capturedDdl = ddl;
             var capturedUrgency = urgency;
             var capturedFirst = isFirstRow;
+            bool barRevealPending = shouldRevealBars;
+            int capturedRowIndex = rowIndex;
 
             void RenderBar(double width)
             {
@@ -439,6 +452,11 @@ public sealed partial class DeadlinePage : Page
                         Canvas.SetLeft(nowDot, nowX - 3);
                         Canvas.SetTop(nowDot, 0);
                         barCanvas.Children.Add(nowDot);
+                        if (Ui.AnimationsEnabled)
+                        {
+                            _nowDotBreathSb?.Stop();
+                            _nowDotBreathSb = MotionHelper.StartBreathingOpacity(nowDot, minOpacity: 0.35, halfCycleMs: 1100);
+                        }
                     }
                 }
 
@@ -525,6 +543,12 @@ public sealed partial class DeadlinePage : Page
                 Canvas.SetTop(bar, compact ? 8 : 15);
                 barCanvas.Children.Add(bar);
 
+                if (barRevealPending)
+                {
+                    barRevealPending = false;
+                    MotionHelper.PlayBarRevealX(bar, delayMs: Math.Min(capturedRowIndex, 10) * 25, durationMs: 220);
+                }
+
                 if (!showTitleInside)
                 {
                     var extLabel = new TextBlock
@@ -559,12 +583,15 @@ public sealed partial class DeadlinePage : Page
             {
                 Style = Ui.S("GanttRowHoverStyle"),
                 Opacity = 0,
-                IsHitTestVisible = false
+                IsHitTestVisible = false,
+                OpacityTransition = MotionHelper.CreateOpacityTransition(140)
             };
+            focusBtn.OpacityTransition = MotionHelper.CreateOpacityTransition(140);
 
             var rowHost = new Grid { Background = Ui.TransparentBrush };
             rowHost.Children.Add(hoverOverlay);
             rowHost.Children.Add(rowGrid);
+            MotionHelper.AttachPressFeedback(rowHost, 0.992f);
 
             rowHost.PointerEntered += (_, _) =>
             {
@@ -598,6 +625,7 @@ public sealed partial class DeadlinePage : Page
     {
         if (_spanDays == 7) return;
         _spanDays = 7;
+        _animateBarsReveal = true;
         RefreshView();
     }
 
@@ -605,6 +633,7 @@ public sealed partial class DeadlinePage : Page
     {
         if (_spanDays == 14) return;
         _spanDays = 14;
+        _animateBarsReveal = true;
         RefreshView();
     }
 
@@ -612,12 +641,14 @@ public sealed partial class DeadlinePage : Page
     {
         _hideCompleted = HideCompletedToggle.IsChecked == true;
         RefreshView();
+        MotionHelper.PlaySlideFadeIn(DeadlineBarsPanel, offsetY: 6, durationMs: 150, fromOpacity: 0.45);
     }
 
     private void CompactRowToggle_Click(object sender, RoutedEventArgs e)
     {
         _isCompactView = CompactRowToggle.IsChecked == true;
         RefreshView();
+        MotionHelper.PlaySlideFadeIn(DeadlineBarsPanel, offsetY: 6, durationMs: 150, fromOpacity: 0.45);
     }
 
     private void PrevWeekButton_Click(object sender, RoutedEventArgs e)
