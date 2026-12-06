@@ -116,7 +116,7 @@
         <Grid Grid.Row="2" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition x:Name="BacklogColumn" Width="280" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <!-- Left: Main Agenda Card -->
@@ -180,8 +180,8 @@
                     </Grid>
 
                     <!-- Scrollable Agenda Content (full-width TaskRowFactory rows) -->
-                    <ScrollViewer Grid.Row="1">
-                        <StackPanel x:Name="AgendaTasksPanel" Spacing="6" Padding="0,0,4,4" />
+                    <ScrollViewer Grid.Row="1" Padding="0,0,12,0">
+                        <StackPanel x:Name="AgendaTasksPanel" Spacing="6" Padding="0,0,0,4" />
                     </ScrollViewer>
 
                     <!-- Inline Quick Add to Selected Day (hidden in Week mode) -->
@@ -253,14 +253,19 @@
                 Grid.Column="1"
                 Style="{StaticResource CardStyle}"
                 Padding="12"
+                Width="280"
+                SizeChanged="BacklogRailBorder_SizeChanged"
                 AllowDrop="True"
                 DragOver="BacklogRailBorder_DragOver"
                 DragLeave="BacklogRailBorder_DragLeave"
                 Drop="BacklogRailBorder_Drop">
+                <Border.Clip>
+                    <RectangleGeometry x:Name="BacklogClipRect" />
+                </Border.Clip>
                 <Border.RenderTransform>
                     <TranslateTransform x:Name="BacklogSlideTransform" />
                 </Border.RenderTransform>
-                <Grid RowSpacing="10">
+                <Grid RowSpacing="10" MinWidth="254">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -272,8 +277,8 @@
                         <TextBlock x:Name="BacklogCountText" Text="0" Style="{StaticResource CountTextStyle}" />
                     </Grid>
 
-                    <ScrollViewer Grid.Row="1">
-                        <StackPanel x:Name="BacklogTasksPanel" Spacing="6" Padding="0,0,2,4" />
+                    <ScrollViewer Grid.Row="1" Padding="0,0,10,0">
+                        <StackPanel x:Name="BacklogTasksPanel" Spacing="6" Padding="0,0,0,4" />
                     </ScrollViewer>
 
                     <StackPanel Grid.Row="2" Spacing="4">

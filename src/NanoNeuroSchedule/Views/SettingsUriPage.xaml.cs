@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Helpers;
+using NanoNeuroSchedule.Services;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
 using Windows.System;
@@ -14,6 +15,10 @@ namespace NanoNeuroSchedule.Views;
 public sealed partial class SettingsUriPage : Page
 {
     private bool _suppressAppearanceEvents;
+    private bool _eventsSubscribed;
+    private bool _pressFeedbackAttached;
+    private long _lastAliasDataVersion = -1;
+    private string _lastQrPayload = string.Empty;
 
     private static readonly (string Label, string Uri)[] UriPresets =
     [
@@ -27,19 +32,37 @@ public sealed partial class SettingsUriPage : Page
     public SettingsUriPage()
     {
         InitializeComponent();
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
         BuildUriPresets();
         Loaded += (_, _) =>
         {
-            App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            if (!_eventsSubscribed)
+            {
+                _eventsSubscribed = true;
+                App.CurrentApp.DataService.DataChanged += OnDataChanged;
+                App.CurrentApp.SyncService.StatusChanged += OnSyncStatusChanged;
+            }
+            if (!_pressFeedbackAttached)
+            {
+                _pressFeedbackAttached = true;
+                MotionHelper.AttachButtonPressFeedbackToTree(this);
+            }
             RefreshUi();
         };
         Unloaded += (_, _) =>
         {
-            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+            if (_eventsSubscribed)
+            {
+                _eventsSubscribed = false;
+                App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+                App.CurrentApp.SyncService.StatusChanged -= OnSyncStatusChanged;
+            }
+            MotionHelper.StopAnimations(this);
         };
     }
 
     private void OnDataChanged(object? sender, EventArgs e) => RefreshUriAliasUi();
+    private void OnSyncStatusChanged(object? sender, EventArgs e) => RefreshSyncUi();
 
     private void BuildUriPresets()
     {
@@ -148,6 +171,7 @@ public sealed partial class SettingsUriPage : Page
         PinStatusText.Style = Ui.S(settings.IsDefaultPin ? "MetaWarningTextStyle" : "MetaTextStyle");
 
         StoragePathText.Text = data.StorageFilePath;
+        RefreshSyncUi();
         RefreshUriAliasUi();
     }
 
@@ -462,6 +486,11 @@ public sealed partial class SettingsUriPage : Page
     private void RefreshUriAliasUi()
     {
         var data = App.CurrentApp.DataService;
+        if (_lastAliasDataVersion == data.DataVersion && UriAliasListPanel.Children.Count > 0)
+        {
+            return;
+        }
+        _lastAliasDataVersion = data.DataVersion;
         var folders = data.Store.Folders.OrderBy(f => f.SortOrder).ToList();
 
         _suppressAliasEvents = true;
@@ -690,6 +719,286 @@ public sealed partial class SettingsUriPage : Page
         catch
         {
             // Ignore shell open failure.
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Cross-Device Sync & Encrypted JSON Import/Export
+    // -------------------------------------------------------------------------
+
+    private bool _suppressSyncEvents;
+    private bool _showSyncQr;
+
+    private void RefreshSyncUi()
+    {
+        var data = App.CurrentApp.DataService;
+        var sync = App.CurrentApp.SyncService;
+        var s = data.Store.SyncSettings;
+
+        _suppressSyncEvents = true;
+        try
+        {
+            SyncEnabledToggle.IsOn = s.SyncEnabled;
+            SyncEnabledToggle.IsEnabled = sync.IsConfigured;
+            if (SyncServerUrlBox.FocusState == FocusState.Unfocused)
+            {
+                SyncServerUrlBox.Text = s.ServerUrl;
+            }
+            AllowMobileBiometricToggle.IsOn = s.AllowMobileBiometricRemoteUnlock;
+        }
+        finally
+        {
+            _suppressSyncEvents = false;
+        }
+
+        SyncStatusDot.Visibility = sync.ConnectionState == SyncConnectionState.Connected
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        var lastSyncText = sync.LastSyncedAtUtc.HasValue
+            ? $" · 上次同步 {sync.LastSyncedAtUtc.Value.ToLocalTime():HH:mm:ss}"
+            : string.Empty;
+        SyncStatusText.Text = $"{sync.StatusMessage}{lastSyncText}";
+        SyncStatusText.Style = Ui.S(sync.ConnectionState == SyncConnectionState.Error ? "MetaDangerTextStyle" : "MetaTextStyle");
+
+        if (sync.OnlinePeers.Count > 0)
+        {
+            var peerNames = sync.OnlinePeers.Select(p => $"{p.DeviceName} ({p.Platform})");
+            SyncPeersText.Text = $"在线设备 ({sync.OnlinePeers.Count})：{string.Join("、", peerNames)}";
+            SyncPeersText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SyncPeersText.Visibility = Visibility.Collapsed;
+        }
+
+        SyncNowButton.IsEnabled = sync.IsConfigured;
+        ToggleQrButton.IsEnabled = sync.IsConfigured;
+        DisconnectSyncButton.IsEnabled = sync.IsConfigured;
+
+        if (_showSyncQr && sync.IsConfigured)
+        {
+            var code = sync.BuildCurrentPairingCode();
+            if (!string.Equals(_lastQrPayload, code, StringComparison.Ordinal) || SyncQrImage.Source is null)
+            {
+                SyncPairingCodeBox.Text = code;
+                SyncQrImage.Source = QrCodeGenerator.CreateBitmap(code, 512);
+                _lastQrPayload = code;
+            }
+            SyncQrPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SyncQrImage.Source = null;
+            _lastQrPayload = string.Empty;
+            SyncQrPanel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void SyncEnabledToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSyncEvents) return;
+        App.CurrentApp.SyncService.SetSyncEnabled(SyncEnabledToggle.IsOn);
+        RefreshSyncUi();
+    }
+
+    private void SaveSyncServerUrlButton_Click(object sender, RoutedEventArgs e)
+    {
+        var url = SyncServerUrlBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(url)) return;
+        App.CurrentApp.DataService.Store.SyncSettings.ServerUrl = url.TrimEnd('/');
+        App.CurrentApp.DataService.SaveSyncMetadataOnly();
+        if (App.CurrentApp.DataService.Store.SyncSettings.SyncEnabled && App.CurrentApp.SyncService.IsConfigured)
+        {
+            App.CurrentApp.SyncService.Restart();
+        }
+        App.CurrentApp.MainWindow?.ShowBanner("服务器地址已保存", url, InfoBarSeverity.Success);
+        RefreshSyncUi();
+    }
+
+    private async void SyncNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        SyncNowButton.IsEnabled = false;
+        try
+        {
+            var (ok, msg) = await App.CurrentApp.SyncService.SyncNowAsync();
+            App.CurrentApp.MainWindow?.ShowBanner(ok ? "同步完成" : "同步失败", msg, ok ? InfoBarSeverity.Success : InfoBarSeverity.Error);
+        }
+        finally
+        {
+            SyncNowButton.IsEnabled = App.CurrentApp.SyncService.IsConfigured;
+            RefreshSyncUi();
+        }
+    }
+
+    private void GeneratePairingButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.SyncService.InitializeNewRoomAndEnable(SyncServerUrlBox.Text);
+        _showSyncQr = true;
+        RefreshSyncUi();
+        App.CurrentApp.MainWindow?.ShowBanner("已生成新配对空间", "请使用 Android 端扫码或复制配对码连接", InfoBarSeverity.Success);
+    }
+
+    private void ToggleQrButton_Click(object sender, RoutedEventArgs e)
+    {
+        _showSyncQr = !_showSyncQr;
+        RefreshSyncUi();
+    }
+
+    private void CopyPairingCodeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!App.CurrentApp.SyncService.IsConfigured) return;
+        var code = App.CurrentApp.SyncService.BuildCurrentPairingCode();
+        var pkg = new DataPackage();
+        pkg.SetText(code);
+        Clipboard.SetContent(pkg);
+        App.CurrentApp.MainWindow?.ShowBanner("已复制配对码", "请勿分享给未信任设备", InfoBarSeverity.Informational);
+    }
+
+    private void JoinPairingCodeButton_Click(object sender, RoutedEventArgs e)
+    {
+        var raw = JoinPairingCodeBox.Text?.Trim() ?? string.Empty;
+        if (!SyncCryptoService.TryDecodePairingCode(raw, out var cfg) || cfg is null)
+        {
+            App.CurrentApp.MainWindow?.ShowBanner("配对码无效", "请检查是否以 nnwb1: 开头且完整复制", InfoBarSeverity.Error);
+            return;
+        }
+        App.CurrentApp.SyncService.ApplyPairingConfigAndEnable(cfg);
+        JoinPairingCodeBox.Text = string.Empty;
+        _showSyncQr = true;
+        RefreshSyncUi();
+        App.CurrentApp.MainWindow?.ShowBanner("已加入配对空间", $"服务器：{cfg.ServerUrl}", InfoBarSeverity.Success);
+    }
+
+    private void DisconnectSyncButton_Click(object sender, RoutedEventArgs e)
+    {
+        _showSyncQr = false;
+        App.CurrentApp.SyncService.DisconnectAndClearPairing();
+        RefreshSyncUi();
+        App.CurrentApp.MainWindow?.ShowBanner("已断开配对", "本地任务数据已保留", InfoBarSeverity.Informational);
+    }
+
+    private void AllowMobileBiometricToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSyncEvents) return;
+        App.CurrentApp.DataService.Store.SyncSettings.AllowMobileBiometricRemoteUnlock = AllowMobileBiometricToggle.IsOn;
+        App.CurrentApp.DataService.SaveSyncMetadataOnly();
+    }
+
+    private async void ExportEncryptedJsonButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.CurrentApp.MainWindow is null || XamlRoot is null) return;
+        try
+        {
+            var data = App.CurrentApp.DataService;
+            string? passphrase = null;
+            bool hasRoomKey = !string.IsNullOrWhiteSpace(data.Store.SyncSettings.MasterKeyBase64);
+
+            var passBox = new PasswordBox
+            {
+                PlaceholderText = hasRoomKey ? "留空则使用当前同步空间密钥加密" : "请输入加密口令（至少 4 位）"
+            };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+                Title = "导出加密 JSON",
+                Content = passBox,
+                PrimaryButtonText = "选择保存位置",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Primary
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+            passphrase = string.IsNullOrWhiteSpace(passBox.Password) ? null : passBox.Password;
+            if (passphrase is null && !hasRoomKey)
+            {
+                App.CurrentApp.MainWindow?.ShowBanner("需要口令", "尚未配对同步空间，请输入加密口令", InfoBarSeverity.Warning);
+                return;
+            }
+
+            var picker = new FileSavePicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = $"nanoneuro_sync_{DateTime.Now:yyyyMMdd_HHmmss}.nnwb.enc"
+            };
+            picker.FileTypeChoices.Add("NanoNeuro 加密同步文件", [".json"]);
+            InitializeWithWindow.Initialize(picker, WindowHelper.GetWindowHandle(App.CurrentApp.MainWindow));
+            var file = await picker.PickSaveFileAsync();
+            if (file is null) return;
+
+            var payload = SyncMergeService.BuildSyncPayload(data.Store);
+            var wrapper = SyncCryptoService.ExportPayload(payload, data.Store.SyncSettings.MasterKeyBase64, passphrase);
+            var json = System.Text.Json.JsonSerializer.Serialize(wrapper, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(file.Path, json);
+            App.CurrentApp.MainWindow?.ShowBanner("已导出加密 JSON", file.Path, InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            App.CurrentApp.MainWindow?.ShowBanner("导出失败", ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void ImportEncryptedJsonButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.CurrentApp.MainWindow is null || XamlRoot is null) return;
+        try
+        {
+            var picker = new FileOpenPicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                ViewMode = PickerViewMode.List
+            };
+            picker.FileTypeFilter.Add(".json");
+            InitializeWithWindow.Initialize(picker, WindowHelper.GetWindowHandle(App.CurrentApp.MainWindow));
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            var text = await File.ReadAllTextAsync(file.Path);
+            var wrapper = System.Text.Json.JsonSerializer.Deserialize<Models.EncryptedFileExportWrapper>(
+                text,
+                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (wrapper is null)
+            {
+                App.CurrentApp.MainWindow?.ShowBanner("导入失败", "无法解析文件内容", InfoBarSeverity.Error);
+                return;
+            }
+
+            string? passphrase = null;
+            if (string.Equals(wrapper.KeyMode, "passphrase", StringComparison.OrdinalIgnoreCase))
+            {
+                var passBox = new PasswordBox { PlaceholderText = "请输入导出时设置的解密口令" };
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    RequestedTheme = ActualTheme,
+                    Title = "解密导入文件",
+                    Content = passBox,
+                    PrimaryButtonText = "解密并合并",
+                    CloseButtonText = "取消",
+                    DefaultButton = ContentDialogButton.Primary
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                passphrase = passBox.Password;
+            }
+
+            var data = App.CurrentApp.DataService;
+            var imported = SyncCryptoService.ImportPayload(wrapper, data.Store.SyncSettings.MasterKeyBase64, passphrase);
+            var (merged, localChanged, _) = SyncMergeService.Merge(data.Store, imported);
+            if (localChanged)
+            {
+                data.ApplyMergedRemoteState(merged);
+                App.CurrentApp.FocusTimerService.RefreshFromSyncedSettings();
+            }
+            if (data.Store.SyncSettings.SyncEnabled && App.CurrentApp.SyncService.IsConfigured)
+            {
+                _ = App.CurrentApp.SyncService.SyncNowAsync();
+            }
+            App.CurrentApp.MainWindow?.ShowBanner("导入并合并成功", $"共 {merged.Tasks.Count} 个任务", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            App.CurrentApp.MainWindow?.ShowBanner("导入失败", ex.Message, InfoBarSeverity.Error);
         }
     }
 }

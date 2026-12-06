@@ -8,4 +8,5 @@ public sealed class FolderItem
     public int ColorIndex { get; set; } = -1; // -1 = auto / custom hex
     public string? CustomColorHex { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

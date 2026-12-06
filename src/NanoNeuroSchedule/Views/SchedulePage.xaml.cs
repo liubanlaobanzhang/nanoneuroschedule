@@ -33,36 +33,91 @@ public sealed partial class SchedulePage : Page
     private Storyboard? _agendaTransitionStoryboard;
     private Storyboard? _backlogStoryboard;
     private int _backlogAnimToken;
+    private bool _isBacklogAnimating;
+    private const double BacklogRailWidth = 280;
     private Storyboard? _progressStoryboard;
+    private int _progressAnimToken;
     private DateOnly? _lastProgressDate;
+    private DateOnly? _justDroppedDay;
+
+    private bool _eventsSubscribed;
+    private bool _pressFeedbackAttached;
+    private bool _needsRefresh = true;
+    private long _lastRenderedDataVersion = -1;
+    private Guid? _lastRenderedDetailTaskId;
+    private DateOnly _lastRenderedDate;
 
     public SchedulePage()
     {
         InitializeComponent();
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
         _weekStartDate = GetMonday(_selectedDate);
 
         Loaded += (_, _) =>
         {
-            _lastFocusTaskId = App.CurrentApp.FocusTimerService.CurrentFocusTaskId;
-            App.CurrentApp.DataService.DataChanged += OnDataChanged;
-            App.CurrentApp.FocusTimerService.StateChanged += OnFocusTimerStateChanged;
-            if (App.CurrentApp.MainWindow is not null)
+            if (!_eventsSubscribed)
             {
-                App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
-                App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+                _eventsSubscribed = true;
+                App.CurrentApp.DataService.DataChanged += OnDataChanged;
+                App.CurrentApp.FocusTimerService.StateChanged += OnFocusTimerStateChanged;
+                if (App.CurrentApp.MainWindow is not null)
+                {
+                    App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
+                    App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+                }
             }
-            MotionHelper.AttachButtonPressFeedbackToTree(this);
-            RefreshView();
+            if (!_pressFeedbackAttached)
+            {
+                _pressFeedbackAttached = true;
+                MotionHelper.AttachButtonPressFeedbackToTree(this);
+            }
+
+            var data = App.CurrentApp.DataService;
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var activeDetailId = App.CurrentApp.MainWindow?.ActiveDetailTaskId;
+            var focusId = App.CurrentApp.FocusTimerService.CurrentFocusTaskId;
+            bool dirty = _needsRefresh ||
+                         _lastRenderedDataVersion != data.DataVersion ||
+                         _lastRenderedDetailTaskId != activeDetailId ||
+                         _lastRenderedDate != today ||
+                         _lastFocusTaskId != focusId;
+            _lastFocusTaskId = focusId;
+            if (dirty)
+            {
+                RefreshView();
+            }
+            else
+            {
+                UpdateWeekSelectionIndicator(animate: false);
+            }
         };
         Unloaded += (_, _) =>
         {
-            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
-            App.CurrentApp.FocusTimerService.StateChanged -= OnFocusTimerStateChanged;
-            if (App.CurrentApp.MainWindow is not null)
+            if (_eventsSubscribed)
             {
-                App.CurrentApp.MainWindow.ActiveDetailTaskChanged -= OnActiveDetailTaskChanged;
-                App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+                _eventsSubscribed = false;
+                App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+                App.CurrentApp.FocusTimerService.StateChanged -= OnFocusTimerStateChanged;
+                if (App.CurrentApp.MainWindow is not null)
+                {
+                    App.CurrentApp.MainWindow.ActiveDetailTaskChanged -= OnActiveDetailTaskChanged;
+                    App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+                }
             }
+            _weekSelectionStoryboard?.Stop();
+            _weekSelectionStoryboard = null;
+            _weekSlideStoryboard?.Stop();
+            _weekSlideStoryboard = null;
+            _agendaTransitionStoryboard?.Stop();
+            _agendaTransitionStoryboard = null;
+            _backlogAnimToken++;
+            _backlogStoryboard?.Stop();
+            _backlogStoryboard = null;
+            _isBacklogAnimating = false;
+            _progressAnimToken++;
+            _progressStoryboard?.Stop();
+            _progressStoryboard = null;
+            MotionHelper.StopAnimations(this);
         };
     }
 
@@ -73,6 +128,11 @@ public sealed partial class SchedulePage : Page
         {
             _selectedDate = targetDate;
             _weekStartDate = GetMonday(targetDate);
+            _needsRefresh = true;
+            if (IsLoaded)
+            {
+                RefreshView();
+            }
         }
     }
 
@@ -166,18 +226,27 @@ public sealed partial class SchedulePage : Page
         ModeDayButton.Style = Ui.S(!_isWeekMode ? "ChipAccentButtonStyle" : "ChipButtonStyle");
         ModeWeekButton.Style = Ui.S(_isWeekMode ? "ChipAccentButtonStyle" : "ChipButtonStyle");
 
-        _backlogAnimToken++;
-        _backlogStoryboard?.Stop();
-        BacklogSlideTransform.X = 0;
-        BacklogRailBorder.Opacity = 1.0;
-        BacklogColumn.Width = _showBacklog ? new GridLength(280) : new GridLength(0);
-        BacklogRailBorder.Visibility = _showBacklog ? Visibility.Visible : Visibility.Collapsed;
+        if (!_isBacklogAnimating)
+        {
+            _backlogAnimToken++;
+            _backlogStoryboard?.Stop();
+            BacklogSlideTransform.X = 0;
+            BacklogRailBorder.Opacity = 1.0;
+            BacklogRailBorder.Width = BacklogRailWidth;
+            BacklogRailBorder.Visibility = _showBacklog ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         RebuildWeekTaskIndex();
         BuildWeekStrip();
         BuildAgendaPane();
         BuildBacklogRail();
         FontHelper.ApplyCurrentFontTo(this);
+
+        _needsRefresh = false;
+        _lastRenderedDataVersion = App.CurrentApp.DataService.DataVersion;
+        _lastRenderedDetailTaskId = App.CurrentApp.MainWindow?.ActiveDetailTaskId;
+        _lastRenderedDate = DateOnly.FromDateTime(DateTime.Now);
+        _lastFocusTaskId = App.CurrentApp.FocusTimerService.CurrentFocusTaskId;
 
         if (weekSlideDirection != 0)
         {
@@ -200,6 +269,11 @@ public sealed partial class SchedulePage : Page
     private void WeekStripGrid_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateWeekSelectionIndicator(animate: false);
+    }
+
+    private void BacklogRailBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        BacklogClipRect.Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
     }
 
     private void UpdateWeekSelectionIndicator(bool animate)
@@ -489,16 +563,18 @@ public sealed partial class SchedulePage : Page
             bool isDragHovering = false;
             tile.PointerEntered += (_, _) =>
             {
+                // Hover reads as a subtle lift instead of a translucent fill: the day tile keeps
+                // its own background/border so the date never sits under a milky overlay.
                 if (!isDragHovering)
                 {
-                    tile.Style = Ui.S("DayCardHoverStyle");
+                    MotionHelper.AnimateTranslate(tile, 0, -2, 120);
                 }
             };
             tile.PointerExited += (_, _) =>
             {
                 if (!isDragHovering)
                 {
-                    tile.Style = Ui.S(normalStyle);
+                    MotionHelper.AnimateTranslate(tile, 0, 0, 160);
                 }
             };
             tile.Tapped += (_, _) =>
@@ -511,13 +587,17 @@ public sealed partial class SchedulePage : Page
 
             tile.DragOver += (_, e) =>
             {
-                isDragHovering = true;
                 e.AcceptedOperation = DataPackageOperation.Move;
-                tile.Style = Ui.S("DayCardSelectedStyle");
-                MotionHelper.AnimateScale(tile, 1.03f, 120);
+                if (!isDragHovering)
+                {
+                    isDragHovering = true;
+                    tile.Style = Ui.S("DayCardSelectedStyle");
+                    MotionHelper.AnimateScale(tile, 1.03f, 120);
+                }
             };
             tile.DragLeave += (_, _) =>
             {
+                if (!isDragHovering) return;
                 isDragHovering = false;
                 tile.Style = Ui.S(normalStyle);
                 MotionHelper.AnimateScale(tile, 1.0f, 140);
@@ -526,18 +606,35 @@ public sealed partial class SchedulePage : Page
             {
                 isDragHovering = false;
                 tile.Style = Ui.S(normalStyle);
-                MotionHelper.AnimateScale(tile, 1.0f, 160);
-                if (!e.DataView.Contains(StandardDataFormats.Text)) return;
+                if (!e.DataView.Contains(StandardDataFormats.Text))
+                {
+                    MotionHelper.AnimateScale(tile, 1.0f, 160);
+                    return;
+                }
                 var raw = await e.DataView.GetTextAsync();
-                if (!Guid.TryParse(raw, out var taskId)) return;
+                if (!Guid.TryParse(raw, out var taskId))
+                {
+                    MotionHelper.AnimateScale(tile, 1.0f, 160);
+                    return;
+                }
                 var task = data.GetTaskById(taskId);
-                if (task is null) return;
+                if (task is null)
+                {
+                    MotionHelper.AnimateScale(tile, 1.0f, 160);
+                    return;
+                }
+                _justDroppedDay = capturedDay;
                 task.PlannedDate = new DateTimeOffset(capturedDay.ToDateTime(new TimeOnly(9, 0)));
                 data.UpdateTask(task);
             };
 
             Grid.SetColumn(tile, i);
             WeekStripGrid.Children.Add(tile);
+            if (_justDroppedDay == day)
+            {
+                _justDroppedDay = null;
+                MotionHelper.PlaySlideFadeIn(tile, durationMs: 180, fromOpacity: 1.0, fromScale: 1.03f);
+            }
         }
     }
 
@@ -657,6 +754,8 @@ public sealed partial class SchedulePage : Page
                 _selectedDate = capturedDay;
                 _isWeekMode = false;
                 RefreshView();
+                _agendaTransitionStoryboard?.Stop();
+                MotionHelper.PlaySlideFadeIn(AgendaContentGrid, offsetY: 10, durationMs: 180, fromOpacity: 0.35);
                 DayQuickTaskTitleBox.Focus(FocusState.Programmatic);
             }, "IconSecondaryStyle", 12);
             quickBtn.HorizontalAlignment = HorizontalAlignment.Right;
@@ -707,16 +806,22 @@ public sealed partial class SchedulePage : Page
         bool sameDay = _lastProgressDate == _selectedDate;
         _lastProgressDate = _selectedDate;
 
+        double currentValue = SelectedDayProgressBar.Value;
+        int token = ++_progressAnimToken;
         _progressStoryboard?.Stop();
-        if (!sameDay || !Ui.AnimationsEnabled || Math.Abs(SelectedDayProgressBar.Value - targetRatio) <= 0.1)
+        _progressStoryboard = null;
+
+        if (!sameDay || !Ui.AnimationsEnabled || Math.Abs(currentValue - targetRatio) <= 0.1)
         {
             SelectedDayProgressBar.Value = targetRatio;
             return;
         }
 
+        SelectedDayProgressBar.Value = currentValue;
+
         var anim = new DoubleAnimation
         {
-            From = SelectedDayProgressBar.Value,
+            From = currentValue,
             To = targetRatio,
             Duration = TimeSpan.FromMilliseconds(220),
             EnableDependentAnimation = true,
@@ -727,6 +832,12 @@ public sealed partial class SchedulePage : Page
 
         var sb = new Storyboard();
         sb.Children.Add(anim);
+        sb.Completed += (_, _) =>
+        {
+            if (token != _progressAnimToken) return;
+            SelectedDayProgressBar.Value = targetRatio;
+            _progressStoryboard = null;
+        };
         _progressStoryboard = sb;
         sb.Begin();
     }
@@ -843,7 +954,17 @@ public sealed partial class SchedulePage : Page
             }
             else
             {
-                bodyPanel.Visibility = Visibility.Collapsed;
+                MotionHelper.PlaySlideFadeOut(
+                    bodyPanel,
+                    offsetY: -6,
+                    durationMs: 140,
+                    onCompleted: () =>
+                    {
+                        if (!_isYesterdayFolderExpanded)
+                        {
+                            bodyPanel.Visibility = Visibility.Collapsed;
+                        }
+                    });
             }
         };
 
@@ -1165,6 +1286,7 @@ public sealed partial class SchedulePage : Page
         if (!_isWeekMode) return;
         _isWeekMode = false;
         RefreshView();
+        _agendaTransitionStoryboard?.Stop();
         MotionHelper.PlaySlideFadeIn(AgendaContentGrid, offsetY: 10, durationMs: 180, fromOpacity: 0.35);
     }
 
@@ -1173,6 +1295,7 @@ public sealed partial class SchedulePage : Page
         if (_isWeekMode) return;
         _isWeekMode = true;
         RefreshView();
+        _agendaTransitionStoryboard?.Stop();
         MotionHelper.PlaySlideFadeIn(AgendaContentGrid, offsetY: 10, durationMs: 180, fromOpacity: 0.35);
     }
 
@@ -1182,92 +1305,99 @@ public sealed partial class SchedulePage : Page
         if (nextShow == _showBacklog) return;
         _showBacklog = nextShow;
 
+        int token = ++_backlogAnimToken;
+        _backlogStoryboard?.Stop();
+
         if (!Ui.AnimationsEnabled)
         {
+            _isBacklogAnimating = false;
+            BacklogSlideTransform.X = 0;
+            BacklogRailBorder.Opacity = 1.0;
+            BacklogRailBorder.Width = BacklogRailWidth;
+            BacklogRailBorder.Visibility = _showBacklog ? Visibility.Visible : Visibility.Collapsed;
             RefreshView();
             return;
         }
 
+        _isBacklogAnimating = true;
+        var motionEase = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 };
+        var sb = new Storyboard();
+
         if (_showBacklog)
         {
-            RefreshView();
-            int token = ++_backlogAnimToken;
-            _backlogStoryboard?.Stop();
-
-            BacklogSlideTransform.X = 28;
+            BacklogRailBorder.Visibility = Visibility.Visible;
+            BacklogRailBorder.Width = 0;
             BacklogRailBorder.Opacity = 0.0;
+            BacklogSlideTransform.X = 28;
+            RefreshView();
 
-            var slide = new DoubleAnimation
+            var widthAnim = new DoubleAnimation
             {
-                From = 28,
-                To = 0,
+                From = 0,
+                To = BacklogRailWidth,
                 Duration = TimeSpan.FromMilliseconds(200),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                EnableDependentAnimation = true,
+                EasingFunction = motionEase
             };
-            Storyboard.SetTarget(slide, BacklogSlideTransform);
-            Storyboard.SetTargetProperty(slide, "X");
-
-            var fade = new DoubleAnimation
-            {
-                From = 0.0,
-                To = 1.0,
-                Duration = TimeSpan.FromMilliseconds(180),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(fade, BacklogRailBorder);
-            Storyboard.SetTargetProperty(fade, "Opacity");
-
-            var sb = new Storyboard();
-            sb.Children.Add(slide);
-            sb.Children.Add(fade);
-            sb.Completed += (_, _) =>
-            {
-                if (token != _backlogAnimToken) return;
-                BacklogSlideTransform.X = 0;
-                BacklogRailBorder.Opacity = 1.0;
-            };
-            _backlogStoryboard = sb;
-            sb.Begin();
+            Storyboard.SetTarget(widthAnim, BacklogRailBorder);
+            Storyboard.SetTargetProperty(widthAnim, "Width");
+            sb.Children.Add(widthAnim);
         }
         else
         {
-            int token = ++_backlogAnimToken;
-            _backlogStoryboard?.Stop();
+            BacklogRailBorder.Width = BacklogRailWidth;
 
-            var slide = new DoubleAnimation
+            var widthAnim = new DoubleAnimation
             {
-                From = BacklogSlideTransform.X,
-                To = 28,
-                Duration = TimeSpan.FromMilliseconds(160),
+                From = BacklogRailWidth,
+                To = 0,
+                Duration = TimeSpan.FromMilliseconds(170),
+                EnableDependentAnimation = true,
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
             };
-            Storyboard.SetTarget(slide, BacklogSlideTransform);
-            Storyboard.SetTargetProperty(slide, "X");
-
-            var fade = new DoubleAnimation
-            {
-                From = BacklogRailBorder.Opacity,
-                To = 0.0,
-                Duration = TimeSpan.FromMilliseconds(150),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(fade, BacklogRailBorder);
-            Storyboard.SetTargetProperty(fade, "Opacity");
-
-            var sb = new Storyboard();
-            sb.Children.Add(slide);
-            sb.Children.Add(fade);
-            sb.Completed += (_, _) =>
-            {
-                if (token != _backlogAnimToken || _showBacklog) return;
-                BacklogRailBorder.Visibility = Visibility.Collapsed;
-                BacklogColumn.Width = new GridLength(0);
-                BacklogSlideTransform.X = 0;
-                BacklogRailBorder.Opacity = 1.0;
-            };
-            _backlogStoryboard = sb;
-            sb.Begin();
+            Storyboard.SetTarget(widthAnim, BacklogRailBorder);
+            Storyboard.SetTargetProperty(widthAnim, "Width");
+            sb.Children.Add(widthAnim);
         }
+
+        var slide = new DoubleAnimation
+        {
+            From = _showBacklog ? 28 : 0,
+            To = _showBacklog ? 0 : 28,
+            Duration = TimeSpan.FromMilliseconds(_showBacklog ? 200 : 160),
+            EasingFunction = _showBacklog ? motionEase : new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        Storyboard.SetTarget(slide, BacklogSlideTransform);
+        Storyboard.SetTargetProperty(slide, "X");
+        sb.Children.Add(slide);
+
+        var fade = new DoubleAnimation
+        {
+            From = _showBacklog ? 0.0 : 1.0,
+            To = _showBacklog ? 1.0 : 0.0,
+            Duration = TimeSpan.FromMilliseconds(_showBacklog ? 180 : 150),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, BacklogRailBorder);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        sb.Children.Add(fade);
+
+        sb.Completed += (_, _) =>
+        {
+            if (token != _backlogAnimToken) return;
+            _isBacklogAnimating = false;
+            BacklogSlideTransform.X = 0;
+            // Collapse before restoring the base width, otherwise the rail flashes at full
+            // width for one frame at the end of the collapse animation.
+            if (!_showBacklog)
+            {
+                BacklogRailBorder.Visibility = Visibility.Collapsed;
+            }
+            BacklogRailBorder.Width = BacklogRailWidth;
+            BacklogRailBorder.Opacity = 1.0;
+        };
+        _backlogStoryboard = sb;
+        sb.Begin();
     }
 
     private void AgendaCardBorder_DragOver(object sender, DragEventArgs e)

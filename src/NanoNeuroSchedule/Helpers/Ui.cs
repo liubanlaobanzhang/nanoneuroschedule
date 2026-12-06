@@ -333,6 +333,22 @@ public static class Ui
         return $"还剩 {Math.Max(1, (int)Math.Ceiling(span.TotalMinutes))} 分钟";
     }
 
+    public static string FormatDurationMinutes(int minutes)
+    {
+        if (minutes <= 0) return "0分钟";
+        int hours = minutes / 60;
+        int remMinutes = minutes % 60;
+        if (hours == 0) return $"{minutes}分钟";
+        return remMinutes == 0 ? $"{hours}小时" : $"{hours}小时{remMinutes}分";
+    }
+
+    public static string FormatFocusedSeconds(int seconds)
+    {
+        if (seconds <= 0) return "0分钟";
+        if (seconds < 60) return "不足1分钟";
+        return FormatDurationMinutes(seconds / 60);
+    }
+
     public static ElementTheme ParseTheme(string? theme) => theme switch
     {
         "Light" => ElementTheme.Light,

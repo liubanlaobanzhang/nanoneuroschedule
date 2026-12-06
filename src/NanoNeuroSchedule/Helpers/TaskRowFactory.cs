@@ -96,6 +96,27 @@ public static class TaskRowFactory
             metaPanel.Children.Add(Ui.IconText("\uE787", Ui.RelativeDateTimeText(task.Deadline.Value), textStyle, iconStyle, 11));
         }
 
+        if (task.EstimatedDurationMinutes.HasValue || task.FocusedSeconds >= 60)
+        {
+            string durationLabel;
+            if (task.EstimatedDurationMinutes is int estMins)
+            {
+                var estText = Ui.FormatDurationMinutes(estMins);
+                durationLabel = task.FocusedSeconds >= 60
+                    ? $"{Ui.FormatFocusedSeconds(task.FocusedSeconds)}/{estText}"
+                    : $"预期 {estText}";
+            }
+            else
+            {
+                durationLabel = $"专注 {Ui.FormatFocusedSeconds(task.FocusedSeconds)}";
+            }
+
+            var (durTextStyle, durIconStyle) = task.IsFocusOvertime
+                ? ("MetaDangerTextStyle", "IconDangerStyle")
+                : ("MetaTextStyle", "IconSecondaryStyle");
+            metaPanel.Children.Add(Ui.IconText("\uE916", durationLabel, durTextStyle, durIconStyle, 11));
+        }
+
         if (options.ShowNotesIndicator && !string.IsNullOrWhiteSpace(task.Notes))
         {
             var noteIcon = Ui.Icon("\uE70B", "IconTertiaryStyle", 11);

@@ -23,6 +23,9 @@
             <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FF0F7B0F" Opacity="0.10" />
             <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FFC2670A" Opacity="0.12" />
             <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FFC42B1C" Opacity="0.12" />
+            <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="#FFD13438" />
+            <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="#FFB82B2F" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#FFA02326" />
             <SolidColorBrush x:Key="StarBrush" Color="#FFE09B00" />
 
             <SolidColorBrush x:Key="BarActiveBrush" Color="#FF4F46E5" />
@@ -33,6 +36,14 @@
             <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF4F46E5" Opacity="0.035" />
             <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="#FF000000" Opacity="0.05" />
             <SolidColorBrush x:Key="NowLineBrush" Color="#FFE5533D" />
+
+            <!-- Mica-like dock surface: low tint opacity lets the window Mica wallpaper read through -->
+            <AcrylicBrush
+                x:Key="MicaDockBrush"
+                TintColor="#FFF4F4F8"
+                TintOpacity="0.22"
+                TintLuminosityOpacity="0.72"
+                FallbackColor="#FFF6F6FA" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
@@ -44,6 +55,9 @@
             <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FF6CCB5F" Opacity="0.16" />
             <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FFFFB74D" Opacity="0.18" />
             <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FFFF6B6B" Opacity="0.18" />
+            <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="#FFD13438" />
+            <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="#FFE04347" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#FFB5282C" />
             <SolidColorBrush x:Key="StarBrush" Color="#FFF5C542" />
 
             <SolidColorBrush x:Key="BarActiveBrush" Color="#FF5B54E8" />
@@ -54,6 +68,14 @@
             <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF818CF8" Opacity="0.05" />
             <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="#FF000000" Opacity="0.28" />
             <SolidColorBrush x:Key="NowLineBrush" Color="#FFFF7A5F" />
+
+            <!-- Mica-like dock surface: low tint opacity lets the window Mica wallpaper read through -->
+            <AcrylicBrush
+                x:Key="MicaDockBrush"
+                TintColor="#FF1B1B22"
+                TintOpacity="0.28"
+                TintLuminosityOpacity="0.52"
+                FallbackColor="#FF1E1E25" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
@@ -64,6 +86,9 @@
             <SolidColorBrush x:Key="BreakSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="StarBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="BarActiveBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="BarSoonBrush" Color="{ThemeResource SystemColorHighlightColor}" />
@@ -73,6 +98,7 @@
             <SolidColorBrush x:Key="WeekendShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="NowLineBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="MicaDockBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

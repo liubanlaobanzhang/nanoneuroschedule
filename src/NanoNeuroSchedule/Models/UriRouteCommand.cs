@@ -45,4 +45,13 @@ public sealed class UriRouteCommand
         var raw = GetParam(key);
         return DateTimeOffset.TryParse(raw, out var value) ? value : null;
     }
+
+    public List<string> GetStepsParam(string key = "steps")
+    {
+        var raw = GetParam(key);
+        if (string.IsNullOrWhiteSpace(raw)) return [];
+        return raw
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+    }
 }

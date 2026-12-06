@@ -12,37 +12,73 @@ public sealed partial class DeadlinePage : Page
 {
     private DateOnly _weekStartDate;
     private int _spanDays = 7;
-    private bool _hideCompleted;
+    private bool _hideCompleted = true;
     private bool _isCompactView;
     private bool _animateBarsReveal = true;
     private Storyboard? _pageSlideStoryboard;
     private Storyboard? _nowDotBreathSb;
+    private bool _eventsSubscribed;
+    private bool _pressFeedbackAttached;
+    private bool _needsRefresh = true;
+    private long _lastRenderedDataVersion = -1;
+    private DateOnly _lastRenderedDate;
+    private Border? _currentNowDot;
 
     public DeadlinePage()
     {
         InitializeComponent();
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
         _weekStartDate = GetMonday(DateOnly.FromDateTime(DateTime.Now));
 
         Loaded += (_, _) =>
         {
-            App.CurrentApp.DataService.DataChanged += OnDataChanged;
-            if (App.CurrentApp.MainWindow is not null)
+            if (!_eventsSubscribed)
             {
-                App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+                _eventsSubscribed = true;
+                App.CurrentApp.DataService.DataChanged += OnDataChanged;
+                if (App.CurrentApp.MainWindow is not null)
+                {
+                    App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+                }
             }
-            _animateBarsReveal = true;
-            MotionHelper.AttachButtonPressFeedbackToTree(this);
-            RefreshView();
+            if (!_pressFeedbackAttached)
+            {
+                _pressFeedbackAttached = true;
+                MotionHelper.AttachButtonPressFeedbackToTree(this);
+            }
+
+            var data = App.CurrentApp.DataService;
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            bool dirty = _needsRefresh ||
+                         _lastRenderedDataVersion != data.DataVersion ||
+                         _lastRenderedDate != today;
+            if (dirty)
+            {
+                _animateBarsReveal = true;
+                RefreshView();
+            }
+            else if (_currentNowDot is not null && Ui.AnimationsEnabled)
+            {
+                _nowDotBreathSb?.Stop();
+                _nowDotBreathSb = MotionHelper.StartBreathingOpacity(_currentNowDot, minOpacity: 0.35, halfCycleMs: 1100);
+            }
         };
         Unloaded += (_, _) =>
         {
             _nowDotBreathSb?.Stop();
             _nowDotBreathSb = null;
-            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
-            if (App.CurrentApp.MainWindow is not null)
+            _pageSlideStoryboard?.Stop();
+            _pageSlideStoryboard = null;
+            if (_eventsSubscribed)
             {
-                App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+                _eventsSubscribed = false;
+                App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+                if (App.CurrentApp.MainWindow is not null)
+                {
+                    App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+                }
             }
+            MotionHelper.StopAnimations(this);
         };
     }
 
@@ -52,6 +88,12 @@ public sealed partial class DeadlinePage : Page
         if (e.Parameter is DateOnly targetDate)
         {
             _weekStartDate = GetMonday(targetDate);
+            _needsRefresh = true;
+            _animateBarsReveal = true;
+            if (IsLoaded)
+            {
+                RefreshView();
+            }
         }
     }
 
@@ -88,6 +130,9 @@ public sealed partial class DeadlinePage : Page
         BuildWeekHeaders();
         BuildDeadlineBars(allWithDdl);
         FontHelper.ApplyCurrentFontTo(this);
+        _needsRefresh = false;
+        _lastRenderedDataVersion = App.CurrentApp.DataService.DataVersion;
+        _lastRenderedDate = DateOnly.FromDateTime(DateTime.Now);
 
         if (slideDirection != 0)
         {
@@ -98,6 +143,12 @@ public sealed partial class DeadlinePage : Page
     private void WeekHeaderClipHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         WeekHeaderClipRect.Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
+    }
+
+    private void GanttCard_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Keeps the span-zoom transition inside the card instead of bleeding past its border.
+        GanttCardClipRect.Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
     }
 
     private void PlayPageSlideAnimation(int direction)
@@ -236,6 +287,7 @@ public sealed partial class DeadlinePage : Page
         var data = App.CurrentApp.DataService;
         _nowDotBreathSb?.Stop();
         _nowDotBreathSb = null;
+        _currentNowDot = null;
         DeadlineBarsPanel.Children.Clear();
 
         bool shouldRevealBars = _animateBarsReveal && Ui.AnimationsEnabled;
@@ -426,11 +478,14 @@ public sealed partial class DeadlinePage : Page
             var capturedFirst = isFirstRow;
             bool barRevealPending = shouldRevealBars;
             int capturedRowIndex = rowIndex;
+            double lastRenderedWidth = -1;
 
             void RenderBar(double width)
             {
-                barCanvas.Children.Clear();
                 if (width <= 0) return;
+                if (Math.Abs(width - lastRenderedWidth) < 0.5) return;
+                lastRenderedWidth = width;
+                barCanvas.Children.Clear();
 
                 if (now >= windowStartDt && now <= windowEndDt)
                 {
@@ -449,6 +504,7 @@ public sealed partial class DeadlinePage : Page
                     if (capturedFirst)
                     {
                         var nowDot = new Border { Style = Ui.S("NowDotStyle") };
+                        _currentNowDot = nowDot;
                         Canvas.SetLeft(nowDot, nowX - 3);
                         Canvas.SetTop(nowDot, 0);
                         barCanvas.Children.Add(nowDot);
@@ -545,8 +601,11 @@ public sealed partial class DeadlinePage : Page
 
                 if (barRevealPending)
                 {
-                    barRevealPending = false;
-                    MotionHelper.PlayBarRevealX(bar, delayMs: Math.Min(capturedRowIndex, 10) * 25, durationMs: 220);
+                    MotionHelper.PlayBarRevealX(
+                        bar,
+                        delayMs: Math.Min(capturedRowIndex, 10) * 25,
+                        durationMs: 220,
+                        onCompleted: () => barRevealPending = false);
                 }
 
                 if (!showTitleInside)
@@ -624,17 +683,32 @@ public sealed partial class DeadlinePage : Page
     private void Span1WeekButton_Click(object sender, RoutedEventArgs e)
     {
         if (_spanDays == 7) return;
+        int previousSpan = _spanDays;
         _spanDays = 7;
-        _animateBarsReveal = true;
         RefreshView();
+        PlaySpanZoom(previousSpanDays: previousSpan);
     }
 
     private void Span2WeekButton_Click(object sender, RoutedEventArgs e)
     {
         if (_spanDays == 14) return;
+        int previousSpan = _spanDays;
         _spanDays = 14;
-        _animateBarsReveal = true;
         RefreshView();
+        PlaySpanZoom(previousSpanDays: previousSpan);
+    }
+
+    /// <summary>
+    /// Density switch animates the horizontal time axis, not the whole panel: switching to two
+    /// weeks compresses the axis (each day column halves), switching back expands it. Starting
+    /// from the density ratio keeps the first frame visually equivalent to the previous layout,
+    /// so the change reads as the axis stretching rather than the view being redrawn.
+    /// </summary>
+    private void PlaySpanZoom(int previousSpanDays)
+    {
+        double ratio = (double)_spanDays / Math.Max(1, previousSpanDays);
+        float fromScaleX = (float)Math.Clamp(ratio, 0.66, 1.5);
+        MotionHelper.PlayScaleX(GanttContentHost, fromScaleX, durationMs: 240, origin: new Windows.Foundation.Point(0.0, 0.5));
     }
 
     private void HideCompletedToggle_Click(object sender, RoutedEventArgs e)

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace NanoNeuroSchedule.Models;
 
 public sealed class TaskStep
@@ -5,6 +7,7 @@ public sealed class TaskStep
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = string.Empty;
     public bool IsCompleted { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class TaskItem
@@ -33,11 +36,34 @@ public sealed class TaskItem
     /// </summary>
     public DateTimeOffset? Deadline { get; set; }
 
+    /// <summary>
+    /// Optional expected completion duration in minutes.
+    /// </summary>
+    public int? EstimatedDurationMinutes { get; set; }
+
+    /// <summary>
+    /// Accumulated Work Pomodoro focus seconds recorded against this task.
+    /// </summary>
+    public int FocusedSeconds { get; set; }
+
+    /// <summary>
+    /// Tracks whether the +25% overtime reminder has already fired for the current overrun.
+    /// </summary>
+    public bool OvertimeAlerted { get; set; }
+
     public List<TaskStep> Steps { get; set; } = [];
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
+    [JsonIgnore]
     public DateTimeOffset EffectiveStartDate => StartDate ?? CreatedAt;
+
+    [JsonIgnore]
+    public int? OvertimeThresholdSeconds => EstimatedDurationMinutes is > 0 ? EstimatedDurationMinutes.Value * 75 : null;
+
+    [JsonIgnore]
+    public bool IsFocusOvertime => OvertimeThresholdSeconds is int threshold && FocusedSeconds > threshold;
 
     public bool IsAssignedToDate(DateOnly date)
     {

@@ -123,8 +123,8 @@ public static class TaskCompletionAnimator
                 EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
             });
 
-            Storyboard.SetTarget(anim, transform);
-            Storyboard.SetTargetProperty(anim, prop);
+            Storyboard.SetTarget(anim, target);
+            Storyboard.SetTargetProperty(anim, $"(UIElement.RenderTransform).(CompositeTransform.{prop})");
             sb.Children.Add(anim);
         }
 

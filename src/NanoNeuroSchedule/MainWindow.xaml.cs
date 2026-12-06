@@ -29,12 +29,24 @@ public sealed partial class MainWindow : Window
     private string _lastImminentText = string.Empty;
     private bool? _lastCapsuleIsWork;
     private int _currentNavIndex;
+    private bool _hasNavigatedPage;
+    private bool _firstPageEntrancePending;
     private Storyboard? _toastStoryboard;
     private int _toastAnimToken;
+    private bool _isHidingToastProgrammatically;
+    private bool _overdueCapsuleShown;
+    private bool _imminentCapsuleShown;
+    private bool _timerCapsuleShown;
     private Storyboard? _timerIconBreathSb;
     private bool _isTimerIconBreathing;
     private Storyboard? _lockOverlayStoryboard;
     private int _lockOverlayToken;
+    private bool? _lastLockIsRunning;
+    private int? _lastLockSegmentIndex;
+    private bool? _lastLockShowTotalRemaining;
+    private Guid? _lastLockPresetId;
+    private readonly Dictionary<Type, long> _pageFontGen = new();
+    private long _fontGeneration = 1;
 
     public Guid? ActiveDetailTaskId => GlobalDetailOverlay.Visibility == Visibility.Visible
         ? GlobalDetailDrawer.CurrentTaskId
@@ -90,26 +102,19 @@ public sealed partial class MainWindow : Window
             UpdateTimerCapsule();
             UpdateDeadlineCapsules();
             _imminentDdlTimer.Start();
+
+            if (_firstPageEntrancePending)
+            {
+                _firstPageEntrancePending = false;
+                if (ContentFrame.Content is FrameworkElement firstPage)
+                {
+                    MotionHelper.PlaySlideFadeIn(firstPage, offsetY: 14, durationMs: 240, fromOpacity: 0.0);
+                }
+            }
         };
         ContentFrame.Navigated += (_, _) =>
         {
             ApplyCurrentFontToFrame();
-            if (ContentFrame.Content is FrameworkElement fe)
-            {
-                if (fe.IsLoaded)
-                {
-                    MotionHelper.AttachButtonPressFeedbackToTree(fe);
-                }
-                else
-                {
-                    void OnNavPageLoaded(object s, RoutedEventArgs e)
-                    {
-                        fe.Loaded -= OnNavPageLoaded;
-                        MotionHelper.AttachButtonPressFeedbackToTree(fe);
-                    }
-                    fe.Loaded += OnNavPageLoaded;
-                }
-            }
         };
         RootContainer.ActualThemeChanged += (_, _) =>
         {
@@ -125,6 +130,11 @@ public sealed partial class MainWindow : Window
         timer.StateChanged += OnFocusTimerStateChanged;
         timer.ForcedFullscreenLockChanged += OnForcedFullscreenLockChanged;
         timer.PhaseCompleted += OnFocusPhaseCompleted;
+        timer.TaskOvertimeReached += OnTaskOvertimeReached;
+        timer.SegmentWarningReached += OnSegmentWarningReached;
+        timer.PlanSegmentTransitioned += OnPlanSegmentTransitioned;
+        timer.PlanCompleted += OnPlanCompleted;
+        App.CurrentApp.SyncService.StatusChanged += OnSyncStatusChangedForLock;
 
         RootNavView.SelectedItem = RootNavView.MenuItems[0];
     }
@@ -146,12 +156,15 @@ public sealed partial class MainWindow : Window
         GlobalDetailDrawer.LoadTask(taskId);
         FontHelper.ApplyCurrentFontTo(GlobalDetailDrawer);
 
-        GlobalDetailSlideTransform.X = 0;
-        GlobalDetailScrim.Opacity = 1;
         GlobalDetailOverlay.Visibility = Visibility.Visible;
+        DispatcherQueue.TryEnqueue(() => MotionHelper.AttachButtonPressFeedbackToTree(GlobalDetailDrawer));
 
         if (Ui.AnimationsEnabled && (!isVisible || startX > 1))
         {
+            int token = _detailAnimToken;
+            GlobalDetailSlideTransform.X = startX;
+            GlobalDetailScrim.Opacity = startOpacity;
+
             var slide = new DoubleAnimation
             {
                 From = startX,
@@ -175,8 +188,29 @@ public sealed partial class MainWindow : Window
             var sb = new Storyboard();
             sb.Children.Add(slide);
             sb.Children.Add(fade);
+            sb.Completed += (_, _) =>
+            {
+                if (token != _detailAnimToken) return;
+                GlobalDetailSlideTransform.X = 0;
+                GlobalDetailScrim.Opacity = 1;
+            };
             _detailDrawerStoryboard = sb;
-            sb.Begin();
+            if (!isVisible)
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (token == _detailAnimToken) sb.Begin();
+                });
+            }
+            else
+            {
+                sb.Begin();
+            }
+        }
+        else
+        {
+            GlobalDetailSlideTransform.X = 0;
+            GlobalDetailScrim.Opacity = 1;
         }
 
         ActiveDetailTaskChanged?.Invoke(this, taskId);
@@ -262,6 +296,7 @@ public sealed partial class MainWindow : Window
 
     public void ApplyFont(string? fontFamilyName)
     {
+        _fontGeneration++;
         var uiFont = FontHelper.CreateSafeFontFamily(fontFamilyName, FontHelper.DefaultUiFontSource);
         var displayFont = FontHelper.CreateSafeFontFamily(fontFamilyName, FontHelper.DefaultDisplayFontSource);
 
@@ -276,12 +311,23 @@ public sealed partial class MainWindow : Window
         }
 
         FontHelper.ApplyFontToTree(RootContainer, uiFont, displayFont);
+        if (ContentFrame.Content is FrameworkElement curFe)
+        {
+            _pageFontGen[curFe.GetType()] = _fontGeneration;
+        }
         App.CurrentApp.SyncMiniTimerFont();
     }
 
     private void ApplyCurrentFontToFrame()
     {
         if (ContentFrame.Content is not FrameworkElement fe) return;
+
+        var pageType = fe.GetType();
+        if (_pageFontGen.TryGetValue(pageType, out var gen) && gen == _fontGeneration)
+        {
+            return;
+        }
+        _pageFontGen[pageType] = _fontGeneration;
 
         if (fe.IsLoaded)
         {
@@ -374,6 +420,11 @@ public sealed partial class MainWindow : Window
         timer.StateChanged -= OnFocusTimerStateChanged;
         timer.ForcedFullscreenLockChanged -= OnForcedFullscreenLockChanged;
         timer.PhaseCompleted -= OnFocusPhaseCompleted;
+        timer.TaskOvertimeReached -= OnTaskOvertimeReached;
+        timer.SegmentWarningReached -= OnSegmentWarningReached;
+        timer.PlanSegmentTransitioned -= OnPlanSegmentTransitioned;
+        timer.PlanCompleted -= OnPlanCompleted;
+        App.CurrentApp.SyncService.StatusChanged -= OnSyncStatusChangedForLock;
 
         _keyboardBlocker.Dispose();
     }
@@ -403,12 +454,13 @@ public sealed partial class MainWindow : Window
     public void SyncMotionPreference()
     {
         SyncTimerIconBreathing();
+        MotionHelper.AttachButtonPressFeedbackToTree(RootContainer, forceRefreshTransitions: true);
     }
 
     public void ShowBanner(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
     {
         _toastTimer.Stop();
-        _toastAnimToken++;
+        int token = ++_toastAnimToken;
         _toastStoryboard?.Stop();
 
         bool wasVisible = ToastContainer.Visibility == Visibility.Visible && ToastContainer.Opacity > 0.1;
@@ -434,7 +486,7 @@ public sealed partial class MainWindow : Window
                 From = 20,
                 To = 0,
                 Duration = TimeSpan.FromMilliseconds(200),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
             };
             Storyboard.SetTarget(slide, ToastSlideTransform);
             Storyboard.SetTargetProperty(slide, "Y");
@@ -452,8 +504,17 @@ public sealed partial class MainWindow : Window
             var sb = new Storyboard();
             sb.Children.Add(slide);
             sb.Children.Add(fade);
+            sb.Completed += (_, _) =>
+            {
+                if (token != _toastAnimToken) return;
+                ToastSlideTransform.Y = 0;
+                ToastContainer.Opacity = 1.0;
+            };
             _toastStoryboard = sb;
-            sb.Begin();
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (token == _toastAnimToken) sb.Begin();
+            });
         }
         else
         {
@@ -477,7 +538,15 @@ public sealed partial class MainWindow : Window
             _toastStoryboard?.Stop();
             ToastSlideTransform.Y = 0;
             ToastContainer.Opacity = 1.0;
-            GlobalInfoBar.IsOpen = false;
+            _isHidingToastProgrammatically = true;
+            try
+            {
+                GlobalInfoBar.IsOpen = false;
+            }
+            finally
+            {
+                _isHidingToastProgrammatically = false;
+            }
             ToastContainer.Visibility = Visibility.Collapsed;
             return;
         }
@@ -491,7 +560,7 @@ public sealed partial class MainWindow : Window
         var slide = new DoubleAnimation
         {
             From = startY,
-            To = 16,
+            To = 20,
             Duration = TimeSpan.FromMilliseconds(160),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
         };
@@ -514,7 +583,15 @@ public sealed partial class MainWindow : Window
         sb.Completed += (_, _) =>
         {
             if (token != _toastAnimToken) return;
-            GlobalInfoBar.IsOpen = false;
+            _isHidingToastProgrammatically = true;
+            try
+            {
+                GlobalInfoBar.IsOpen = false;
+            }
+            finally
+            {
+                _isHidingToastProgrammatically = false;
+            }
             ToastContainer.Visibility = Visibility.Collapsed;
             ToastSlideTransform.Y = 0;
             ToastContainer.Opacity = 1.0;
@@ -523,8 +600,20 @@ public sealed partial class MainWindow : Window
         sb.Begin();
     }
 
+    private void GlobalInfoBar_Closing(InfoBar sender, InfoBarClosingEventArgs args)
+    {
+        if (!_isHidingToastProgrammatically &&
+            Ui.AnimationsEnabled &&
+            ToastContainer.Visibility == Visibility.Visible)
+        {
+            args.Cancel = true;
+            HideToast();
+        }
+    }
+
     private void GlobalInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
     {
+        if (_isHidingToastProgrammatically) return;
         _toastTimer.Stop();
         _toastAnimToken++;
         _toastStoryboard?.Stop();
@@ -553,15 +642,32 @@ public sealed partial class MainWindow : Window
         }
 
         int nextIdx = GetNavIndex(tag);
+        bool isFirstNavigation = !_hasNavigatedPage;
         int dir = ContentFrame.Content is null ? 0 : Math.Sign(nextIdx - _currentNavIndex);
         _currentNavIndex = nextIdx;
+        _hasNavigatedPage = true;
+
+        if (ContentFrame.Content is FrameworkElement prevFe)
+        {
+            MotionHelper.StopAnimations(prevFe);
+        }
 
         ContentFrame.Navigate(targetType, parameter, new SuppressNavigationTransitionInfo());
         ContentFrame.BackStack.Clear();
 
-        if (dir != 0 && ContentFrame.Content is FrameworkElement fe)
+        if (ContentFrame.Content is FrameworkElement fe)
         {
-            MotionHelper.PlaySlideFadeIn(fe, offsetY: dir * 18, durationMs: 180, fromOpacity: 0.35);
+            if (dir != 0)
+            {
+                MotionHelper.PlaySlideFadeIn(fe, offsetY: dir * 18, durationMs: 180, fromOpacity: 0.35);
+            }
+            else if (isFirstNavigation)
+            {
+                // Cold start: the shell has no previous page to slide away from. Defer the rise
+                // to RootContainer.Loaded so the very first page is guaranteed to be realized
+                // before we lower its opacity (a never-loaded page would stay invisible).
+                _firstPageEntrancePending = true;
+            }
         }
     }
 
@@ -671,8 +777,25 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            var confirmed = await ShowUriConfirmDialogAsync(actionTitle, details, rawUri);
-            if (!confirmed) return;
+            // Only task creation mutates the store with brand-new content, so it is the single
+            // route that opens an editable confirmation dialog before writing to the store.
+            // Navigation / completion / focus routes execute immediately and report via toast.
+            if (cmd.Action == UriRouteAction.CreateTask)
+            {
+                var draft = await ShowUriCreateTaskDialogAsync(cmd);
+                if (draft is null) return;
+
+                try
+                {
+                    ExecuteCreateTaskDraft(draft);
+                }
+                catch (Exception ex)
+                {
+                    await ShowUriErrorDialogAsync($"创建任务时出错：{ex.Message}", rawUri);
+                    ShowBanner("URI 执行失败", ex.Message, InfoBarSeverity.Error);
+                }
+                return;
+            }
 
             try
             {
@@ -709,7 +832,20 @@ public sealed partial class MainWindow : Window
                 var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
                 if (!string.IsNullOrWhiteSpace(folderParam))
                 {
-                    details.Add(("目标列表", DescribeFolderTarget(data, folderParam)));
+                    var trimmed = folderParam.Trim();
+                    var resolved = data.FindFolderForUri(trimmed);
+                    if (resolved is not null)
+                    {
+                        details.Add(("目标列表", resolved.Name));
+                    }
+                    else if (IsReservedTasksViewName(trimmed))
+                    {
+                        details.Add(("目标视图", trimmed));
+                    }
+                    else
+                    {
+                        details.Add(("目标列表", $"{trimmed}（未匹配，将打开全部任务）"));
+                    }
                 }
                 else
                 {
@@ -730,7 +866,8 @@ public sealed partial class MainWindow : Window
 
                 if (!ValidateOptionalDateTime(cmd, "start", out var startDt, out errorMessage) ||
                     !ValidateOptionalDateTime(cmd, "planned", out var plannedDt, out errorMessage) ||
-                    !ValidateOptionalDateTime(cmd, "ddl", out var ddlDt, out errorMessage))
+                    !ValidateOptionalDateTime(cmd, "ddl", out var ddlDt, out errorMessage) ||
+                    !ValidateOptionalBool(cmd, "important", out var isImportant, out errorMessage))
                 {
                     return false;
                 }
@@ -739,11 +876,19 @@ public sealed partial class MainWindow : Window
                 var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
                 if (!string.IsNullOrWhiteSpace(folderParam))
                 {
-                    details.Add(("列表", DescribeFolderTarget(data, folderParam)));
+                    details.Add(("标签/列表", folderParam.Trim()));
                 }
+                if (isImportant == true) details.Add(("重要", "是"));
                 if (startDt.HasValue) details.Add(("开始时间", startDt.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm")));
                 if (plannedDt.HasValue) details.Add(("计划日期", plannedDt.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm")));
                 if (ddlDt.HasValue) details.Add(("截止时间", ddlDt.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm")));
+                var rawEstimate = cmd.GetParam("estimate") ?? cmd.GetParam("duration");
+                if (int.TryParse(rawEstimate, out var estMins) && estMins > 0)
+                {
+                    details.Add(("预期用时", Ui.FormatDurationMinutes(Math.Clamp(estMins, 1, 10080))));
+                }
+                var steps = cmd.GetStepsParam("steps");
+                if (steps.Count > 0) details.Add(("子步骤", $"{steps.Count} 项"));
                 var notes = cmd.GetParam("notes");
                 if (!string.IsNullOrWhiteSpace(notes)) details.Add(("备注", notes.Trim()));
                 return true;
@@ -891,92 +1036,780 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private static string DescribeFolderTarget(DataService data, string folderParam)
+    private static bool ValidateOptionalBool(
+        UriRouteCommand cmd,
+        string key,
+        out bool? parsed,
+        out string? errorMessage)
     {
-        var trimmed = folderParam.Trim();
-        var aliasTarget = data.FindFolderByUriAlias(trimmed);
-        if (aliasTarget is not null) return $"{aliasTarget.Name}（由标签「{trimmed}」映射）";
-
-        var existing = data.FindFolderByNameOrId(trimmed);
-        if (existing is not null) return existing.Name;
-
-        if (Guid.TryParse(trimmed, out _))
+        parsed = null;
+        errorMessage = null;
+        var raw = cmd.GetParam(key);
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        var trimmed = raw.Trim();
+        if (trimmed.Equals("true", StringComparison.OrdinalIgnoreCase) || trimmed == "1")
         {
-            return $"{trimmed}（未匹配到已有列表）";
+            parsed = true;
+            return true;
         }
-
-        if (trimmed.Equals("all", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Equals("completed", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Equals("myday", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Equals("important", StringComparison.OrdinalIgnoreCase) ||
-            trimmed is "全部" or "全部任务" or "已完成" or "我的一天" or "重要")
+        if (trimmed.Equals("false", StringComparison.OrdinalIgnoreCase) || trimmed == "0")
         {
-            return trimmed;
+            parsed = false;
+            return true;
         }
-
-        return $"{trimmed}（将自动新建）";
+        errorMessage = $"{key} 参数「{raw}」必须是 true/false 或 1/0。";
+        return false;
     }
 
-    private async Task<bool> ShowUriConfirmDialogAsync(
-        string actionTitle,
-        IReadOnlyList<(string Label, string Value)> details,
-        string rawUri)
+    private static bool IsReservedTasksViewName(string? value)
     {
-        if (RootContainer.XamlRoot is null) return false;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var trimmed = value.Trim();
+        return trimmed.Equals("all", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Equals("completed", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Equals("myday", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Equals("important", StringComparison.OrdinalIgnoreCase) ||
+               trimmed is "全部" or "全部任务" or "已完成" or "我的一天" or "重要";
+    }
 
-        var content = new StackPanel { Spacing = 10, MinWidth = 360, MaxWidth = 460 };
-        content.Children.Add(new TextBlock
+    private sealed class UriCreateTaskDraft
+    {
+        public string Title { get; init; } = string.Empty;
+        public bool IsImportant { get; init; }
+        public Guid? FolderId { get; init; }
+        public string? NewFolderName { get; init; }
+        public string? AliasToSave { get; init; }
+        public DateTimeOffset? StartDate { get; init; }
+        public DateTimeOffset? PlannedDate { get; init; }
+        public DateTimeOffset? Deadline { get; init; }
+        public List<string> Steps { get; init; } = [];
+        public string Notes { get; init; } = string.Empty;
+    }
+
+    private async Task<UriCreateTaskDraft?> ShowUriCreateTaskDialogAsync(UriRouteCommand cmd)
+    {
+        if (RootContainer.XamlRoot is null) return null;
+
+        var data = App.CurrentApp.DataService;
+        var incomingTag = (cmd.GetParam("folder") ?? cmd.GetParam("tag"))?.Trim();
+        var aliasTarget = !string.IsNullOrWhiteSpace(incomingTag) ? data.FindFolderByUriAlias(incomingTag) : null;
+        var directTarget = aliasTarget is null && !string.IsNullOrWhiteSpace(incomingTag)
+            ? data.FindFolderByNameOrId(incomingTag)
+            : null;
+        bool canCreateNew = !string.IsNullOrWhiteSpace(incomingTag) &&
+                            aliasTarget is null &&
+                            directTarget is null &&
+                            !Guid.TryParse(incomingTag, out _) &&
+                            !IsReservedTasksViewName(incomingTag);
+
+        const string createNewTagSentinel = "__create_new__";
+
+        static TextBox MakeBorderlessBox(string text, string placeholder, double fontSize = 14)
         {
-            Text = actionTitle,
-            Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style,
-            TextWrapping = TextWrapping.Wrap
-        });
-
-        if (details.Count > 0)
-        {
-            var grid = new Grid { ColumnSpacing = 12, RowSpacing = 6 };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            for (int i = 0; i < details.Count; i++)
+            var box = new TextBox
             {
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var label = new TextBlock
-                {
-                    Text = details[i].Label,
-                    Style = Ui.S("MetaTextStyle"),
-                    VerticalAlignment = VerticalAlignment.Top
-                };
-                var value = new TextBlock
-                {
-                    Text = details[i].Value,
-                    TextWrapping = TextWrapping.Wrap,
-                    LineHeight = 20
-                };
-                Grid.SetRow(label, i);
-                Grid.SetColumn(label, 0);
-                Grid.SetRow(value, i);
-                Grid.SetColumn(value, 1);
-                grid.Children.Add(label);
-                grid.Children.Add(value);
-            }
-            content.Children.Add(grid);
+                Style = Ui.S("BorderlessTextBoxStyle"),
+                Text = text,
+                PlaceholderText = placeholder,
+                FontSize = fontSize
+            };
+            box.Resources["TextControlBackground"] = Ui.TransparentBrush;
+            box.Resources["TextControlBackgroundPointerOver"] = Ui.TransparentBrush;
+            box.Resources["TextControlBackgroundFocused"] = Ui.TransparentBrush;
+            box.Resources["TextControlBorderThemeThickness"] = new Thickness(0);
+            box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+            return box;
         }
 
-        content.Children.Add(BuildRawUriBox(rawUri));
+        // --- Section 1: Title + Important Star ---
+        bool isImportant = cmd.GetBoolParam("important");
+        var titleBox = MakeBorderlessBox(cmd.GetParam("title")?.Trim() ?? string.Empty, "任务标题", 16);
+        titleBox.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        titleBox.TextWrapping = TextWrapping.Wrap;
+
+        var starIcon = Ui.Icon(isImportant ? "\uE735" : "\uE734", isImportant ? "IconStarStyle" : "IconSecondaryStyle", 15);
+        var starButton = new Button
+        {
+            Style = Ui.S("IconButtonStyle"),
+            VerticalAlignment = VerticalAlignment.Top,
+            Content = starIcon
+        };
+        ToolTipService.SetToolTip(starButton, "重要");
+        void UpdateStarVisual()
+        {
+            starIcon.Glyph = isImportant ? "\uE735" : "\uE734";
+            starIcon.Style = Ui.S(isImportant ? "IconStarStyle" : "IconSecondaryStyle");
+        }
+        starButton.Click += (_, _) =>
+        {
+            isImportant = !isImportant;
+            UpdateStarVisual();
+        };
+
+        var titleErrorText = new TextBlock
+        {
+            Style = Ui.S("MetaDangerTextStyle"),
+            Text = "请输入任务标题",
+            Visibility = Visibility.Collapsed
+        };
+        titleBox.TextChanged += (_, _) =>
+        {
+            if (titleErrorText.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(titleBox.Text))
+            {
+                titleErrorText.Visibility = Visibility.Collapsed;
+            }
+        };
+
+        var titleGrid = new Grid { ColumnSpacing = 8 };
+        titleGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(titleBox, 0);
+        Grid.SetColumn(starButton, 1);
+        titleGrid.Children.Add(titleBox);
+        titleGrid.Children.Add(starButton);
+
+        var titleCard = new Border
+        {
+            Style = Ui.S("CardStyle"),
+            Padding = new Thickness(12, 10, 10, 10),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children = { titleGrid, titleErrorText }
+            }
+        };
+
+        // --- Section 2: Folder & URI Tag Mapping ---
+        var folderCombo = new ComboBox
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        var noneItem = new ComboBoxItem
+        {
+            Content = new TextBlock { Text = "无列表", VerticalAlignment = VerticalAlignment.Center },
+            Tag = Guid.Empty
+        };
+        folderCombo.Items.Add(noneItem);
+
+        ComboBoxItem? initialFolderSelection = noneItem;
+        var resolvedInitialFolder = aliasTarget ?? directTarget;
+        var folders = data.Store.Folders.OrderBy(f => f.SortOrder).ToList();
+        foreach (var f in folders)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(Ui.Dot(Ui.FolderColor(f), 8));
+            row.Children.Add(new TextBlock { Text = f.Name, VerticalAlignment = VerticalAlignment.Center });
+            var item = new ComboBoxItem { Content = row, Tag = f.Id };
+            folderCombo.Items.Add(item);
+            if (resolvedInitialFolder is not null && f.Id == resolvedInitialFolder.Id)
+            {
+                initialFolderSelection = item;
+            }
+        }
+
+        if (canCreateNew)
+        {
+            var newRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            newRow.Children.Add(Ui.Icon("\uE710", "IconAccentStyle", 12));
+            newRow.Children.Add(new TextBlock { Text = $"新建列表「{incomingTag}」", VerticalAlignment = VerticalAlignment.Center });
+            folderCombo.Items.Add(new ComboBoxItem { Content = newRow, Tag = createNewTagSentinel });
+        }
+
+        folderCombo.SelectedItem = initialFolderSelection;
+
+        TextBlock? folderHintText = null;
+        if (aliasTarget is not null && !string.IsNullOrWhiteSpace(incomingTag))
+        {
+            folderHintText = new TextBlock
+            {
+                Text = $"由标签「{incomingTag}」自动映射",
+                Style = Ui.S("MetaTextStyle"),
+                TextWrapping = TextWrapping.Wrap
+            };
+        }
+        else if (directTarget is not null && !string.IsNullOrWhiteSpace(incomingTag))
+        {
+            folderHintText = new TextBlock
+            {
+                Text = $"匹配已有列表「{directTarget.Name}」",
+                Style = Ui.S("MetaTextStyle"),
+                TextWrapping = TextWrapping.Wrap
+            };
+        }
+        else if (canCreateNew)
+        {
+            folderHintText = new TextBlock
+            {
+                Text = $"未匹配到标签「{incomingTag}」的映射（默认无列表）",
+                Style = Ui.S("MetaTextStyle"),
+                TextWrapping = TextWrapping.Wrap
+            };
+        }
+
+        CheckBox? rememberAliasCheck = null;
+        bool hasAutoCheckedRemember = false;
+        if (canCreateNew)
+        {
+            rememberAliasCheck = new CheckBox
+            {
+                Content = $"记住映射：以后标签「{incomingTag}」自动归入所选列表",
+                FontSize = 12.5,
+                Visibility = Visibility.Collapsed,
+                IsChecked = false
+            };
+
+            folderCombo.SelectionChanged += (_, _) =>
+            {
+                if (folderCombo.SelectedItem is ComboBoxItem ci && ci.Tag is Guid selectedGuid && selectedGuid != Guid.Empty)
+                {
+                    rememberAliasCheck.Visibility = Visibility.Visible;
+                    if (!hasAutoCheckedRemember)
+                    {
+                        hasAutoCheckedRemember = true;
+                        rememberAliasCheck.IsChecked = true;
+                    }
+                }
+                else
+                {
+                    rememberAliasCheck.Visibility = Visibility.Collapsed;
+                }
+            };
+        }
+
+        var folderRow = new Grid { ColumnSpacing = 10 };
+        folderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        folderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        folderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var folderIcon = Ui.Icon("\uE8FD", "IconSecondaryStyle", 14);
+        var folderLabel = new TextBlock
+        {
+            Text = "列表",
+            Width = 34,
+            FontSize = 13,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(folderIcon, 0);
+        Grid.SetColumn(folderLabel, 1);
+        Grid.SetColumn(folderCombo, 2);
+        folderRow.Children.Add(folderIcon);
+        folderRow.Children.Add(folderLabel);
+        folderRow.Children.Add(folderCombo);
+
+        var folderCardStack = new StackPanel { Spacing = 8 };
+        folderCardStack.Children.Add(folderRow);
+        if (folderHintText is not null) folderCardStack.Children.Add(folderHintText);
+        if (rememberAliasCheck is not null) folderCardStack.Children.Add(rememberAliasCheck);
+        var folderCard = new Border
+        {
+            Style = Ui.S("CardStyle"),
+            Padding = new Thickness(12, 10, 12, 10),
+            Child = folderCardStack
+        };
+
+        // --- Section 3: Schedule & Dates ---
+        var initStart = cmd.GetDateTimeOffsetParam("start");
+        var initPlanned = cmd.GetDateTimeOffsetParam("planned");
+        var initDdl = cmd.GetDateTimeOffsetParam("ddl");
+
+        bool suppressDateEvents = false;
+        var todayLocalDate = DateOnly.FromDateTime(DateTime.Now);
+        bool initInMyDay = initPlanned.HasValue &&
+                           DateOnly.FromDateTime(initPlanned.Value.LocalDateTime) == todayLocalDate;
+
+        var myDayToggle = new ToggleSwitch
+        {
+            MinWidth = 0,
+            OnContent = string.Empty,
+            OffContent = string.Empty,
+            IsOn = initInMyDay
+        };
+        var myDayRow = new Grid { ColumnSpacing = 10, Padding = new Thickness(12, 8, 12, 8) };
+        myDayRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        myDayRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        myDayRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var sunIcon = new FontIcon
+        {
+            FontFamily = Application.Current.Resources["SymbolThemeFontFamily"] as FontFamily,
+            Glyph = "\uE706",
+            FontSize = 15,
+            Foreground = Ui.Brush(Windows.UI.Color.FromArgb(255, 0xE3, 0x9A, 0x0B)),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var myDayText = new TextBlock { Text = "我的一天", VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(sunIcon, 0);
+        Grid.SetColumn(myDayText, 1);
+        Grid.SetColumn(myDayToggle, 2);
+        myDayRow.Children.Add(sunIcon);
+        myDayRow.Children.Add(myDayText);
+        myDayRow.Children.Add(myDayToggle);
+
+        // Start Date + Time
+        var startDatePicker = new CalendarDatePicker
+        {
+            PlaceholderText = "开始日期（默认今天）",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Date = initStart
+        };
+        var startTimePicker = new TimePicker
+        {
+            Margin = new Thickness(64, 0, 0, 0),
+            ClockIdentifier = "24HourClock",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Time = initStart?.LocalDateTime.TimeOfDay ?? TimeSpan.Zero,
+            Visibility = initStart.HasValue ? Visibility.Visible : Visibility.Collapsed
+        };
+        startDatePicker.DateChanged += (_, args) =>
+        {
+            startTimePicker.Visibility = args.NewDate.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        };
+        var clearStartBtn = Ui.IconButton("\uE894", "清除", () =>
+        {
+            startDatePicker.Date = null;
+            startTimePicker.Visibility = Visibility.Collapsed;
+        }, "IconSecondaryStyle", 12);
+
+        var startDateGrid = new Grid { ColumnSpacing = 8 };
+        startDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        startDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        startDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        startDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var startIcon = Ui.Icon("\uE823", "IconSecondaryStyle", 14);
+        var startLabel = new TextBlock
+        {
+            Text = "开始",
+            Width = 34,
+            FontSize = 13,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(startIcon, 0);
+        Grid.SetColumn(startLabel, 1);
+        Grid.SetColumn(startDatePicker, 2);
+        Grid.SetColumn(clearStartBtn, 3);
+        startDateGrid.Children.Add(startIcon);
+        startDateGrid.Children.Add(startLabel);
+        startDateGrid.Children.Add(startDatePicker);
+        startDateGrid.Children.Add(clearStartBtn);
+
+        var startSection = new StackPanel
+        {
+            Padding = new Thickness(12, 10, 12, 10),
+            Spacing = 8,
+            Children = { startDateGrid, startTimePicker }
+        };
+
+        // Planned Date
+        var plannedDatePicker = new CalendarDatePicker
+        {
+            PlaceholderText = "排期日期（留空进入待排期）",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Date = initPlanned
+        };
+        var clearPlannedBtn = Ui.IconButton("\uE894", "清除", () =>
+        {
+            plannedDatePicker.Date = null;
+        }, "IconSecondaryStyle", 12);
+
+        myDayToggle.Toggled += (_, _) =>
+        {
+            if (suppressDateEvents) return;
+            suppressDateEvents = true;
+            try
+            {
+                plannedDatePicker.Date = myDayToggle.IsOn
+                    ? new DateTimeOffset(DateTime.Now.Date)
+                    : null;
+            }
+            finally
+            {
+                suppressDateEvents = false;
+            }
+        };
+        plannedDatePicker.DateChanged += (_, args) =>
+        {
+            if (suppressDateEvents) return;
+            suppressDateEvents = true;
+            try
+            {
+                myDayToggle.IsOn = args.NewDate.HasValue &&
+                                   DateOnly.FromDateTime(args.NewDate.Value.LocalDateTime) == DateOnly.FromDateTime(DateTime.Now);
+            }
+            finally
+            {
+                suppressDateEvents = false;
+            }
+        };
+
+        var plannedRow = new Grid { ColumnSpacing = 8, Padding = new Thickness(12, 10, 12, 10) };
+        plannedRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        plannedRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        plannedRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        plannedRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var plannedIcon = Ui.Icon("\uE8BF", "IconSecondaryStyle", 14);
+        var plannedLabel = new TextBlock
+        {
+            Text = "排期",
+            Width = 34,
+            FontSize = 13,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(plannedIcon, 0);
+        Grid.SetColumn(plannedLabel, 1);
+        Grid.SetColumn(plannedDatePicker, 2);
+        Grid.SetColumn(clearPlannedBtn, 3);
+        plannedRow.Children.Add(plannedIcon);
+        plannedRow.Children.Add(plannedLabel);
+        plannedRow.Children.Add(plannedDatePicker);
+        plannedRow.Children.Add(clearPlannedBtn);
+
+        // Deadline Date + Time
+        var ddlDatePicker = new CalendarDatePicker
+        {
+            PlaceholderText = "截止日期",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Date = initDdl
+        };
+        var ddlTimePicker = new TimePicker
+        {
+            Margin = new Thickness(64, 0, 0, 0),
+            ClockIdentifier = "24HourClock",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Time = initDdl?.LocalDateTime.TimeOfDay ?? new TimeSpan(23, 59, 0),
+            Visibility = initDdl.HasValue ? Visibility.Visible : Visibility.Collapsed
+        };
+        ddlDatePicker.DateChanged += (_, args) =>
+        {
+            ddlTimePicker.Visibility = args.NewDate.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        };
+        var clearDdlBtn = Ui.IconButton("\uE894", "清除", () =>
+        {
+            ddlDatePicker.Date = null;
+            ddlTimePicker.Visibility = Visibility.Collapsed;
+        }, "IconSecondaryStyle", 12);
+
+        var ddlDateGrid = new Grid { ColumnSpacing = 8 };
+        ddlDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ddlDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ddlDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ddlDateGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var ddlIcon = Ui.Icon("\uE787", "IconSecondaryStyle", 14);
+        var ddlLabel = new TextBlock
+        {
+            Text = "截止",
+            Width = 34,
+            FontSize = 13,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(ddlIcon, 0);
+        Grid.SetColumn(ddlLabel, 1);
+        Grid.SetColumn(ddlDatePicker, 2);
+        Grid.SetColumn(clearDdlBtn, 3);
+        ddlDateGrid.Children.Add(ddlIcon);
+        ddlDateGrid.Children.Add(ddlLabel);
+        ddlDateGrid.Children.Add(ddlDatePicker);
+        ddlDateGrid.Children.Add(clearDdlBtn);
+
+        var ddlSection = new StackPanel
+        {
+            Padding = new Thickness(12, 10, 12, 10),
+            Spacing = 8,
+            Children = { ddlDateGrid, ddlTimePicker }
+        };
+
+        var datesCard = new Border
+        {
+            Style = Ui.S("CardStyle"),
+            Padding = new Thickness(0),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    myDayRow,
+                    new Border { Style = Ui.S("DividerStyle") },
+                    startSection,
+                    new Border { Style = Ui.S("DividerStyle") },
+                    plannedRow,
+                    new Border { Style = Ui.S("DividerStyle") },
+                    ddlSection
+                }
+            }
+        };
+
+        // --- Section 4: Steps ---
+        var stepList = cmd.GetStepsParam("steps");
+        var stepsPanel = new StackPanel { Spacing = 4 };
+        var stepsCountText = new TextBlock { Style = Ui.S("CountTextStyle") };
+
+        void RebuildStepsUi()
+        {
+            stepsPanel.Children.Clear();
+            stepsCountText.Text = stepList.Count > 0 ? $"{stepList.Count} 项" : string.Empty;
+
+            for (int i = 0; i < stepList.Count; i++)
+            {
+                int idx = i;
+                var bullet = Ui.Dot(Ui.UnassignedDotColor, 6);
+                var stepBox = MakeBorderlessBox(stepList[idx], "步骤内容", 13);
+                stepBox.Padding = new Thickness(4, 3, 4, 3);
+                stepBox.VerticalAlignment = VerticalAlignment.Center;
+                stepBox.TextChanged += (_, _) =>
+                {
+                    if (idx < stepList.Count) stepList[idx] = stepBox.Text;
+                };
+                stepBox.KeyDown += (_, args) =>
+                {
+                    if (args.Key == VirtualKey.Enter)
+                    {
+                        args.Handled = true;
+                    }
+                };
+
+                var removeBtn = Ui.IconButton("\uE711", "删除步骤", () =>
+                {
+                    if (idx < stepList.Count)
+                    {
+                        stepList.RemoveAt(idx);
+                        RebuildStepsUi();
+                    }
+                }, "IconSecondaryStyle", 11);
+                removeBtn.Width = 24;
+                removeBtn.Height = 24;
+                removeBtn.Opacity = 0.7;
+
+                var row = new Grid { ColumnSpacing = 8 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                Grid.SetColumn(bullet, 0);
+                Grid.SetColumn(stepBox, 1);
+                Grid.SetColumn(removeBtn, 2);
+                row.Children.Add(bullet);
+                row.Children.Add(stepBox);
+                row.Children.Add(removeBtn);
+
+                stepsPanel.Children.Add(row);
+            }
+        }
+        RebuildStepsUi();
+
+        var addStepBox = MakeBorderlessBox(string.Empty, "添加步骤", 13);
+        void CommitNewStep()
+        {
+            var val = addStepBox.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(val)) return;
+            stepList.Add(val);
+            addStepBox.Text = string.Empty;
+            RebuildStepsUi();
+            addStepBox.Focus(FocusState.Programmatic);
+        }
+        addStepBox.KeyDown += (_, args) =>
+        {
+            if (args.Key == VirtualKey.Enter)
+            {
+                args.Handled = true;
+                CommitNewStep();
+            }
+        };
+        var addStepBtn = Ui.IconButton("\uE73E", "添加步骤", CommitNewStep, "IconAccentStyle", 12);
+        addStepBtn.Width = 26;
+        addStepBtn.Height = 26;
+
+        var addStepRow = new Grid { ColumnSpacing = 8 };
+        addStepRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        addStepRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        addStepRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var addStepIcon = Ui.Icon("\uE710", "IconAccentStyle", 13);
+        Grid.SetColumn(addStepIcon, 0);
+        Grid.SetColumn(addStepBox, 1);
+        Grid.SetColumn(addStepBtn, 2);
+        addStepRow.Children.Add(addStepIcon);
+        addStepRow.Children.Add(addStepBox);
+        addStepRow.Children.Add(addStepBtn);
+
+        var stepsHeader = new Grid();
+        stepsHeader.Children.Add(new TextBlock
+        {
+            Text = "步骤",
+            FontSize = 12.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        stepsCountText.HorizontalAlignment = HorizontalAlignment.Right;
+        stepsCountText.VerticalAlignment = VerticalAlignment.Center;
+        stepsHeader.Children.Add(stepsCountText);
+
+        var stepsCard = new Border
+        {
+            Style = Ui.S("CardStyle"),
+            Padding = new Thickness(12, 10, 12, 10),
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children = { stepsHeader, stepsPanel, addStepRow }
+            }
+        };
+
+        // --- Section 5: Notes ---
+        var notesBox = MakeBorderlessBox(cmd.GetParam("notes")?.Trim() ?? string.Empty, "备注", 13.5);
+        notesBox.AcceptsReturn = true;
+        notesBox.TextWrapping = TextWrapping.Wrap;
+        notesBox.MinHeight = 84;
+        notesBox.MaxHeight = 160;
+        var notesCard = new Border
+        {
+            Style = Ui.S("CardStyle"),
+            Padding = new Thickness(10),
+            Child = notesBox
+        };
+
+        // --- Section 6: Collapsible Raw URI ---
+        var rawUriExpander = new Expander
+        {
+            Header = "查看原始 URI",
+            IsExpanded = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = BuildRawUriBox(cmd.RawUri)
+        };
+
+        var formStack = new StackPanel
+        {
+            Spacing = 10,
+            MinWidth = 420,
+            MaxWidth = 480,
+            Children =
+            {
+                titleCard,
+                folderCard,
+                datesCard,
+                stepsCard,
+                notesCard,
+                rawUriExpander
+            }
+        };
+        FontHelper.ApplyCurrentFontTo(formStack);
+
+        var scroll = new ScrollViewer
+        {
+            MaxHeight = 520,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Padding = new Thickness(0, 0, 12, 0),
+            Content = formStack
+        };
 
         var dialog = new ContentDialog
         {
             XamlRoot = RootContainer.XamlRoot,
             RequestedTheme = RootContainer.ActualTheme,
-            Title = "确认执行 URI",
-            Content = WrapUriDialogScroll(content),
-            PrimaryButtonText = "确认执行",
+            Title = "新建任务",
+            Content = scroll,
+            PrimaryButtonText = "添加任务",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Primary
         };
 
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        UriCreateTaskDraft? draft = null;
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            var title = titleBox.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                titleErrorText.Visibility = Visibility.Visible;
+                args.Cancel = true;
+                titleBox.Focus(FocusState.Programmatic);
+                return;
+            }
+
+            // Include any pending step typed in the input box
+            var pendingStep = addStepBox.Text?.Trim();
+            if (!string.IsNullOrWhiteSpace(pendingStep))
+            {
+                stepList.Add(pendingStep);
+            }
+
+            Guid? selectedFolderId = null;
+            string? newFolderName = null;
+            string? aliasToSave = null;
+            if (folderCombo.SelectedItem is ComboBoxItem ci)
+            {
+                if (ci.Tag is Guid gid && gid != Guid.Empty)
+                {
+                    selectedFolderId = gid;
+                    if (canCreateNew && rememberAliasCheck?.IsChecked == true && !string.IsNullOrWhiteSpace(incomingTag))
+                    {
+                        aliasToSave = incomingTag;
+                    }
+                }
+                else if (ci.Tag is string s && s == createNewTagSentinel && !string.IsNullOrWhiteSpace(incomingTag))
+                {
+                    newFolderName = incomingTag;
+                }
+            }
+
+            DateTimeOffset? finalStart = startDatePicker.Date.HasValue
+                ? new DateTimeOffset(startDatePicker.Date.Value.Date + startTimePicker.Time)
+                : null;
+            DateTimeOffset? finalPlanned = plannedDatePicker.Date;
+            DateTimeOffset? finalDdl = ddlDatePicker.Date.HasValue
+                ? new DateTimeOffset(ddlDatePicker.Date.Value.Date + ddlTimePicker.Time)
+                : null;
+
+            draft = new UriCreateTaskDraft
+            {
+                Title = title,
+                IsImportant = isImportant,
+                FolderId = selectedFolderId,
+                NewFolderName = newFolderName,
+                AliasToSave = aliasToSave,
+                StartDate = finalStart,
+                PlannedDate = finalPlanned,
+                Deadline = finalDdl,
+                Steps = stepList
+                    .Select(s => s?.Trim() ?? string.Empty)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToList(),
+                Notes = notesBox.Text?.Trim() ?? string.Empty
+            };
+        };
+
+        var result = await dialog.ShowAsync();
+        return result == ContentDialogResult.Primary ? draft : null;
+    }
+
+    private void ExecuteCreateTaskDraft(UriCreateTaskDraft draft)
+    {
+        var data = App.CurrentApp.DataService;
+        Guid? finalFolderId = draft.FolderId;
+
+        if (!string.IsNullOrWhiteSpace(draft.NewFolderName))
+        {
+            var createdFolder = data.AddFolder(draft.NewFolderName);
+            finalFolderId = createdFolder.Id;
+        }
+        else if (finalFolderId.HasValue && !string.IsNullOrWhiteSpace(draft.AliasToSave))
+        {
+            data.UpsertUriFolderAlias(draft.AliasToSave, finalFolderId.Value);
+        }
+
+        var created = data.AddTask(
+            title: draft.Title,
+            folderId: finalFolderId,
+            startDate: draft.StartDate,
+            plannedDate: draft.PlannedDate,
+            deadline: draft.Deadline,
+            notes: draft.Notes,
+            isImportant: draft.IsImportant,
+            steps: draft.Steps);
+
+        var targetFolderName = finalFolderId.HasValue ? data.GetFolderName(finalFolderId.Value) : null;
+        NavigateToTag("tasks", string.IsNullOrWhiteSpace(targetFolderName) ? "all" : targetFolderName);
+        ShowBanner("已创建任务", created.Title, InfoBarSeverity.Success);
     }
 
     private async Task ShowUriErrorDialogAsync(string reason, string rawUri)
@@ -1040,9 +1873,29 @@ public sealed partial class MainWindow : Window
             case UriRouteAction.OpenTasks:
             {
                 var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
-                var folder = data.FindOrCreateFolderForUri(folderParam);
-                NavigateToTag("tasks", folder?.Name ?? folderParam);
-                ShowBanner("项目清单", cmd.RawUri, InfoBarSeverity.Success);
+                if (string.IsNullOrWhiteSpace(folderParam))
+                {
+                    NavigateToTag("tasks");
+                    ShowBanner("项目清单", "已打开项目清单", InfoBarSeverity.Success);
+                    break;
+                }
+
+                var folder = data.FindFolderForUri(folderParam);
+                if (folder is not null)
+                {
+                    NavigateToTag("tasks", folder.Name);
+                    ShowBanner("项目清单", folder.Name, InfoBarSeverity.Success);
+                }
+                else if (IsReservedTasksViewName(folderParam))
+                {
+                    NavigateToTag("tasks", folderParam.Trim());
+                    ShowBanner("项目清单", folderParam.Trim(), InfoBarSeverity.Success);
+                }
+                else
+                {
+                    NavigateToTag("tasks", "all");
+                    ShowBanner("项目清单", $"未找到标签「{folderParam.Trim()}」的映射，已打开全部任务", InfoBarSeverity.Informational);
+                }
                 break;
             }
 
@@ -1051,13 +1904,18 @@ public sealed partial class MainWindow : Window
                 var title = cmd.GetParam("title")!;
                 var folderParam = cmd.GetParam("folder") ?? cmd.GetParam("tag");
                 var folder = data.FindOrCreateFolderForUri(folderParam);
+                var rawEstimate = cmd.GetParam("estimate") ?? cmd.GetParam("duration");
+                int? estMins = int.TryParse(rawEstimate, out var parsedEst) && parsedEst > 0 ? parsedEst : null;
                 var created = data.AddTask(
                     title: title,
                     folderId: folder?.Id,
                     startDate: cmd.GetDateTimeOffsetParam("start"),
                     plannedDate: cmd.GetDateTimeOffsetParam("planned"),
                     deadline: cmd.GetDateTimeOffsetParam("ddl"),
-                    notes: cmd.GetParam("notes"));
+                    notes: cmd.GetParam("notes"),
+                    isImportant: cmd.GetBoolParam("important"),
+                    steps: cmd.GetStepsParam("steps"),
+                    estimatedDurationMinutes: estMins);
 
                 NavigateToTag("tasks", folder?.Name ?? "all");
                 ShowBanner("已创建任务", created.Title, InfoBarSeverity.Success);
@@ -1195,14 +2053,17 @@ public sealed partial class MainWindow : Window
     private void UpdateTimerCapsule()
     {
         var timer = App.CurrentApp.FocusTimerService;
-        bool midSession = timer.IsRunning || (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero);
+        bool midSession = timer.IsRunning ||
+                          (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero) ||
+                          (timer.Mode == TimerMode.CustomPlan && timer.CurrentSegmentIndex > 0);
         bool show = midSession && !timer.IsForcedFullscreenLocked;
 
-        var prevVis = TitleTimerCapsuleButton.Visibility;
-        TitleTimerCapsuleButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        bool wasShown = _timerCapsuleShown;
+        _timerCapsuleShown = show;
+
         if (show)
         {
-            bool isWork = timer.Phase == PomodoroPhase.Work;
+            bool isWork = !timer.IsCurrentSegmentBreak;
             if (_lastCapsuleIsWork != isWork)
             {
                 TitleTimerCapsuleBorder.Style = Ui.S(isWork ? "FocusCapsuleStyle" : "BreakCapsuleStyle");
@@ -1211,17 +2072,42 @@ public sealed partial class MainWindow : Window
                 _lastCapsuleIsWork = isWork;
             }
 
-            TitleTimerText.Text = timer.FormattedRemaining;
+            TitleTimerText.Text = timer.FormattedPrimaryCountdown;
             TitleTimerStateText.Text = "已暂停";
             TitleTimerStateText.Visibility = timer.IsRunning ? Visibility.Collapsed : Visibility.Visible;
-        }
 
-        if (prevVis != TitleTimerCapsuleButton.Visibility)
-        {
-            if (show)
+            if (!wasShown || TitleTimerCapsuleButton.Visibility != Visibility.Visible)
             {
-                MotionHelper.PlaySlideFadeIn(TitleTimerCapsuleButton, offsetY: -4, durationMs: 160, fromOpacity: 0.0, fromScale: 0.94f);
+                TitleTimerCapsuleButton.Visibility = Visibility.Visible;
+                MotionHelper.PlaySlideFadeIn(
+                    TitleTimerCapsuleButton,
+                    offsetY: -4,
+                    durationMs: 160,
+                    fromOpacity: 0.0,
+                    fromScale: 0.94f,
+                    onCompleted: UpdateTitleBarPassthrough);
+                DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
             }
+        }
+        else if (wasShown && TitleTimerCapsuleButton.Visibility == Visibility.Visible)
+        {
+            MotionHelper.PlaySlideFadeOut(
+                TitleTimerCapsuleButton,
+                offsetY: -4,
+                durationMs: 140,
+                toScale: 0.94f,
+                onCompleted: () =>
+                {
+                    if (!_timerCapsuleShown)
+                    {
+                        TitleTimerCapsuleButton.Visibility = Visibility.Collapsed;
+                        UpdateTitleBarPassthrough();
+                    }
+                });
+        }
+        else if (TitleTimerCapsuleButton.Visibility != Visibility.Collapsed)
+        {
+            TitleTimerCapsuleButton.Visibility = Visibility.Collapsed;
             DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
         }
 
@@ -1295,42 +2181,97 @@ public sealed partial class MainWindow : Window
         bool showOverdue = overdue.Count > 0 && !locked;
         bool showImminent = imminent.Count > 0 && !locked;
 
-        var prevOverdueVis = TitleOverdueDdlButton.Visibility;
-        var prevImminentVis = TitleImminentDdlButton.Visibility;
-
-        TitleOverdueDdlButton.Visibility = showOverdue ? Visibility.Visible : Visibility.Collapsed;
-        TitleImminentDdlButton.Visibility = showImminent ? Visibility.Visible : Visibility.Collapsed;
+        bool wasOverdue = _overdueCapsuleShown;
+        bool wasImminent = _imminentCapsuleShown;
+        _overdueCapsuleShown = showOverdue;
+        _imminentCapsuleShown = showImminent;
 
         var overdueText = showOverdue ? $"{overdue.Count} 个任务已逾期" : string.Empty;
         var imminentText = showImminent ? $"{imminent.Count} 个任务即将截止" : string.Empty;
 
-        bool changed = prevOverdueVis != TitleOverdueDdlButton.Visibility ||
-                       prevImminentVis != TitleImminentDdlButton.Visibility ||
-                       !string.Equals(_lastOverdueText, overdueText, StringComparison.Ordinal) ||
-                       !string.Equals(_lastImminentText, imminentText, StringComparison.Ordinal);
+        bool textChanged = !string.Equals(_lastOverdueText, overdueText, StringComparison.Ordinal) ||
+                           !string.Equals(_lastImminentText, imminentText, StringComparison.Ordinal);
 
         if (showOverdue)
         {
             TitleOverdueDdlText.Text = overdueText;
+            if (!wasOverdue || TitleOverdueDdlButton.Visibility != Visibility.Visible)
+            {
+                TitleOverdueDdlButton.Visibility = Visibility.Visible;
+                MotionHelper.PlaySlideFadeIn(
+                    TitleOverdueDdlButton,
+                    offsetY: -4,
+                    durationMs: 160,
+                    fromOpacity: 0.0,
+                    fromScale: 0.94f,
+                    onCompleted: UpdateTitleBarPassthrough);
+                DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
+            }
         }
+        else if (wasOverdue && TitleOverdueDdlButton.Visibility == Visibility.Visible)
+        {
+            MotionHelper.PlaySlideFadeOut(
+                TitleOverdueDdlButton,
+                offsetY: -4,
+                durationMs: 140,
+                toScale: 0.94f,
+                onCompleted: () =>
+                {
+                    if (!_overdueCapsuleShown)
+                    {
+                        TitleOverdueDdlButton.Visibility = Visibility.Collapsed;
+                        UpdateTitleBarPassthrough();
+                    }
+                });
+        }
+        else if (TitleOverdueDdlButton.Visibility != Visibility.Collapsed)
+        {
+            TitleOverdueDdlButton.Visibility = Visibility.Collapsed;
+            DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
+        }
+
         if (showImminent)
         {
             TitleImminentDdlText.Text = imminentText;
+            if (!wasImminent || TitleImminentDdlButton.Visibility != Visibility.Visible)
+            {
+                TitleImminentDdlButton.Visibility = Visibility.Visible;
+                MotionHelper.PlaySlideFadeIn(
+                    TitleImminentDdlButton,
+                    offsetY: -4,
+                    durationMs: 160,
+                    fromOpacity: 0.0,
+                    fromScale: 0.94f,
+                    onCompleted: UpdateTitleBarPassthrough);
+                DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
+            }
+        }
+        else if (wasImminent && TitleImminentDdlButton.Visibility == Visibility.Visible)
+        {
+            MotionHelper.PlaySlideFadeOut(
+                TitleImminentDdlButton,
+                offsetY: -4,
+                durationMs: 140,
+                toScale: 0.94f,
+                onCompleted: () =>
+                {
+                    if (!_imminentCapsuleShown)
+                    {
+                        TitleImminentDdlButton.Visibility = Visibility.Collapsed;
+                        UpdateTitleBarPassthrough();
+                    }
+                });
+        }
+        else if (TitleImminentDdlButton.Visibility != Visibility.Collapsed)
+        {
+            TitleImminentDdlButton.Visibility = Visibility.Collapsed;
+            DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
         }
 
         _lastOverdueText = overdueText;
         _lastImminentText = imminentText;
 
-        if (prevOverdueVis != TitleOverdueDdlButton.Visibility && showOverdue)
-        {
-            MotionHelper.PlaySlideFadeIn(TitleOverdueDdlButton, offsetY: -4, durationMs: 160, fromOpacity: 0.0, fromScale: 0.94f);
-        }
-        if (prevImminentVis != TitleImminentDdlButton.Visibility && showImminent)
-        {
-            MotionHelper.PlaySlideFadeIn(TitleImminentDdlButton, offsetY: -4, durationMs: 160, fromOpacity: 0.0, fromScale: 0.94f);
-        }
-
-        if (changed)
+        if (textChanged)
         {
             DispatcherQueue.TryEnqueue(UpdateTitleBarPassthrough);
         }
@@ -1429,6 +2370,7 @@ public sealed partial class MainWindow : Window
                 Padding = new Thickness(8, 6, 8, 6),
                 Content = rowGrid
             };
+            MotionHelper.AttachPressFeedback(itemBtn, 0.98f);
             itemBtn.Click += (_, _) =>
             {
                 flyout.Hide();
@@ -1438,6 +2380,14 @@ public sealed partial class MainWindow : Window
         }
 
         FontHelper.ApplyCurrentFontTo(listPanel);
+    }
+
+    private void OnSyncStatusChangedForLock(object? sender, EventArgs e)
+    {
+        if (ForcedFullscreenOverlay.Visibility == Visibility.Visible)
+        {
+            UpdateLockMobileHint();
+        }
     }
 
     private void OnFocusTimerStateChanged(object? sender, EventArgs e)
@@ -1456,15 +2406,12 @@ public sealed partial class MainWindow : Window
         int token = ++_lockOverlayToken;
         _lockOverlayStoryboard?.Stop();
 
-        WindowHelper.SetFullScreen(this, isLocked);
-
         if (isLocked)
         {
+            WindowHelper.SetFullScreen(this, true);
             ForcedFullscreenOverlay.Opacity = 1.0;
             MotionHelper.AnimateScale(ForcedFullscreenOverlay, 1.0f, 0);
             ForcedFullscreenOverlay.Visibility = Visibility.Visible;
-            MainShellGrid.Visibility = Visibility.Collapsed;
-            AppTitleBar.Visibility = Visibility.Collapsed;
             UpdateTimerCapsule();
             UpdateDeadlineCapsules();
 
@@ -1473,12 +2420,49 @@ public sealed partial class MainWindow : Window
             _lockClockTimer.Start();
             UnlockPinInput.Clear();
             SetUnlockFeedback(string.Empty, isError: false);
+            UpdateLockMobileHint();
+            _lastLockIsRunning = null;
+            _lastLockSegmentIndex = null;
+            _lastLockShowTotalRemaining = null;
+            _lastLockPresetId = null;
             RefreshLockOverlayUi();
-            DispatcherQueue.TryEnqueue(() => FontHelper.ApplyCurrentFontTo(ForcedFullscreenOverlay));
-            MotionHelper.PlaySlideFadeIn(ForcedFullscreenOverlay, durationMs: 220, fromOpacity: 0.0, fromScale: 1.03f);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                FontHelper.ApplyCurrentFontTo(ForcedFullscreenOverlay);
+                MotionHelper.AttachButtonPressFeedbackToTree(ForcedFullscreenOverlay);
+            });
+
+            if (Ui.AnimationsEnabled)
+            {
+                MotionHelper.PlaySlideFadeIn(
+                    ForcedFullscreenOverlay,
+                    durationMs: 220,
+                    fromOpacity: 0.0,
+                    fromScale: 1.03f,
+                    onCompleted: () =>
+                    {
+                        if (token != _lockOverlayToken) return;
+                        MainShellGrid.Visibility = Visibility.Collapsed;
+                        AppTitleBar.Visibility = Visibility.Collapsed;
+                    });
+            }
+            else
+            {
+                MainShellGrid.Visibility = Visibility.Collapsed;
+                AppTitleBar.Visibility = Visibility.Collapsed;
+            }
         }
         else
         {
+            _lastLockIsRunning = null;
+            _lastLockSegmentIndex = null;
+            _lastLockShowTotalRemaining = null;
+            _lastLockPresetId = null;
+            MotionHelper.StopAnimations(LockTogglePauseIcon);
+            MotionHelper.StopAnimations(LockPlanTogglePauseIcon);
+            MotionHelper.StopAnimations(LockPlanCountdownText);
+            MotionHelper.StopAnimations(LockPlanSegmentText);
+
             _lockClockTimer.Stop();
             _keyboardBlocker.Disable();
             MainShellGrid.Visibility = Visibility.Visible;
@@ -1491,10 +2475,11 @@ public sealed partial class MainWindow : Window
                 ForcedFullscreenOverlay.Visibility = Visibility.Collapsed;
                 ForcedFullscreenOverlay.Opacity = 1.0;
                 MotionHelper.AnimateScale(ForcedFullscreenOverlay, 1.0f, 0);
+                WindowHelper.SetFullScreen(this, false);
                 return;
             }
 
-            MotionHelper.AnimateScale(ForcedFullscreenOverlay, 1.02f, 180);
+            MotionHelper.AnimateScale(ForcedFullscreenOverlay, 1.03f, 180);
             var fadeOut = new DoubleAnimation
             {
                 From = ForcedFullscreenOverlay.Opacity,
@@ -1513,6 +2498,7 @@ public sealed partial class MainWindow : Window
                 ForcedFullscreenOverlay.Visibility = Visibility.Collapsed;
                 ForcedFullscreenOverlay.Opacity = 1.0;
                 MotionHelper.AnimateScale(ForcedFullscreenOverlay, 1.0f, 0);
+                WindowHelper.SetFullScreen(this, false);
             };
             _lockOverlayStoryboard = sb;
             sb.Begin();
@@ -1534,13 +2520,121 @@ public sealed partial class MainWindow : Window
         var (title, message) = timer.LastCompletedPhase switch
         {
             PomodoroPhase.Work => ("专注完成", timer.Phase == PomodoroPhase.LongBreak ? "已自动开始长休息" : "已自动开始短休息"),
-            _ => ("休息结束", "已自动开始专注")
+            _ => timer.IsPendingBreakEndPrompt
+                ? ("休息结束", "5 秒后将自动进入强制专注，可在悬浮窗中取消")
+                : ("休息结束", "已自动开始专注")
         };
         if (timer.IsForcedFullscreenLocked)
         {
             SetUnlockFeedback($"{title}，{message}", isError: false);
         }
         ShowBanner(title, message, InfoBarSeverity.Success);
+    }
+
+    private void OnTaskOvertimeReached(object? sender, FocusOvertimeEventArgs e)
+    {
+        App.CurrentApp.SoundService.PlayTaskCompleted();
+
+        var actualText = Ui.FormatFocusedSeconds(e.FocusedSeconds);
+        var expectedText = Ui.FormatDurationMinutes(e.EstimatedMinutes);
+        var msg = $"「{e.TaskTitle}」累计专注 {actualText}，已超过预期用时（{expectedText}）的 25%。";
+
+        ShowBanner("专注超时提醒", msg, InfoBarSeverity.Warning);
+        if (App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
+        {
+            SetUnlockFeedback(msg, isError: true);
+        }
+        App.CurrentApp.TrayIconService.ShowBalloonTip("专注超时提醒", msg, isWarning: true);
+    }
+
+    private void OnSegmentWarningReached(object? sender, string message)
+    {
+        App.CurrentApp.SoundService.PlayTaskCompleted();
+        if (App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
+        {
+            SetUnlockFeedback($"临近切换：{message}", isError: true);
+        }
+        ShowBanner("板块临近结束", message, InfoBarSeverity.Warning);
+    }
+
+    private void OnPlanSegmentTransitioned(object? sender, string nextSubtitle)
+    {
+        App.CurrentApp.SoundService.PlayTaskCompleted();
+        if (App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
+        {
+            SetUnlockFeedback($"已进入：{nextSubtitle}", isError: false);
+        }
+        ShowBanner("板块切换", $"已进入 {nextSubtitle}", InfoBarSeverity.Informational);
+    }
+
+    private async void OnPlanCompleted(object? sender, PlanCompletedEventArgs e)
+    {
+        App.CurrentApp.SoundService.PlayTaskCompleted();
+        ShowBanner("方案计时完成", $"已完成「{e.PresetName}」全部 {e.Records.Count} 个板块。", InfoBarSeverity.Success);
+
+        var root = Content?.XamlRoot;
+        if (root is null || e.Records.Count == 0) return;
+
+        int totalPlanned = e.Records.Sum(r => r.PlannedSeconds);
+        int totalActual = e.Records.Sum(r => r.ActualSeconds);
+
+        var panel = new StackPanel { Spacing = 8, MinWidth = 400 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"总计划 {FocusTimerService.FormatTimeSpan(TimeSpan.FromSeconds(totalPlanned))} · 实际用时 {FocusTimerService.FormatTimeSpan(TimeSpan.FromSeconds(totalActual))}",
+            Style = Ui.S("MetaTextStyle")
+        });
+
+        foreach (var rec in e.Records)
+        {
+            var segColor = Ui.TryParseHexColor(rec.ColorHex, out var c) ? c : Ui.FolderPalette[0];
+            string plannedStr = FocusTimerService.FormatTimeSpan(TimeSpan.FromSeconds(rec.PlannedSeconds));
+            string actualStr = FocusTimerService.FormatTimeSpan(TimeSpan.FromSeconds(rec.ActualSeconds));
+            int savedSec = Math.Max(0, rec.PlannedSeconds - rec.ActualSeconds);
+            string detail = rec.SkippedEarly && savedSec > 0
+                ? $"计划 {plannedStr} · 实际 {actualStr}（提前 {Ui.FormatFocusedSeconds(savedSec)} 完成）"
+                : $"计划 {plannedStr} · 实际 {actualStr}";
+
+            var row = new StackPanel { Spacing = 2 };
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            head.Children.Add(Ui.Dot(segColor, 9));
+            head.Children.Add(new TextBlock
+            {
+                Text = rec.SegmentName,
+                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"]
+            });
+            row.Children.Add(head);
+            row.Children.Add(new TextBlock
+            {
+                Text = detail,
+                Style = Ui.S(rec.SkippedEarly ? "MetaAccentTextStyle" : "MetaTextStyle"),
+                Margin = new Thickness(17, 0, 0, 0)
+            });
+
+            panel.Children.Add(new Border
+            {
+                Style = Ui.S("CardStyle"),
+                Padding = new Thickness(10, 8, 10, 8),
+                Child = row
+            });
+        }
+
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                RequestedTheme = (Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
+                Title = $"用时小结 · {e.PresetName}",
+                Content = new ScrollViewer { MaxHeight = 360, Content = panel },
+                CloseButtonText = "完成"
+            };
+            await dialog.ShowAsync();
+        }
+        catch
+        {
+            // Ignore dialog contention if another ContentDialog is active.
+        }
     }
 
     private void SetUnlockFeedback(string text, bool isError)
@@ -1550,9 +2644,90 @@ public sealed partial class MainWindow : Window
         UnlockFeedbackText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private void UpdateLockMobileHint()
+    {
+        var sync = App.CurrentApp.SyncService;
+        var androidPeers = sync.OnlinePeers.Where(p => string.Equals(p.Platform, "android", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (sync.ConnectionState == SyncConnectionState.Connected && androidPeers.Count > 0)
+        {
+            var names = string.Join("、", androidPeers.Select(p => p.DeviceName));
+            UnlockMobileHintText.Text = $"已连接手机（{names}），可通过手机生物识别或 PIN 远程解锁。";
+            UnlockMobileHintText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            UnlockMobileHintText.Text = string.Empty;
+            UnlockMobileHintText.Visibility = Visibility.Collapsed;
+        }
+    }
+
     private void RefreshLockOverlayUi()
     {
         var timer = App.CurrentApp.FocusTimerService;
+        bool isPlan = timer.Mode == TimerMode.CustomPlan;
+        bool canAnimate = ForcedFullscreenOverlay.Visibility == Visibility.Visible;
+
+        LockPomodoroStagePanel.Visibility = isPlan ? Visibility.Collapsed : Visibility.Visible;
+        LockCustomPlanStagePanel.Visibility = isPlan ? Visibility.Visible : Visibility.Collapsed;
+
+        if (isPlan)
+        {
+            var preset = timer.ActivePreset;
+            Guid? presetId = preset?.Id;
+            bool presetChanged = _lastLockPresetId != presetId;
+            bool segmentChanged = _lastLockSegmentIndex != timer.CurrentSegmentIndex;
+            bool showTotalChanged = _lastLockShowTotalRemaining != timer.ShowTotalRemaining;
+
+            LockPlanPresetNameText.Text = preset?.Name ?? "方案计时";
+            LockPlanCountdownText.Text = timer.FormattedPrimaryCountdown;
+            LockPlanSegmentText.Text = timer.CurrentPlanSubtitle;
+            LockPlanProgressBar.UpdateState(
+                preset?.Segments,
+                timer.CurrentSegmentIndex,
+                timer.CurrentSegmentProgress01,
+                timer.IsInSegmentWarningWindow,
+                animate: canAnimate && _lastLockPresetId.HasValue && !presetChanged);
+
+            if (canAnimate)
+            {
+                if (!presetChanged && segmentChanged && _lastLockSegmentIndex.HasValue)
+                {
+                    int segCount = preset?.Segments?.Count ?? 1;
+                    int prevIdx = _lastLockSegmentIndex.Value;
+                    int curIdx = timer.CurrentSegmentIndex;
+                    int dir = (curIdx == 0 && prevIdx == segCount - 1 && segCount > 1)
+                        ? 1
+                        : (curIdx > prevIdx ? 1 : -1);
+                    MotionHelper.PlaySlideFadeIn(LockPlanCountdownText, offsetX: dir * 18, durationMs: 160, fromOpacity: 0.2);
+                    MotionHelper.PlaySlideFadeIn(LockPlanSegmentText, offsetX: dir * 18, durationMs: 160, fromOpacity: 0.2);
+                }
+                else if (showTotalChanged && _lastLockShowTotalRemaining.HasValue)
+                {
+                    MotionHelper.PlaySlideFadeIn(LockPlanCountdownText, offsetY: 6, durationMs: 140, fromOpacity: 0.25);
+                    MotionHelper.PlaySlideFadeIn(LockPlanSegmentText, offsetY: 6, durationMs: 140, fromOpacity: 0.25);
+                }
+            }
+
+            _lastLockPresetId = presetId;
+            _lastLockSegmentIndex = timer.CurrentSegmentIndex;
+            _lastLockShowTotalRemaining = timer.ShowTotalRemaining;
+
+            LockPlanPrevButton.IsEnabled = timer.CanGoPreviousSegment;
+            LockPlanNextButton.IsEnabled = timer.CanGoNextSegment;
+            LockPlanTogglePauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
+            ToolTipService.SetToolTip(LockPlanTogglePauseButton, timer.IsRunning ? "暂停" : "继续");
+            if (canAnimate && _lastLockIsRunning.HasValue && _lastLockIsRunning.Value != timer.IsRunning)
+            {
+                MotionHelper.PlayIconSwap(LockPlanTogglePauseIcon);
+            }
+            _lastLockIsRunning = timer.IsRunning;
+            return;
+        }
+
+        _lastLockPresetId = null;
+        _lastLockSegmentIndex = null;
+        _lastLockShowTotalRemaining = null;
+
         LockCountdownText.Text = timer.FormattedRemaining;
         LockProgressRing.Value = timer.ProgressPercent;
         LockPhaseText.Text = timer.Phase switch
@@ -1565,6 +2740,11 @@ public sealed partial class MainWindow : Window
 
         LockTogglePauseIcon.Glyph = timer.IsRunning ? "\uE769" : "\uE768";
         ToolTipService.SetToolTip(LockTogglePauseButton, timer.IsRunning ? "暂停" : "继续");
+        if (canAnimate && _lastLockIsRunning.HasValue && _lastLockIsRunning.Value != timer.IsRunning)
+        {
+            MotionHelper.PlayIconSwap(LockTogglePauseIcon);
+        }
+        _lastLockIsRunning = timer.IsRunning;
 
         var task = timer.CurrentFocusTask;
         if (task is not null)
@@ -1581,13 +2761,34 @@ public sealed partial class MainWindow : Window
             }
             LockFocusTaskTitleText.Text = task.Title;
 
+            var metaParts = new List<string>();
             if (task.Deadline.HasValue)
             {
                 var rem = Ui.RemainingDescription(task);
-                LockFocusTaskMetaText.Text = string.IsNullOrEmpty(rem)
+                metaParts.Add(string.IsNullOrEmpty(rem)
                     ? $"截止 {Ui.RelativeDateTimeText(task.Deadline.Value)}"
-                    : $"截止 {Ui.RelativeDateTimeText(task.Deadline.Value)} · {rem}";
-                var urgency = Ui.DeadlineUrgency(task);
+                    : $"截止 {Ui.RelativeDateTimeText(task.Deadline.Value)} · {rem}");
+            }
+            if (task.EstimatedDurationMinutes.HasValue)
+            {
+                var estText = Ui.FormatDurationMinutes(task.EstimatedDurationMinutes.Value);
+                if (task.FocusedSeconds >= 60)
+                {
+                    var focusedText = Ui.FormatFocusedSeconds(task.FocusedSeconds);
+                    metaParts.Add(task.IsFocusOvertime
+                        ? $"已专注 {focusedText} / 预期 {estText}（已超 25%）"
+                        : $"已专注 {focusedText} / 预期 {estText}");
+                }
+                else
+                {
+                    metaParts.Add($"预期 {estText}");
+                }
+            }
+
+            if (metaParts.Count > 0)
+            {
+                LockFocusTaskMetaText.Text = string.Join("  |  ", metaParts);
+                var urgency = task.IsFocusOvertime ? "overdue" : Ui.DeadlineUrgency(task);
                 LockFocusTaskMetaText.Style = Ui.S(urgency switch
                 {
                     "overdue" => "MetaDangerTextStyle",
@@ -1616,6 +2817,22 @@ public sealed partial class MainWindow : Window
     private void LockTogglePauseButton_Click(object sender, RoutedEventArgs e)
     {
         App.CurrentApp.FocusTimerService.ToggleStartPause();
+    }
+
+    private void LockPlanCountdownButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.FocusTimerService.ToggleCountdownDisplayMode();
+        RefreshLockOverlayUi();
+    }
+
+    private void LockPlanPrevButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.FocusTimerService.PreviousSegment();
+    }
+
+    private void LockPlanNextButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.FocusTimerService.NextSegment(skippedEarly: true);
     }
 
     private void LockFocusTaskFlyout_Opening(object? sender, object e)

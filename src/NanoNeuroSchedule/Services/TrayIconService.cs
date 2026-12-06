@@ -17,6 +17,10 @@ public sealed class TrayIconService : IDisposable
     private const uint NIF_MESSAGE = 0x00000001;
     private const uint NIF_ICON = 0x00000002;
     private const uint NIF_TIP = 0x00000004;
+    private const uint NIF_INFO = 0x00000010;
+
+    private const uint NIIF_INFO = 0x00000001;
+    private const uint NIIF_WARNING = 0x00000002;
 
     private const uint NIM_ADD = 0x00000000;
     private const uint NIM_MODIFY = 0x00000001;
@@ -84,6 +88,23 @@ public sealed class TrayIconService : IDisposable
         Shell_NotifyIconW(NIM_MODIFY, ref data);
     }
 
+    public void ShowBalloonTip(string title, string message, bool isWarning = true)
+    {
+        if (_disposed || !_isVisible || _hwnd == IntPtr.Zero) return;
+
+        var safeTitle = (title ?? string.Empty).Trim();
+        if (safeTitle.Length > 60) safeTitle = safeTitle[..60];
+        var safeMsg = (message ?? string.Empty).Trim();
+        if (safeMsg.Length > 240) safeMsg = safeMsg[..240];
+
+        var data = CreateNotifyIconData(string.Empty);
+        data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_INFO;
+        data.szInfoTitle = safeTitle;
+        data.szInfo = safeMsg;
+        data.dwInfoFlags = isWarning ? NIIF_WARNING : NIIF_INFO;
+        Shell_NotifyIconW(NIM_MODIFY, ref data);
+    }
+
     public void Hide()
     {
         if (_disposed || !_isVisible || _hwnd == IntPtr.Zero) return;
@@ -110,7 +131,9 @@ public sealed class TrayIconService : IDisposable
             uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = WM_TRAYICON,
             hIcon = _tomatoIcon,
-            szTip = safeTip
+            szTip = safeTip,
+            szInfo = string.Empty,
+            szInfoTitle = string.Empty
         };
     }
 
@@ -273,6 +296,14 @@ public sealed class TrayIconService : IDisposable
         public IntPtr hIcon;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
         public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint uTimeoutOrVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint dwInfoFlags;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

@@ -24,36 +24,73 @@ public sealed partial class TasksPage : Page
     private bool _animateNewestTask;
     private Guid? _newlyAddedTaskId;
 
+    private const int CompletedPageSize = 10;
+    private int _completedVisibleCount = CompletedPageSize;
+    private string _lastViewKey = string.Empty;
+
+    private bool _eventsSubscribed;
+    private bool _pressFeedbackAttached;
+    private bool _needsRefresh = true;
+    private long _lastRenderedDataVersion = -1;
+    private Guid? _lastRenderedDetailTaskId;
+    private DateOnly _lastRenderedDate;
+
     // Quick-add pending state
     private Guid? _quickAddFolderId;
     private DateTimeOffset? _quickAddDeadline;
     private DateTimeOffset? _quickAddPlannedDate;
+    private int? _quickAddEstimatedMinutes;
     private readonly Ui.DoubleBackspaceDetacher _quickAddBackspaceDetacher = new();
 
     public TasksPage()
     {
         InitializeComponent();
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
         QuickDdlTimePicker.Time = new TimeSpan(23, 59, 0);
 
         Loaded += (_, _) =>
         {
-            App.CurrentApp.DataService.DataChanged += OnDataChanged;
-            if (App.CurrentApp.MainWindow is not null)
+            if (!_eventsSubscribed)
             {
-                App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
-                App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+                _eventsSubscribed = true;
+                App.CurrentApp.DataService.DataChanged += OnDataChanged;
+                if (App.CurrentApp.MainWindow is not null)
+                {
+                    App.CurrentApp.MainWindow.ActiveDetailTaskChanged += OnActiveDetailTaskChanged;
+                    App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
+                }
             }
-            MotionHelper.AttachButtonPressFeedbackToTree(this);
-            RefreshAll();
+            if (!_pressFeedbackAttached)
+            {
+                _pressFeedbackAttached = true;
+                MotionHelper.AttachButtonPressFeedbackToTree(this);
+            }
+
+            var data = App.CurrentApp.DataService;
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var activeDetailId = App.CurrentApp.MainWindow?.ActiveDetailTaskId;
+            bool dirty = _needsRefresh ||
+                         _lastRenderedDataVersion != data.DataVersion ||
+                         _lastRenderedDetailTaskId != activeDetailId ||
+                         _lastRenderedDate != today;
+            if (dirty)
+            {
+                RefreshAll();
+            }
         };
         Unloaded += (_, _) =>
         {
-            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
-            if (App.CurrentApp.MainWindow is not null)
+            if (_eventsSubscribed)
             {
-                App.CurrentApp.MainWindow.ActiveDetailTaskChanged -= OnActiveDetailTaskChanged;
-                App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+                _eventsSubscribed = false;
+                App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+                if (App.CurrentApp.MainWindow is not null)
+                {
+                    App.CurrentApp.MainWindow.ActiveDetailTaskChanged -= OnActiveDetailTaskChanged;
+                    App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
+                }
             }
+            MotionHelper.StopAnimations(this);
         };
     }
 
@@ -90,6 +127,12 @@ public sealed partial class TasksPage : Page
                     _viewMode = SmartViewMode.Folder;
                     _selectedFolderId = folder.Id;
                 }
+            }
+
+            _needsRefresh = true;
+            if (IsLoaded)
+            {
+                RefreshAll();
             }
         }
     }
@@ -263,6 +306,9 @@ public sealed partial class TasksPage : Page
         RebuildQuickFolderFlyout();
 
         RefreshTaskList();
+        _needsRefresh = false;
+        _lastRenderedDataVersion = data.DataVersion;
+        _lastRenderedDate = today;
     }
 
     private static void SetSmartButtonState(Button btn, Border indicator, bool active)
@@ -347,6 +393,7 @@ public sealed partial class TasksPage : Page
             Style = Ui.S("NavRowButtonStyle"),
             Content = new TextBlock { Text = "无列表", VerticalAlignment = VerticalAlignment.Center }
         };
+        MotionHelper.AttachPressFeedback(noneBtn, 0.98f);
         noneBtn.Click += (_, _) =>
         {
             _quickAddFolderId = null;
@@ -375,6 +422,7 @@ public sealed partial class TasksPage : Page
                 Style = Ui.S("NavRowButtonStyle"),
                 Content = row
             };
+            MotionHelper.AttachPressFeedback(btn, 0.98f);
             var capturedId = folder.Id;
             btn.Click += (_, _) =>
             {
@@ -411,6 +459,10 @@ public sealed partial class TasksPage : Page
         bool hasPlanned = _quickAddPlannedDate.HasValue;
         QuickPlannedButton.Style = Ui.S(hasPlanned ? "ChipAccentButtonStyle" : "ChipButtonStyle");
         QuickPlannedLabel.Text = hasPlanned ? Ui.RelativeDateText(_quickAddPlannedDate!.Value) : "排期";
+
+        bool hasEstimate = _quickAddEstimatedMinutes is > 0;
+        QuickEstimateButton.Style = Ui.S(hasEstimate ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+        QuickEstimateLabel.Text = hasEstimate ? Ui.FormatDurationMinutes(_quickAddEstimatedMinutes!.Value) : "预期用时";
     }
 
     private IEnumerable<TaskItem> ApplySearchAndSort(IEnumerable<TaskItem> source)
@@ -446,6 +498,7 @@ public sealed partial class TasksPage : Page
 
         RefreshTaskListCore();
         _newlyAddedTaskId = null;
+        _lastRenderedDetailTaskId = App.CurrentApp.MainWindow?.ActiveDetailTaskId;
         FontHelper.ApplyCurrentFontTo(TaskListPanel);
 
         if (_animateNextListRefresh)
@@ -459,6 +512,7 @@ public sealed partial class TasksPage : Page
     {
         var data = App.CurrentApp.DataService;
         var today = DateOnly.FromDateTime(DateTime.Now);
+        ResetCompletedPagingIfViewChanged();
         TaskListPanel.Children.Clear();
 
         HeaderIcon.Visibility = Visibility.Visible;
@@ -516,9 +570,14 @@ public sealed partial class TasksPage : Page
                 return;
             }
 
-            foreach (var task in completed)
+            int completedVisible = Math.Min(_completedVisibleCount, completed.Count);
+            foreach (var task in completed.Take(completedVisible))
             {
                 TaskListPanel.Children.Add(BuildTaskRow(task, showFolderBadge: true));
+            }
+            if (completed.Count > completedVisible)
+            {
+                TaskListPanel.Children.Add(BuildLoadMoreButton(completed.Count - completedVisible));
             }
             return;
         }
@@ -660,14 +719,26 @@ public sealed partial class TasksPage : Page
             Visibility = isCollapsed ? Visibility.Collapsed : Visibility.Visible
         };
 
+        // The archived group is paged as well, otherwise expanding it would materialize every
+        // completed row at once.
+        bool isCompletedGroup = key == "__completed__";
+        var visibleTasks = isCompletedGroup
+            ? tasks.Take(Math.Min(_completedVisibleCount, tasks.Count)).ToList()
+            : tasks;
+        int hiddenTasks = tasks.Count - visibleTasks.Count;
+
         bool populated = false;
         void EnsureGroupPopulated()
         {
             if (populated) return;
             populated = true;
-            foreach (var task in tasks)
+            foreach (var task in visibleTasks)
             {
                 bodyPanel.Children.Add(BuildTaskRow(task, showFolderBadge));
+            }
+            if (hiddenTasks > 0)
+            {
+                bodyPanel.Children.Add(BuildLoadMoreButton(hiddenTasks));
             }
         }
 
@@ -698,7 +769,17 @@ public sealed partial class TasksPage : Page
             }
             else
             {
-                bodyPanel.Visibility = Visibility.Collapsed;
+                MotionHelper.PlaySlideFadeOut(
+                    bodyPanel,
+                    offsetY: -6,
+                    durationMs: 140,
+                    onCompleted: () =>
+                    {
+                        if (_collapsedGroups.Contains(key))
+                        {
+                            bodyPanel.Visibility = Visibility.Collapsed;
+                        }
+                    });
             }
         };
 
@@ -719,26 +800,59 @@ public sealed partial class TasksPage : Page
         });
 
         var capturedId = task.Id;
-        border.CanDrag = true;
+
+        // Insertion indicator: a 2px accent line on the edge the drop will land on, so manual
+        // ordering reads as "insert here" instead of "repaint this row".
+        var insertLine = new Border
+        {
+            Style = Ui.S("InsertIndicatorStyle"),
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(6, -1, 6, 0),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false
+        };
+
+        var host = new Grid();
+        host.Children.Add(border);
+        host.Children.Add(insertLine);
+        host.AllowDrop = true;
         border.AllowDrop = true;
+
+        border.CanDrag = true;
         border.DragStarting += (_, args) =>
         {
             args.Data.SetText($"task:{capturedId}");
             args.Data.RequestedOperation = DataPackageOperation.Move;
         };
-        border.DragOver += (_, args) =>
+
+        bool insertAfter = false;
+        host.DragOver += (_, args) =>
         {
             if (!args.DataView.Contains(StandardDataFormats.Text)) return;
             args.AcceptedOperation = DataPackageOperation.Move;
-            border.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            args.DragUIOverride.IsCaptionVisible = true;
+            args.DragUIOverride.Caption = "放到这里";
+
+            insertAfter = args.GetPosition(host).Y > host.ActualHeight / 2;
+            insertLine.VerticalAlignment = insertAfter ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            insertLine.Margin = insertAfter
+                ? new Thickness(6, 0, 6, -1)
+                : new Thickness(6, -1, 6, 0);
+            insertLine.Visibility = Visibility.Visible;
         };
-        border.DragLeave += (_, _) =>
+        host.DragLeave += (_, args) =>
         {
-            border.ClearValue(Border.BorderBrushProperty);
+            // DragLeave bubbles from inner children; only hide the line when the pointer has
+            // actually left this row.
+            var p = args.GetPosition(host);
+            if (p.X < 0 || p.Y < 0 || p.X > host.ActualWidth || p.Y > host.ActualHeight)
+            {
+                insertLine.Visibility = Visibility.Collapsed;
+            }
         };
-        border.Drop += async (_, args) =>
+        host.Drop += async (_, args) =>
         {
-            border.ClearValue(Border.BorderBrushProperty);
+            insertLine.Visibility = Visibility.Collapsed;
             if (!args.DataView.Contains(StandardDataFormats.Text)) return;
             var payload = (await args.DataView.GetTextAsync())?.Trim();
             if (string.IsNullOrEmpty(payload)) return;
@@ -750,9 +864,11 @@ public sealed partial class TasksPage : Page
                 if (_sortMode != "default")
                 {
                     _sortMode = "default";
-                    SortLabelText.Text = "默认";
+                    SortLabelText.Text = "默认排序";
                 }
-                App.CurrentApp.DataService.ReorderTask(srcTaskId, capturedId);
+                // Pure reorder: dragging inside the list must never silently move the task
+                // into another folder (use the context menu for that).
+                App.CurrentApp.DataService.ReorderTask(srcTaskId, capturedId, insertAfter, syncFolder: false);
             }
         };
 
@@ -761,7 +877,43 @@ public sealed partial class TasksPage : Page
             MotionHelper.PlaySlideFadeIn(border, offsetY: -10, durationMs: 190, fromOpacity: 0.0);
         }
 
-        return border;
+        return host;
+    }
+
+    /// <summary>
+    /// Completed tasks render in pages of <see cref="CompletedPageSize"/> so a long archive does
+    /// not inflate the visual tree on every refresh. "加载更多" appends the next page.
+    /// </summary>
+    private Button BuildLoadMoreButton(int remaining)
+    {
+        var btn = new Button
+        {
+            Style = Ui.S("GhostButtonStyle"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(8, 8, 8, 8),
+            Margin = new Thickness(0, 4, 0, 0),
+            Content = new TextBlock
+            {
+                Text = $"加载更多（剩余 {remaining}）",
+                Style = Ui.S("MetaTextStyle")
+            }
+        };
+        MotionHelper.AttachPressFeedback(btn, 0.98f);
+        btn.Click += (_, _) =>
+        {
+            _completedVisibleCount += CompletedPageSize;
+            RefreshTaskList();
+        };
+        return btn;
+    }
+
+    private void ResetCompletedPagingIfViewChanged()
+    {
+        string viewKey = $"{_viewMode}|{_selectedFolderId}|{_searchKeyword}";
+        if (string.Equals(viewKey, _lastViewKey, StringComparison.Ordinal)) return;
+        _lastViewKey = viewKey;
+        _completedVisibleCount = CompletedPageSize;
     }
 
     private void SmartNav_DragOver(object sender, DragEventArgs e)
@@ -1215,6 +1367,35 @@ public sealed partial class TasksPage : Page
         QuickPlannedFlyout.Hide();
     }
 
+    private void QuickEstimatePreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && int.TryParse(btn.Tag as string, out var mins) && mins > 0)
+        {
+            _quickAddEstimatedMinutes = mins;
+            QuickEstimateMinutesBox.Value = mins;
+            RefreshQuickAddChips();
+            QuickEstimateFlyout.Hide();
+        }
+    }
+
+    private void QuickEstimateClear_Click(object sender, RoutedEventArgs e)
+    {
+        _quickAddEstimatedMinutes = null;
+        QuickEstimateMinutesBox.Value = double.NaN;
+        RefreshQuickAddChips();
+        QuickEstimateFlyout.Hide();
+    }
+
+    private void QuickEstimateApply_Click(object sender, RoutedEventArgs e)
+    {
+        var raw = QuickEstimateMinutesBox.Value;
+        _quickAddEstimatedMinutes = !double.IsNaN(raw) && raw >= 1
+            ? Math.Clamp((int)Math.Round(raw), 1, 10080)
+            : null;
+        RefreshQuickAddChips();
+        QuickEstimateFlyout.Hide();
+    }
+
     private bool ApplyQuickFolderPrefixMatch()
     {
         if (!Ui.TryMatchFolderPrefix(QuickAddTitleBox.Text, out var matched, out var remainder) || matched is null)
@@ -1286,15 +1467,18 @@ public sealed partial class TasksPage : Page
             folderId: _quickAddFolderId,
             plannedDate: planned,
             deadline: _quickAddDeadline,
-            isImportant: _viewMode == SmartViewMode.Important);
+            isImportant: _viewMode == SmartViewMode.Important,
+            estimatedDurationMinutes: _quickAddEstimatedMinutes);
 
         QuickAddTitleBox.Text = string.Empty;
         QuickFolderTabHint.Visibility = Visibility.Collapsed;
         _quickAddBackspaceDetacher.Reset();
         _quickAddDeadline = null;
         _quickAddPlannedDate = null;
+        _quickAddEstimatedMinutes = null;
         QuickDdlDatePicker.Date = null;
         QuickPlannedDatePicker.Date = null;
+        QuickEstimateMinutesBox.Value = double.NaN;
         RefreshQuickAddChips();
     }
 }

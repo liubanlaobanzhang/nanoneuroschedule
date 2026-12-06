@@ -20,8 +20,10 @@ public sealed class DataService
     private Task _activeWriteTask = Task.CompletedTask;
 
     public AppDataStore Store { get; private set; } = new();
+    public long DataVersion { get; private set; } = 1;
 
     public event EventHandler? DataChanged;
+    public event EventHandler? DataChangedByLocalMutation;
     public event EventHandler<TaskItem>? TaskCompleted;
 
     public DataService()
@@ -65,9 +67,19 @@ public sealed class DataService
                     Store.Folders ??= [];
                     Store.Tasks ??= [];
                     Store.UriFolderAliases ??= [];
+                    Store.DeletedEntities ??= [];
+                    Store.TimerPresets ??= [];
+                    Store.SyncSettings ??= new SyncSettings();
+                    EnsureDeviceIdentityInitialized();
+                    PruneOldTombstones();
                     EnsureDefaultPinInitialized();
+                    bool seededPresets = EnsureDefaultTimerPresetsSeeded();
                     NormalizeOrphanFolderIds();
                     RebuildLookupCaches();
+                    if (seededPresets)
+                    {
+                        Save(notify: false, immediate: false);
+                    }
                     return;
                 }
             }
@@ -78,7 +90,9 @@ public sealed class DataService
         }
 
         SeedSampleData();
+        EnsureDeviceIdentityInitialized();
         EnsureDefaultPinInitialized();
+        EnsureDefaultTimerPresetsSeeded();
         RebuildLookupCaches();
         Save(notify: false, immediate: true);
     }
@@ -117,6 +131,52 @@ public sealed class DataService
         }
     }
 
+    private void EnsureDeviceIdentityInitialized()
+    {
+        Store.SyncSettings ??= new SyncSettings();
+        if (string.IsNullOrWhiteSpace(Store.SyncSettings.DeviceId))
+        {
+            Store.SyncSettings.DeviceId = Guid.NewGuid().ToString("N");
+        }
+        if (string.IsNullOrWhiteSpace(Store.SyncSettings.DeviceName))
+        {
+            Store.SyncSettings.DeviceName = Environment.MachineName;
+        }
+        if (string.IsNullOrWhiteSpace(Store.SyncSettings.ServerUrl))
+        {
+            Store.SyncSettings.ServerUrl = "https://nanoneuro.cc.cd/workcenter/sync";
+        }
+    }
+
+    private void PruneOldTombstones()
+    {
+        Store.DeletedEntities = SyncMergeService.PruneTombstones(Store.DeletedEntities);
+    }
+
+    private void RecordTombstone(string entityType, Guid entityId)
+    {
+        if (entityId == Guid.Empty) return;
+        Store.DeletedEntities ??= [];
+        var now = DateTimeOffset.UtcNow;
+        var existing = Store.DeletedEntities.FirstOrDefault(d =>
+            string.Equals(d.EntityType, entityType, StringComparison.OrdinalIgnoreCase) &&
+            d.EntityId == entityId);
+        if (existing is not null)
+        {
+            existing.DeletedAtUtc = now;
+        }
+        else
+        {
+            Store.DeletedEntities.Add(new DeletedEntityRecord
+            {
+                EntityType = entityType,
+                EntityId = entityId,
+                DeletedAtUtc = now
+            });
+        }
+        PruneOldTombstones();
+    }
+
     private void EnsureDefaultPinInitialized()
     {
         if (string.IsNullOrWhiteSpace(Store.FocusSettings.PinHashBase64) ||
@@ -124,6 +184,24 @@ public sealed class DataService
         {
             SecurityAuthService.ApplyPin(Store.FocusSettings, "123456", isDefault: true);
         }
+    }
+
+    private bool EnsureDefaultTimerPresetsSeeded()
+    {
+        Store.TimerPresets ??= [];
+        if (!Store.DefaultTimerPresetsSeeded && Store.TimerPresets.Count == 0)
+        {
+            Store.TimerPresets = TimerPresetDefaults.CreateBuiltInPresets();
+            Store.DefaultTimerPresetsSeeded = true;
+            Store.FocusSettings.SelectedTimerPresetId ??= Store.TimerPresets.FirstOrDefault()?.Id;
+            return true;
+        }
+
+        if (Store.TimerPresets.Count > 0 && !Store.DefaultTimerPresetsSeeded)
+        {
+            Store.DefaultTimerPresetsSeeded = true;
+        }
+        return false;
     }
 
     private void NormalizeOrphanFolderIds()
@@ -230,8 +308,53 @@ public sealed class DataService
 
         if (notify)
         {
+            DataVersion++;
             DataChanged?.Invoke(this, EventArgs.Empty);
+            DataChangedByLocalMutation?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    public void SaveSyncMetadataOnly()
+    {
+        Save(notify: false, immediate: false);
+    }
+
+    public void NotifyLocalMutation()
+    {
+        DataChangedByLocalMutation?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ApplyMergedRemoteState(SyncPayloadV1 merged)
+    {
+        Store.Folders = merged.Folders ?? [];
+        Store.Tasks = merged.Tasks ?? [];
+        Store.UriFolderAliases = merged.UriFolderAliases ?? [];
+        Store.DeletedEntities = SyncMergeService.PruneTombstones(merged.DeletedEntities);
+        Store.TimerPresets = merged.TimerPresets ?? [];
+        if (Store.TimerPresets.Count > 0 ||
+            Store.DeletedEntities.Any(d => string.Equals(d.EntityType, "timer_preset", StringComparison.OrdinalIgnoreCase)))
+        {
+            Store.DefaultTimerPresetsSeeded = true;
+        }
+
+        var fs = Store.FocusSettings;
+        var rf = merged.FocusSync;
+        if (rf is not null)
+        {
+            fs.WorkMinutes = Math.Clamp(rf.WorkMinutes, 1, 240);
+            fs.ShortBreakMinutes = Math.Clamp(rf.ShortBreakMinutes, 1, 60);
+            fs.LongBreakMinutes = Math.Clamp(rf.LongBreakMinutes, 1, 90);
+            fs.CompletedPomodorosDate = rf.CompletedPomodorosDate ?? string.Empty;
+            fs.CompletedPomodorosToday = Math.Max(0, rf.CompletedPomodorosToday);
+            fs.LastFocusTaskId = rf.LastFocusTaskId;
+            fs.FocusConfigUpdatedAtUtc = rf.FocusConfigUpdatedAtUtc;
+        }
+
+        NormalizeOrphanFolderIds();
+        RebuildLookupCaches();
+        Save(notify: false, immediate: false);
+        DataVersion++;
+        DataChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void FlushPendingSaves()
@@ -311,12 +434,14 @@ public sealed class DataService
             normalizedHex = Helpers.Ui.GenerateRandomHexColor();
         }
 
+        var now = DateTimeOffset.UtcNow;
         var folder = new FolderItem
         {
             Name = trimmed,
             SortOrder = Store.Folders.Count,
             ColorIndex = colorIndex,
-            CustomColorHex = normalizedHex
+            CustomColorHex = normalizedHex,
+            UpdatedAtUtc = now
         };
         Store.Folders.Add(folder);
         _foldersById[folder.Id] = folder;
@@ -333,6 +458,7 @@ public sealed class DataService
                                 Helpers.Ui.TryParseHexColor(customColorHex, out var parsedColor)
             ? Helpers.Ui.ColorToHex(parsedColor)
             : null;
+        folder.UpdatedAtUtc = DateTimeOffset.UtcNow;
         Save();
     }
 
@@ -374,6 +500,7 @@ public sealed class DataService
         var folder = GetFolderById(folderId);
         if (folder is null || string.IsNullOrWhiteSpace(newName)) return;
         folder.Name = newName.Trim();
+        folder.UpdatedAtUtc = DateTimeOffset.UtcNow;
         Save();
     }
 
@@ -382,14 +509,22 @@ public sealed class DataService
         var folder = GetFolderById(folderId);
         if (folder is null) return false;
 
+        var now = DateTimeOffset.UtcNow;
         foreach (var task in Store.Tasks.Where(t => t.FolderId == folderId))
         {
             task.FolderId = null;
+            task.UpdatedAtUtc = now;
         }
 
+        var removedAliases = Store.UriFolderAliases.Where(a => a.TargetFolderId == folderId).ToList();
+        foreach (var alias in removedAliases)
+        {
+            RecordTombstone("alias", alias.Id);
+        }
         Store.UriFolderAliases.RemoveAll(a => a.TargetFolderId == folderId);
         Store.Folders.Remove(folder);
         _foldersById.Remove(folderId);
+        RecordTombstone("folder", folderId);
         Save();
         return true;
     }
@@ -406,16 +541,21 @@ public sealed class DataService
         ordered.RemoveAt(srcIdx);
         ordered.Insert(tgtIdx, src);
 
+        var now = DateTimeOffset.UtcNow;
         for (int i = 0; i < ordered.Count; i++)
         {
-            ordered[i].SortOrder = i;
+            if (ordered[i].SortOrder != i)
+            {
+                ordered[i].SortOrder = i;
+                ordered[i].UpdatedAtUtc = now;
+            }
         }
         Store.Folders = ordered;
         Save();
         return true;
     }
 
-    public bool ReorderTask(Guid sourceTaskId, Guid targetTaskId, bool syncFolder = true)
+    public bool ReorderTask(Guid sourceTaskId, Guid targetTaskId, bool insertAfter = false, bool syncFolder = false)
     {
         if (sourceTaskId == targetTaskId) return false;
         int srcIdx = Store.Tasks.FindIndex(t => t.Id == sourceTaskId);
@@ -423,14 +563,21 @@ public sealed class DataService
         if (srcIdx < 0 || tgtIdx < 0) return false;
 
         var src = Store.Tasks[srcIdx];
-        var tgt = Store.Tasks[tgtIdx];
         if (syncFolder)
         {
+            var tgt = Store.Tasks[tgtIdx];
             src.FolderId = tgt.FolderId;
+            src.UpdatedAtUtc = DateTimeOffset.UtcNow;
         }
 
         Store.Tasks.RemoveAt(srcIdx);
-        Store.Tasks.Insert(tgtIdx, src);
+
+        // Re-resolve the anchor after removal so "insert after" lands on the correct neighbour.
+        int anchorIdx = Store.Tasks.FindIndex(t => t.Id == targetTaskId);
+        if (anchorIdx < 0) anchorIdx = Store.Tasks.Count;
+        int insertIdx = insertAfter ? anchorIdx + 1 : anchorIdx;
+        Store.Tasks.Insert(Math.Clamp(insertIdx, 0, Store.Tasks.Count), src);
+
         Save();
         return true;
     }
@@ -488,17 +635,20 @@ public sealed class DataService
 
         var existing = Store.UriFolderAliases.FirstOrDefault(a =>
             a.Alias.Trim().Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+        var now = DateTimeOffset.UtcNow;
         if (existing is not null)
         {
             existing.Alias = trimmed;
             existing.TargetFolderId = targetFolderId;
+            existing.UpdatedAtUtc = now;
         }
         else
         {
             Store.UriFolderAliases.Add(new UriFolderAlias
             {
                 Alias = trimmed,
-                TargetFolderId = targetFolderId
+                TargetFolderId = targetFolderId,
+                UpdatedAtUtc = now
             });
         }
 
@@ -510,6 +660,7 @@ public sealed class DataService
         var removed = Store.UriFolderAliases.RemoveAll(a => a.Id == aliasId) > 0;
         if (removed)
         {
+            RecordTombstone("alias", aliasId);
             Save();
         }
         return removed;
@@ -556,13 +707,35 @@ public sealed class DataService
         DateTimeOffset? plannedDate = null,
         DateTimeOffset? deadline = null,
         string? notes = null,
-        bool isImportant = false)
+        bool isImportant = false,
+        IEnumerable<string>? steps = null,
+        int? estimatedDurationMinutes = null)
     {
         Guid? targetFolderId = folderId.HasValue &&
                                folderId.Value != Guid.Empty &&
                                _foldersById.ContainsKey(folderId.Value)
             ? folderId.Value
             : null;
+
+        int? normalizedEstimate = estimatedDurationMinutes is > 0
+            ? Math.Clamp(estimatedDurationMinutes.Value, 1, 10080)
+            : null;
+
+        var now = DateTimeOffset.UtcNow;
+        var taskSteps = new List<TaskStep>();
+        if (steps is not null)
+        {
+            foreach (var stepTitle in steps)
+            {
+                var trimmed = stepTitle?.Trim();
+                if (string.IsNullOrWhiteSpace(trimmed)) continue;
+                taskSteps.Add(new TaskStep
+                {
+                    Title = trimmed,
+                    UpdatedAtUtc = now
+                });
+            }
+        }
 
         var task = new TaskItem
         {
@@ -572,7 +745,10 @@ public sealed class DataService
             IsImportant = isImportant,
             StartDate = startDate ?? DateTimeOffset.Now,
             PlannedDate = plannedDate,
-            Deadline = deadline
+            Deadline = deadline,
+            EstimatedDurationMinutes = normalizedEstimate,
+            Steps = taskSteps,
+            UpdatedAtUtc = now
         };
 
         Store.Tasks.Insert(0, task);
@@ -592,9 +768,15 @@ public sealed class DataService
         existing.StartDate = task.StartDate;
         existing.PlannedDate = task.PlannedDate;
         existing.Deadline = task.Deadline;
+        existing.EstimatedDurationMinutes = task.EstimatedDurationMinutes is > 0
+            ? Math.Clamp(task.EstimatedDurationMinutes.Value, 1, 10080)
+            : null;
+        existing.FocusedSeconds = Math.Max(0, task.FocusedSeconds);
+        existing.OvertimeAlerted = existing.IsFocusOvertime && task.OvertimeAlerted;
         existing.IsCompleted = task.IsCompleted;
         existing.IsImportant = task.IsImportant;
         existing.CompletedAt = task.CompletedAt;
+        existing.UpdatedAtUtc = DateTimeOffset.UtcNow;
         Save();
     }
 
@@ -603,6 +785,7 @@ public sealed class DataService
         var task = GetTaskById(taskId);
         if (task is null) return false;
         task.IsImportant = !task.IsImportant;
+        task.UpdatedAtUtc = DateTimeOffset.UtcNow;
         Save();
         return true;
     }
@@ -616,6 +799,7 @@ public sealed class DataService
         var next = forceValue ?? !task.IsCompleted;
         task.IsCompleted = next;
         task.CompletedAt = next ? DateTimeOffset.Now : null;
+        task.UpdatedAtUtc = DateTimeOffset.UtcNow;
         Save();
         if (!suppressCompletionSound && !wasCompleted && next)
         {
@@ -630,9 +814,11 @@ public sealed class DataService
         var trimmed = title?.Trim();
         if (task is null || string.IsNullOrWhiteSpace(trimmed)) return null;
 
+        var now = DateTimeOffset.UtcNow;
         task.Steps ??= [];
-        var step = new TaskStep { Title = trimmed };
+        var step = new TaskStep { Title = trimmed, UpdatedAtUtc = now };
         task.Steps.Add(step);
+        task.UpdatedAtUtc = now;
         Save();
         return step;
     }
@@ -641,9 +827,12 @@ public sealed class DataService
     {
         var task = GetTaskById(taskId);
         var step = task?.Steps?.FirstOrDefault(s => s.Id == stepId);
-        if (step is null) return false;
+        if (step is null || task is null) return false;
 
+        var now = DateTimeOffset.UtcNow;
         step.IsCompleted = forceValue ?? !step.IsCompleted;
+        step.UpdatedAtUtc = now;
+        task.UpdatedAtUtc = now;
         Save();
         return true;
     }
@@ -653,10 +842,13 @@ public sealed class DataService
         var task = GetTaskById(taskId);
         var step = task?.Steps?.FirstOrDefault(s => s.Id == stepId);
         var trimmed = title?.Trim();
-        if (step is null || string.IsNullOrWhiteSpace(trimmed)) return false;
+        if (step is null || task is null || string.IsNullOrWhiteSpace(trimmed)) return false;
 
         if (string.Equals(step.Title, trimmed, StringComparison.Ordinal)) return true;
+        var now = DateTimeOffset.UtcNow;
         step.Title = trimmed;
+        step.UpdatedAtUtc = now;
+        task.UpdatedAtUtc = now;
         Save();
         return true;
     }
@@ -669,6 +861,7 @@ public sealed class DataService
         var removed = task.Steps.RemoveAll(s => s.Id == stepId) > 0;
         if (removed)
         {
+            task.UpdatedAtUtc = DateTimeOffset.UtcNow;
             Save();
         }
         return removed;
@@ -683,6 +876,7 @@ public sealed class DataService
         {
             Store.FocusSettings.LastFocusTaskId = null;
         }
+        RecordTombstone("task", taskId);
         Save();
         return true;
     }
@@ -697,4 +891,164 @@ public sealed class DataService
 
     public TaskItem? GetTaskById(Guid? taskId) =>
         taskId.HasValue && _tasksById.TryGetValue(taskId.Value, out var task) ? task : null;
+
+    // -------------------------------------------------------------------------
+    // Timer Presets CRUD & JSON Import/Export
+    // -------------------------------------------------------------------------
+
+    public TimerPreset? GetTimerPresetById(Guid? presetId) =>
+        presetId.HasValue && presetId.Value != Guid.Empty
+            ? Store.TimerPresets.FirstOrDefault(p => p.Id == presetId.Value)
+            : null;
+
+    private static TimerPreset NormalizeTimerPreset(TimerPreset raw, int fallbackSortOrder, bool regenerateIds = false)
+    {
+        var nowUtc = DateTimeOffset.UtcNow;
+        var cleanSegments = new List<TimerSegment>();
+        foreach (var seg in raw.Segments ?? [])
+        {
+            if (seg is null) continue;
+            var hex = !string.IsNullOrWhiteSpace(seg.ColorHex) && Helpers.Ui.TryParseHexColor(seg.ColorHex, out var parsed)
+                ? Helpers.Ui.ColorToHex(parsed)
+                : (seg.IsBreak ? "#30A46C" : "#5B5BD6");
+            cleanSegments.Add(new TimerSegment
+            {
+                Id = regenerateIds || seg.Id == Guid.Empty ? Guid.NewGuid() : seg.Id,
+                Name = string.IsNullOrWhiteSpace(seg.Name) ? (seg.IsBreak ? "休息" : "专注") : seg.Name.Trim(),
+                Kind = seg.IsBreak ? "Break" : "Focus",
+                DurationSeconds = Math.Clamp(seg.DurationSeconds, 5, 86400),
+                ColorHex = hex
+            });
+        }
+
+        if (cleanSegments.Count == 0)
+        {
+            cleanSegments.Add(new TimerSegment
+            {
+                Id = Guid.NewGuid(),
+                Name = "专注",
+                Kind = "Focus",
+                DurationSeconds = 1500,
+                ColorHex = "#5B5BD6"
+            });
+        }
+
+        return new TimerPreset
+        {
+            Id = regenerateIds || raw.Id == Guid.Empty ? Guid.NewGuid() : raw.Id,
+            Name = string.IsNullOrWhiteSpace(raw.Name) ? "自定义方案" : raw.Name.Trim(),
+            SortOrder = raw.SortOrder >= 0 ? raw.SortOrder : fallbackSortOrder,
+            LoopEnabled = raw.LoopEnabled,
+            WarningBeforeEndSeconds = Math.Clamp(raw.WarningBeforeEndSeconds, 0, 3600),
+            Segments = cleanSegments,
+            CreatedAt = raw.CreatedAt == default ? DateTimeOffset.Now : raw.CreatedAt,
+            UpdatedAtUtc = regenerateIds ? nowUtc : (raw.UpdatedAtUtc == default ? nowUtc : raw.UpdatedAtUtc)
+        };
+    }
+
+    public TimerPreset UpsertTimerPreset(TimerPreset preset)
+    {
+        Store.TimerPresets ??= [];
+        int existingIdx = Store.TimerPresets.FindIndex(p => p.Id == preset.Id);
+        int sortOrder = existingIdx >= 0 ? Store.TimerPresets[existingIdx].SortOrder : Store.TimerPresets.Count;
+        var normalized = NormalizeTimerPreset(preset, sortOrder, regenerateIds: false);
+        normalized.SortOrder = preset.SortOrder >= 0 ? preset.SortOrder : sortOrder;
+        normalized.UpdatedAtUtc = DateTimeOffset.UtcNow;
+
+        if (existingIdx >= 0)
+        {
+            Store.TimerPresets[existingIdx] = normalized;
+        }
+        else
+        {
+            Store.TimerPresets.Add(normalized);
+        }
+
+        Store.DefaultTimerPresetsSeeded = true;
+        Save();
+        return normalized;
+    }
+
+    public bool DeleteTimerPreset(Guid presetId)
+    {
+        Store.TimerPresets ??= [];
+        var removed = Store.TimerPresets.RemoveAll(p => p.Id == presetId) > 0;
+        if (!removed) return false;
+
+        if (Store.FocusSettings.SelectedTimerPresetId == presetId)
+        {
+            Store.FocusSettings.SelectedTimerPresetId = Store.TimerPresets.FirstOrDefault()?.Id;
+        }
+        RecordTombstone("timer_preset", presetId);
+        Save();
+        return true;
+    }
+
+    public string ExportTimerPresetsJson(IEnumerable<TimerPreset> presets)
+    {
+        var bundle = new TimerPresetExportBundle
+        {
+            V = 1,
+            Kind = "nanoneuro_timer_presets",
+            ExportedAtUtc = DateTimeOffset.UtcNow,
+            Presets = presets.Select(p => NormalizeTimerPreset(p, p.SortOrder)).ToList()
+        };
+        return JsonSerializer.Serialize(bundle, JsonOptions);
+    }
+
+    public int ImportTimerPresetsJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            throw new InvalidDataException("导入文件为空。");
+        }
+
+        List<TimerPreset> parsedList = [];
+        using (var doc = JsonDocument.Parse(json))
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                parsedList = JsonSerializer.Deserialize<List<TimerPreset>>(json, JsonOptions) ?? [];
+            }
+            else if (root.ValueKind == JsonValueKind.Object)
+            {
+                if (root.TryGetProperty("Presets", out _) || root.TryGetProperty("presets", out _))
+                {
+                    var bundle = JsonSerializer.Deserialize<TimerPresetExportBundle>(json, JsonOptions);
+                    parsedList = bundle?.Presets ?? [];
+                }
+                else if (root.TryGetProperty("Segments", out _) || root.TryGetProperty("segments", out _))
+                {
+                    var single = JsonSerializer.Deserialize<TimerPreset>(json, JsonOptions);
+                    if (single is not null) parsedList.Add(single);
+                }
+            }
+        }
+
+        if (parsedList.Count == 0)
+        {
+            throw new InvalidDataException("未在 JSON 中找到有效的计时方案。");
+        }
+
+        Store.TimerPresets ??= [];
+        int imported = 0;
+        foreach (var raw in parsedList)
+        {
+            if (raw.Segments is null || raw.Segments.Count == 0) continue;
+            var normalized = NormalizeTimerPreset(raw, Store.TimerPresets.Count, regenerateIds: true);
+            normalized.SortOrder = Store.TimerPresets.Count;
+            Store.TimerPresets.Add(normalized);
+            imported++;
+        }
+
+        if (imported == 0)
+        {
+            throw new InvalidDataException("计时方案至少需要包含 1 个有效板块。");
+        }
+
+        Store.DefaultTimerPresetsSeeded = true;
+        Save();
+        return imported;
+    }
 }

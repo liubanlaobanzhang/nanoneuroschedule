@@ -5,8 +5,8 @@ namespace NanoNeuroSchedule.Services;
 /// <summary>
 /// Parses custom nanoneuro:// URIs into structured navigation/action commands.
 /// Supported examples:
-/// - nanoneuro://tasks?folder=学习与研究
-/// - nanoneuro://task/new?title=写周报&amp;folder=项目开发&amp;planned=2026-12-01&amp;ddl=2026-12-03T18:00
+/// - nanoneuro://tasks?folder=学习与研究 (or tag=GE1)
+/// - nanoneuro://task/new?title=写周报&amp;folder=项目开发&amp;tag=GE1&amp;planned=2026-12-01&amp;ddl=2026-12-03T18:00&amp;important=true&amp;steps=第一步%0A第二步
 /// - nanoneuro://task/complete?id=&lt;guid&gt;
 /// - nanoneuro://schedule?date=2026-12-01
 /// - nanoneuro://focus?taskId=&lt;guid&gt;&amp;minutes=25&amp;fullscreen=true&amp;topmost=false&amp;autostart=true

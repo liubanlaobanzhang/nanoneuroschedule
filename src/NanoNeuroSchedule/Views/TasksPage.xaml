@@ -102,7 +102,7 @@
                     Style="{StaticResource SectionLabelStyle}"
                     Margin="10,8,0,0" />
 
-                <ScrollViewer Grid.Row="3">
+                <ScrollViewer Grid.Row="3" Padding="0,0,10,0">
                     <StackPanel x:Name="FolderListPanel" Spacing="2" />
                 </ScrollViewer>
 
@@ -189,32 +189,18 @@
 
             <!-- Scrollable Task List + Gradient Gaussian Blur Quick-Add Overlay -->
             <Grid Grid.Row="1">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="TaskListPanel" Spacing="6" Padding="0,0,4,124" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
+                    <StackPanel x:Name="TaskListPanel" Spacing="6" Padding="0,0,0,124" />
                 </ScrollViewer>
 
                 <Grid VerticalAlignment="Bottom" Margin="-16,0,-16,0">
-                    <!-- Progressive Gaussian Blur Backdrop -->
-                    <Grid IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=QuickAddBar}">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="16" />
-                            <RowDefinition Height="16" />
-                            <RowDefinition Height="20" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <Border Grid.Row="0" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
-                        <Border Grid.Row="1" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
-                        <Border Grid.Row="2" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
-                        <Border Grid.Row="3" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Opacity="0" />
-                    </Grid>
-
                     <!-- Bottom Quick-Add Bar -->
                     <Border
                         x:Name="QuickAddBar"
-                        Margin="16,32,16,24"
-                        CornerRadius="12"
-                        Padding="12,8"
-                        Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                        Margin="8,32,8,24"
+                        CornerRadius="14"
+                        Padding="14,9"
+                        Background="{ThemeResource MicaDockBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         Translation="0,0,16">
@@ -340,6 +326,37 @@
                                             </StackPanel>
                                             <CalendarDatePicker x:Name="QuickPlannedDatePicker" PlaceholderText="日期" HorizontalAlignment="Stretch" />
                                             <Button Style="{StaticResource AccentButtonStyle}" Content="确定" HorizontalAlignment="Stretch" Click="QuickPlannedApply_Click" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+
+                            <Button x:Name="QuickEstimateButton" Style="{StaticResource ChipButtonStyle}">
+                                <Button.Content>
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <FontIcon x:Name="QuickEstimateIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE916;" FontSize="12" />
+                                        <TextBlock x:Name="QuickEstimateLabel" Text="预期用时" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button.Content>
+                                <Button.Flyout>
+                                    <Flyout x:Name="QuickEstimateFlyout">
+                                        <StackPanel Spacing="10" MinWidth="260">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button Style="{StaticResource ChipButtonStyle}" Content="15分" Tag="15" Click="QuickEstimatePreset_Click" />
+                                                <Button Style="{StaticResource ChipButtonStyle}" Content="30分" Tag="30" Click="QuickEstimatePreset_Click" />
+                                                <Button Style="{StaticResource ChipButtonStyle}" Content="45分" Tag="45" Click="QuickEstimatePreset_Click" />
+                                                <Button Style="{StaticResource ChipButtonStyle}" Content="1小时" Tag="60" Click="QuickEstimatePreset_Click" />
+                                                <Button Style="{StaticResource ChipButtonStyle}" Content="2小时" Tag="120" Click="QuickEstimatePreset_Click" />
+                                                <Button Style="{StaticResource ChipButtonStyle}" Content="清除" Click="QuickEstimateClear_Click" />
+                                            </StackPanel>
+                                            <NumberBox
+                                                x:Name="QuickEstimateMinutesBox"
+                                                PlaceholderText="自定义分钟"
+                                                Minimum="1"
+                                                Maximum="1440"
+                                                SpinButtonPlacementMode="Inline"
+                                                HorizontalAlignment="Stretch" />
+                                            <Button Style="{StaticResource AccentButtonStyle}" Content="确定" HorizontalAlignment="Stretch" Click="QuickEstimateApply_Click" />
                                         </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>

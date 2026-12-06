@@ -20,7 +20,11 @@ public sealed partial class TaskDetailDrawer : UserControl
     public TaskDetailDrawer()
     {
         InitializeComponent();
-        Loaded += (_, _) => App.CurrentApp.DataService.DataChanged += OnDataChanged;
+        Loaded += (_, _) =>
+        {
+            App.CurrentApp.DataService.DataChanged += OnDataChanged;
+            MotionHelper.AttachButtonPressFeedbackToTree(this);
+        };
         Unloaded += (_, _) => App.CurrentApp.DataService.DataChanged -= OnDataChanged;
     }
 
@@ -105,6 +109,32 @@ public sealed partial class TaskDetailDrawer : UserControl
             DetailDdlDatePicker.Date = task.Deadline;
             DetailDdlTimePicker.Time = task.Deadline?.LocalDateTime.TimeOfDay ?? new TimeSpan(23, 59, 0);
             DetailDdlTimePicker.Visibility = task.Deadline.HasValue ? Visibility.Visible : Visibility.Collapsed;
+
+            if (DetailEstimateBox.FocusState == FocusState.Unfocused)
+            {
+                DetailEstimateBox.Value = task.EstimatedDurationMinutes ?? double.NaN;
+            }
+            if (task.FocusedSeconds > 0 || task.EstimatedDurationMinutes.HasValue)
+            {
+                var actual = Ui.FormatFocusedSeconds(task.FocusedSeconds);
+                if (task.EstimatedDurationMinutes is int estMins)
+                {
+                    var expected = Ui.FormatDurationMinutes(estMins);
+                    DetailFocusProgressText.Text = task.IsFocusOvertime
+                        ? $"已专注 {actual} / 预期 {expected}（已超 25%）"
+                        : $"已专注 {actual} / 预期 {expected}";
+                }
+                else
+                {
+                    DetailFocusProgressText.Text = $"已累计专注 {actual}";
+                }
+                DetailFocusProgressText.Style = Ui.S(task.IsFocusOvertime ? "MetaDangerTextStyle" : "MetaTextStyle");
+                DetailFocusProgressText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                DetailFocusProgressText.Visibility = Visibility.Collapsed;
+            }
 
             if (DetailNotesBox.FocusState == FocusState.Unfocused)
             {
@@ -274,6 +304,32 @@ public sealed partial class TaskDetailDrawer : UserControl
         var task = data.GetTaskById(_taskId.Value);
         if (task is null) return;
         task.Deadline = null;
+        data.UpdateTask(task);
+    }
+
+    private void DetailEstimateBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_suppressEvents || !_taskId.HasValue) return;
+        var data = App.CurrentApp.DataService;
+        var task = data.GetTaskById(_taskId.Value);
+        if (task is null) return;
+
+        int? nextEstimate = !double.IsNaN(args.NewValue) && args.NewValue >= 1
+            ? Math.Clamp((int)Math.Round(args.NewValue), 1, 10080)
+            : null;
+        if (task.EstimatedDurationMinutes == nextEstimate) return;
+
+        task.EstimatedDurationMinutes = nextEstimate;
+        data.UpdateTask(task);
+    }
+
+    private void DetailClearEstimate_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_taskId.HasValue) return;
+        var data = App.CurrentApp.DataService;
+        var task = data.GetTaskById(_taskId.Value);
+        if (task is null || !task.EstimatedDurationMinutes.HasValue) return;
+        task.EstimatedDurationMinutes = null;
         data.UpdateTask(task);
     }
 

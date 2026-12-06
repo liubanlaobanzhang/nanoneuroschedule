@@ -14,6 +14,11 @@ public sealed class FocusSettings
     public int CompletedPomodorosToday { get; set; }
 
     // Persisted focus session state across restarts
+    public string ActiveTimerMode { get; set; } = "Pomodoro"; // Pomodoro | CustomPlan
+    public Guid? SelectedTimerPresetId { get; set; }
+    public int SavedPlanSegmentIndex { get; set; }
+    public bool HasSavedPlanSessionStarted { get; set; }
+    public bool PreferTotalRemainingDisplay { get; set; }
     public string SavedPhase { get; set; } = "Work"; // Work | ShortBreak | LongBreak
     public int SavedTotalSeconds { get; set; }
     public int SavedRemainingSeconds { get; set; }
@@ -29,4 +34,5 @@ public sealed class FocusSettings
     public string? PasskeyUserIdBase64 { get; set; }
     public string? PasskeyCredentialIdBase64 { get; set; }
     public DateTimeOffset? PasskeyRegisteredAt { get; set; }
+    public DateTimeOffset FocusConfigUpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }

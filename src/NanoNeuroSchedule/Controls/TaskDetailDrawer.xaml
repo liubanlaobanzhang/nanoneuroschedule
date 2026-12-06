@@ -261,6 +261,43 @@
                                     HorizontalAlignment="Stretch"
                                     TimeChanged="DetailDdlTimePicker_TimeChanged" />
                             </StackPanel>
+
+                            <Border Style="{StaticResource DividerStyle}" />
+
+                            <!-- Expected Duration + Focus Progress -->
+                            <StackPanel Padding="12,10" Spacing="6">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE916;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="预期" Width="34" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                    <NumberBox
+                                        x:Name="DetailEstimateBox"
+                                        Grid.Column="2"
+                                        PlaceholderText="分钟"
+                                        Minimum="1"
+                                        Maximum="10080"
+                                        SpinButtonPlacementMode="Compact"
+                                        HorizontalAlignment="Stretch"
+                                        ValueChanged="DetailEstimateBox_ValueChanged" />
+                                    <Button
+                                        Grid.Column="3"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Click="DetailClearEstimate_Click"
+                                        ToolTipService.ToolTip="清除">
+                                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
+                                    </Button>
+                                </Grid>
+                                <TextBlock
+                                    x:Name="DetailFocusProgressText"
+                                    Margin="64,0,0,0"
+                                    Style="{StaticResource MetaTextStyle}"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 

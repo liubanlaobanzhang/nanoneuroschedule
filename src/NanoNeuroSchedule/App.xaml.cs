@@ -15,10 +15,12 @@ public partial class App : Application
     public SecurityAuthService SecurityAuthService { get; private set; } = null!;
     public FocusTimerService FocusTimerService { get; private set; } = null!;
     public TrayIconService TrayIconService { get; private set; } = null!;
+    public WorkCenterSyncService SyncService { get; private set; } = null!;
 
     public MainWindow? MainWindow { get; private set; }
     private MiniTimerWindow? _miniTimerWindow;
     private TrayMenuWindow? _trayMenuWindow;
+    private BreakEndPromptWindow? _breakEndPromptWindow;
     private DispatcherQueue? _uiDispatcher;
     private bool _isExiting;
     private string _lastTrayTooltip = string.Empty;
@@ -44,12 +46,25 @@ public partial class App : Application
         SecurityAuthService = new SecurityAuthService(DataService);
         FocusTimerService = new FocusTimerService(DataService, _uiDispatcher);
         TrayIconService = new TrayIconService();
+        SyncService = new WorkCenterSyncService(DataService, FocusTimerService, SecurityAuthService, _uiDispatcher);
 
         WireTrayEvents();
         FocusTimerService.StateChanged += OnFocusTimerStateChanged;
+        FocusTimerService.BreakEndedForcedFocusPromptRequested += (_, _) => _uiDispatcher?.TryEnqueue(ShowBreakEndPromptWindow);
 
         MainWindow = new MainWindow();
         MainWindow.Activate();
+        SyncService.RemoteNotification += (_, info) =>
+        {
+            _uiDispatcher?.TryEnqueue(() =>
+            {
+                MainWindow?.ShowBanner(
+                    info.Title,
+                    info.Message,
+                    info.IsError ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+            });
+        };
+        SyncService.StartIfEnabled();
         _lastTrayTooltip = BuildTrayTooltip();
         TrayIconService.Show(_lastTrayTooltip);
 
@@ -117,23 +132,29 @@ public partial class App : Application
         bool isPausedMidSession = !timer.IsRunning &&
                                   timer.Remaining < timer.TotalDuration &&
                                   timer.Remaining > TimeSpan.Zero;
-        string phaseLabel = timer.Phase switch
-        {
-            PomodoroPhase.Work => timer.IsRunning ? "专注中" : "已暂停",
-            PomodoroPhase.ShortBreak => timer.IsRunning ? "短休息" : "短休息 · 暂停",
-            PomodoroPhase.LongBreak => timer.IsRunning ? "长休息" : "长休息 · 暂停",
-            _ => "专注"
-        };
-        string summary = $"{timer.FormattedRemaining} · {phaseLabel}";
+        bool isWorkPhase = !timer.IsCurrentSegmentBreak;
+        string phaseLabel = timer.Mode == Models.TimerMode.CustomPlan
+            ? timer.CurrentPlanSubtitle
+            : timer.Phase switch
+            {
+                PomodoroPhase.Work => timer.IsRunning ? "专注中" : "已暂停",
+                PomodoroPhase.ShortBreak => timer.IsRunning ? "短休息" : "短休息 · 暂停",
+                PomodoroPhase.LongBreak => timer.IsRunning ? "长休息" : "长休息 · 暂停",
+                _ => "专注"
+            };
+        string summary = $"{timer.FormattedPrimaryCountdown} · {phaseLabel}";
+        string? taskTitle = timer.Mode == Models.TimerMode.CustomPlan
+            ? timer.ActivePreset?.Name
+            : timer.CurrentFocusTask?.Title;
 
         _trayMenuWindow.ShowAt(
             cursorPhysX,
             cursorPhysY,
             isFocusing: timer.IsRunning,
             isPausedMidSession: isPausedMidSession,
-            isWorkPhase: timer.Phase == PomodoroPhase.Work,
+            isWorkPhase: isWorkPhase,
             statusSummary: summary,
-            taskTitle: timer.CurrentFocusTask?.Title,
+            taskTitle: taskTitle,
             isMiniVisible: IsMiniTimerVisible);
     }
 
@@ -157,6 +178,10 @@ public partial class App : Application
             return "NanoNeuro WorkBench";
         }
 
+        if (FocusTimerService.Mode == Models.TimerMode.CustomPlan)
+        {
+            return $"{FocusTimerService.FormattedPrimaryCountdown} ({FocusTimerService.CurrentPlanSubtitle})";
+        }
         var taskTitle = FocusTimerService.CurrentFocusTask?.Title ?? "未指定任务";
         return $"{FocusTimerService.FormattedRemaining} (专注中) {taskTitle}";
     }
@@ -165,12 +190,54 @@ public partial class App : Application
     {
         _miniTimerWindow?.ApplyTheme(DataService.Store.AppTheme);
         _trayMenuWindow?.ApplyTheme(DataService.Store.AppTheme);
+        _breakEndPromptWindow?.ApplyTheme(DataService.Store.AppTheme);
     }
 
     public void SyncMiniTimerFont()
     {
         _miniTimerWindow?.ApplyFont(DataService.Store.CustomFontFamily);
         _trayMenuWindow?.ApplyFont(DataService.Store.CustomFontFamily);
+        _breakEndPromptWindow?.ApplyFont(DataService.Store.CustomFontFamily);
+    }
+
+    private void ShowBreakEndPromptWindow()
+    {
+        if (_isExiting) return;
+        try { _breakEndPromptWindow?.Close(); } catch { }
+
+        var prompt = new BreakEndPromptWindow(FocusTimerService.CurrentFocusTask?.Title);
+        _breakEndPromptWindow = prompt;
+        prompt.Cancelled += (_, _) =>
+        {
+            _uiDispatcher?.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(_breakEndPromptWindow, prompt))
+                {
+                    _breakEndPromptWindow = null;
+                }
+                FocusTimerService.CancelBreakEndForcedFocus();
+            });
+        };
+        prompt.Confirmed += (_, _) =>
+        {
+            _uiDispatcher?.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(_breakEndPromptWindow, prompt))
+                {
+                    _breakEndPromptWindow = null;
+                }
+                RestoreFromTray();
+                FocusTimerService.ConfirmBreakEndForcedFocus();
+            });
+        };
+        prompt.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_breakEndPromptWindow, prompt))
+            {
+                _breakEndPromptWindow = null;
+            }
+        };
+        prompt.Activate();
     }
 
     public void MinimizeToTray()
@@ -240,6 +307,8 @@ public partial class App : Application
 
         _trayMenuWindow?.Close();
         _miniTimerWindow?.Close();
+        _breakEndPromptWindow?.Close();
+        SyncService.Dispose();
         TrayIconService.Dispose();
         SoundService.Dispose();
         MainWindow?.ForceClose();
