@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="NanoNeuroSchedule.Controls.PinCodeInput"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid
+        Width="292"
+        Height="48"
+        HorizontalAlignment="Center"
+        Tapped="RootGrid_Tapped">
+        <StackPanel
+            x:Name="CellsPanel"
+            Orientation="Horizontal"
+            Spacing="8"
+            IsHitTestVisible="False">
+            <StackPanel.RenderTransform>
+                <TranslateTransform x:Name="PinShakeTransform" />
+            </StackPanel.RenderTransform>
+            <Border x:Name="Cell0" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
+                <TextBlock x:Name="Glyph0" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            </Border>
+            <Border x:Name="Cell1" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
+                <TextBlock x:Name="Glyph1" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            </Border>
+            <Border x:Name="Cell2" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
+                <TextBlock x:Name="Glyph2" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            </Border>
+            <Border x:Name="Cell3" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
+                <TextBlock x:Name="Glyph3" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            </Border>
+            <Border x:Name="Cell4" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
+                <TextBlock x:Name="Glyph4" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            </Border>
+            <Border x:Name="Cell5" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
+                <TextBlock x:Name="Glyph5" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            </Border>
+        </StackPanel>
+
+        <TextBox
+            x:Name="HiddenPinBox"
+            Width="292"
+            Height="48"
+            MaxLength="6"
+            InputScope="NumericPin"
+            Opacity="0.01"
+            BorderThickness="0"
+            Background="Transparent"
+            GotFocus="HiddenPinBox_FocusChanged"
+            LostFocus="HiddenPinBox_FocusChanged"
+            TextChanged="HiddenPinBox_TextChanged"
+            KeyDown="HiddenPinBox_KeyDown" />
+    </Grid>
+</UserControl>

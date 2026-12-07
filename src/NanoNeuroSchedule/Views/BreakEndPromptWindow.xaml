@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="NanoNeuroSchedule.Views.BreakEndPromptWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="休息时间结束">
+
+    <Grid
+        x:Name="PromptRootGrid"
+        Background="Transparent"
+        Padding="18,16,18,16"
+        RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border
+                Grid.Column="0"
+                Width="28"
+                Height="28"
+                CornerRadius="14"
+                Background="{ThemeResource FocusSubtleBrush}"
+                VerticalAlignment="Center">
+                <FontIcon Style="{StaticResource IconFocusStyle}" Glyph="&#xE916;" FontSize="14" />
+            </Border>
+            <TextBlock
+                Grid.Column="1"
+                Text="休息时间结束"
+                Style="{ThemeResource BodyStrongTextBlockStyle}"
+                FontSize="15"
+                VerticalAlignment="Center" />
+            <Border
+                Grid.Column="2"
+                CornerRadius="10"
+                Padding="8,3"
+                Background="{ThemeResource FocusSubtleBrush}"
+                VerticalAlignment="Center">
+                <TextBlock
+                    x:Name="CountdownBadgeText"
+                    Text="5s"
+                    Style="{StaticResource TitleTimerFocusTextStyle}"
+                    FontSize="12" />
+            </Border>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Spacing="4">
+            <TextBlock
+                x:Name="PromptMessageText"
+                Text="5 秒后将自动进入强制专注模式"
+                Style="{ThemeResource BodyTextBlockStyle}"
+                TextWrapping="Wrap" />
+            <TextBlock
+                x:Name="PromptTaskText"
+                Text=""
+                Style="{StaticResource MetaTextStyle}"
+                TextTrimming="CharacterEllipsis"
+                Visibility="Collapsed" />
+        </StackPanel>
+
+        <ProgressBar
+            x:Name="CountdownProgressBar"
+            Grid.Row="2"
+            Minimum="0"
+            Maximum="100"
+            Value="100"
+            Foreground="{ThemeResource FocusBrush}" />
+
+        <Grid Grid.Row="3" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button
+                x:Name="CancelButton"
+                Grid.Column="0"
+                HorizontalAlignment="Stretch"
+                Content="取消"
+                Click="CancelButton_Click" />
+            <Button
+                x:Name="FocusNowButton"
+                Grid.Column="1"
+                Style="{StaticResource FocusActionButtonStyle}"
+                HorizontalAlignment="Stretch"
+                Content="立即专注"
+                Click="FocusNowButton_Click" />
+        </Grid>
+    </Grid>
+</Window>

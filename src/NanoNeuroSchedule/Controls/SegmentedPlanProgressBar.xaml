@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="NanoNeuroSchedule.Controls.SegmentedPlanProgressBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Spacing="8">
+        <Grid x:Name="SegmentsBarGrid" ColumnSpacing="3" Background="Transparent" />
+        <StackPanel
+            x:Name="LegendPanel"
+            Orientation="Horizontal"
+            Spacing="10"
+            HorizontalAlignment="Center"
+            Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

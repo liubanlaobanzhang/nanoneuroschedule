@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="NanoNeuroSchedule.Views.TrayMenuWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="NanoNeuro WorkBench Tray Menu">
+
+    <Grid
+        x:Name="MenuRootGrid"
+        Background="Transparent"
+        KeyDown="MenuRootGrid_KeyDown">
+        <Border
+            x:Name="MenuCardBorder"
+            Width="220"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+            Padding="4"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="MenuSlideTransform" />
+            </Border.RenderTransform>
+            <StackPanel Spacing="2">
+                <!-- Optional Focus Status Header (visible when timer is active or paused mid-session) -->
+                <StackPanel x:Name="FocusStatusHeader" Visibility="Collapsed" Spacing="2">
+                    <StackPanel Padding="10,6,10,6" Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border
+                                x:Name="FocusPhaseDot"
+                                Style="{StaticResource PomodoroDotFilledStyle}"
+                                Width="7"
+                                Height="7"
+                                CornerRadius="3.5"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                x:Name="FocusStatusSummaryText"
+                                Text=""
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock
+                            x:Name="FocusStatusTaskText"
+                            Text=""
+                            Style="{StaticResource MetaTextStyle}"
+                            FontSize="11.5"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Style="{StaticResource DividerStyle}" Margin="8,2" />
+                </StackPanel>
+
+                <Button
+                    Style="{StaticResource GhostButtonStyle}"
+                    Padding="10,7"
+                    CornerRadius="4"
+                    Click="RestoreButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="14" />
+                        <TextBlock Text="显示主窗口" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <Border Style="{StaticResource DividerStyle}" Margin="8,3" />
+
+                <Button
+                    Style="{StaticResource GhostButtonStyle}"
+                    Padding="10,7"
+                    CornerRadius="4"
+                    Click="ToggleFocusButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <FontIcon x:Name="ToggleFocusIcon" Style="{StaticResource IconFocusStyle}" Glyph="&#xE768;" FontSize="14" />
+                        <TextBlock x:Name="ToggleFocusText" Text="开启专注模式" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <Button
+                    Style="{StaticResource GhostButtonStyle}"
+                    Padding="10,7"
+                    CornerRadius="4"
+                    Click="ToggleMiniButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE718;" FontSize="14" />
+                        <TextBlock x:Name="ToggleMiniText" Text="开启专注悬浮窗" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <Border Style="{StaticResource DividerStyle}" Margin="8,3" />
+
+                <Button
+                    Style="{StaticResource DangerGhostButtonStyle}"
+                    Padding="10,7"
+                    CornerRadius="4"
+                    Click="ExitButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE7E8;" FontSize="14" />
+                        <TextBlock Text="退出程序" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
