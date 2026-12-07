@@ -9,14 +9,18 @@
     <Grid
         x:Name="MiniRootGrid"
         Background="Transparent"
-        Padding="12,10,10,10"
+        Padding="14,10,12,10"
+        PointerEntered="MiniRootGrid_PointerEntered"
+        PointerExited="MiniRootGrid_PointerExited"
+        GotFocus="MiniRootGrid_GotFocus"
+        LostFocus="MiniRootGrid_LostFocus"
         PointerPressed="MiniRootGrid_PointerPressed"
         PointerMoved="MiniRootGrid_PointerMoved"
         PointerReleased="MiniRootGrid_PointerReleased"
         PointerCaptureLost="MiniRootGrid_PointerCaptureLost">
 
         <!-- Pomodoro Mini Layout -->
-        <Grid x:Name="PomodoroMiniGrid" ColumnSpacing="10">
+        <Grid x:Name="PomodoroMiniGrid" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -26,51 +30,35 @@
             <ProgressRing
                 x:Name="MiniProgressRing"
                 Grid.Column="0"
-                Width="34"
-                Height="34"
+                Width="36"
+                Height="36"
                 Style="{StaticResource FocusProgressRingStyle}"
                 Value="0"
                 VerticalAlignment="Center" />
 
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                <Grid ColumnSpacing="8" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="68" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock
                         x:Name="MiniTimeText"
-                        Grid.Column="0"
                         Text="25:00"
                         Typography.NumeralAlignment="Tabular"
-                        HorizontalAlignment="Left"
                         VerticalAlignment="Center"
                         FontFamily="{StaticResource DisplayFontFamily}"
                         FontSize="22"
                         FontWeight="SemiBold"
                         LineHeight="26" />
-                    <Border
-                        x:Name="MiniPhaseBadge"
-                        Grid.Column="1"
-                        CornerRadius="6"
-                        Padding="6,2"
-                        VerticalAlignment="Center"
-                        Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1">
-                        <TextBlock
-                            x:Name="MiniPhaseText"
-                            Text="专注中"
-                            Style="{StaticResource MetaTextStyle}"
-                            FontSize="11"
-                            VerticalAlignment="Center" />
-                    </Border>
-                </Grid>
+                    <TextBlock
+                        x:Name="MiniPhaseText"
+                        Text="专注中"
+                        Style="{StaticResource MetaTextStyle}"
+                        FontSize="12"
+                        VerticalAlignment="Center" />
+                </StackPanel>
                 <TextBlock
                     x:Name="MiniTaskTitleText"
                     Text="未指定专注项目"
                     Style="{StaticResource MetaTextStyle}"
-                    FontSize="11.5"
+                    FontSize="12"
                     LineHeight="17"
                     TextTrimming="CharacterEllipsis" />
             </StackPanel>
@@ -90,6 +78,7 @@
                     Style="{StaticResource IconButtonStyle}"
                     Width="28"
                     Height="28"
+                    Opacity="0"
                     Click="MiniRestoreButton_Click"
                     ToolTipService.ToolTip="回到主窗口">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="13" />
@@ -99,6 +88,7 @@
                     Style="{StaticResource IconButtonStyle}"
                     Width="28"
                     Height="28"
+                    Opacity="0"
                     Click="MiniCloseButton_Click"
                     ToolTipService.ToolTip="关闭小窗">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="11" />
@@ -106,7 +96,7 @@
             </StackPanel>
         </Grid>
 
-        <!-- Custom Plan Mini Layout (Segmented Horizontal Progress Bar) -->
+        <!-- Custom Plan Mini Layout -->
         <StackPanel x:Name="CustomPlanMiniGrid" Spacing="8" Visibility="Collapsed" VerticalAlignment="Center">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -126,9 +116,9 @@
                             Text="25:00"
                             Typography.NumeralAlignment="Tabular"
                             FontFamily="{StaticResource DisplayFontFamily}"
-                            FontSize="21"
+                            FontSize="22"
                             FontWeight="SemiBold"
-                            LineHeight="25" />
+                            LineHeight="26" />
                     </Button>
                     <TextBlock
                         x:Name="MiniPlanSegmentText"
@@ -150,17 +140,21 @@
                         <FontIcon x:Name="MiniPlanStartPauseIcon" Style="{StaticResource IconAccentStyle}" Glyph="&#xE768;" FontSize="13" />
                     </Button>
                     <Button
+                        x:Name="MiniPlanRestoreButton"
                         Style="{StaticResource IconButtonStyle}"
                         Width="28"
                         Height="28"
+                        Opacity="0"
                         Click="MiniRestoreButton_Click"
                         ToolTipService.ToolTip="回到主窗口">
                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="13" />
                     </Button>
                     <Button
+                        x:Name="MiniPlanCloseButton"
                         Style="{StaticResource IconButtonStyle}"
                         Width="28"
                         Height="28"
+                        Opacity="0"
                         Click="MiniCloseButton_Click"
                         ToolTipService.ToolTip="关闭小窗">
                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="11" />
@@ -171,7 +165,7 @@
             <controls:SegmentedPlanProgressBar
                 x:Name="MiniPlanProgressBar"
                 ShowLegend="False"
-                BarHeight="8" />
+                BarHeight="6" />
         </StackPanel>
     </Grid>
 </Window>

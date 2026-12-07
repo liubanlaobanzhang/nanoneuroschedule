@@ -100,7 +100,7 @@ public sealed partial class BreakEndPromptWindow : Window
         var secsLeft = Math.Max(1, (int)Math.Ceiling(remainingMs / 1000.0));
         CountdownProgressBar.Value = progress;
         CountdownBadgeText.Text = $"{secsLeft}s";
-        PromptMessageText.Text = $"{secsLeft} 秒后将自动进入强制专注模式";
+        PromptMessageText.Text = $"{secsLeft} 秒后自动进入强制专注模式";
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)

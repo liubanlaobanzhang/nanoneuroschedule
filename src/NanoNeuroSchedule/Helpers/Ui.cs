@@ -43,24 +43,55 @@ public static class Ui
 
     public static readonly Color[] FolderPalette =
     [
-        Color.FromArgb(255, 0x5B, 0x5B, 0xD6), // 0 Indigo
-        Color.FromArgb(255, 0x12, 0xA5, 0x94), // 1 Teal
-        Color.FromArgb(255, 0xE5, 0x48, 0x4D), // 2 Coral
-        Color.FromArgb(255, 0xE3, 0x9A, 0x0B), // 3 Amber
-        Color.FromArgb(255, 0x8E, 0x4E, 0xC6), // 4 Violet
-        Color.FromArgb(255, 0x00, 0x90, 0xFF), // 5 Sky
-        Color.FromArgb(255, 0x30, 0xA4, 0x6C), // 6 Green
-        Color.FromArgb(255, 0xD6, 0x40, 0x9F), // 7 Pink
+        Color.FromArgb(255, 0x3B, 0x82, 0xA6), // 0 Cerulean
+        Color.FromArgb(255, 0x4D, 0x8B, 0x74), // 1 Sage
+        Color.FromArgb(255, 0x60, 0x75, 0x8A), // 2 Slate
+        Color.FromArgb(255, 0xB0, 0x7D, 0x3B), // 3 Ochre
+        Color.FromArgb(255, 0xB8, 0x5F, 0x54), // 4 Terracotta
+        Color.FromArgb(255, 0x76, 0x6B, 0x9E), // 5 Wisteria
+        Color.FromArgb(255, 0x3A, 0x76, 0x68), // 6 Pine
+        Color.FromArgb(255, 0x3D, 0x7F, 0x8C), // 7 Steel Teal
     ];
 
     public static readonly string[] FolderPaletteNames =
     [
-        "靛蓝", "青碧", "珊瑚", "琥珀", "紫罗兰", "晴空", "森绿", "玫红"
+        "靛青", "鼠尾草", "石板", "赭石", "矿陶", "雾紫", "深松", "海蓝"
     ];
 
-    public static readonly Color UnassignedDotColor = Color.FromArgb(255, 0x8E, 0x8E, 0x98);
+    public static readonly Color UnassignedDotColor = Color.FromArgb(255, 0x7E, 0x91, 0xA3);
 
     public static Style S(string key) => (Style)Application.Current.Resources[key];
+
+    public static Brush? ThemeBrush(ElementTheme theme, string key)
+    {
+        var themeKey = theme == ElementTheme.Dark ? "Dark" : "Light";
+        if (TryFindThemeResource(Application.Current.Resources, themeKey, key, out var value) && value is Brush b)
+        {
+            return b;
+        }
+        return Application.Current.Resources.TryGetValue(key, out var fallback) ? fallback as Brush : null;
+    }
+
+    private static bool TryFindThemeResource(ResourceDictionary dict, string themeKey, string key, out object? value)
+    {
+        if (dict.ThemeDictionaries.TryGetValue(themeKey, out var tdObj) &&
+            tdObj is ResourceDictionary td &&
+            td.TryGetValue(key, out value))
+        {
+            return true;
+        }
+
+        for (int i = dict.MergedDictionaries.Count - 1; i >= 0; i--)
+        {
+            if (TryFindThemeResource(dict.MergedDictionaries[i], themeKey, key, out value))
+            {
+                return true;
+            }
+        }
+
+        value = null;
+        return false;
+    }
 
     public static Color FolderColor(FolderItem? folder)
     {
@@ -246,7 +277,7 @@ public static class Ui
         return true;
     }
 
-    public static Border Dot(Color color, double size = 10) => new()
+    public static Border Dot(Color color, double size = 6) => new()
     {
         Width = size,
         Height = size,

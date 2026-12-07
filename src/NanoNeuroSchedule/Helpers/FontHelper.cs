@@ -13,12 +13,12 @@ public sealed record FontOption(string DisplayName, string FamilyName)
 
 public static class FontHelper
 {
-    public const string DefaultUiFontSource = "Segoe UI Variable Text, Segoe UI";
-    public const string DefaultDisplayFontSource = "Segoe UI Variable Display, Segoe UI";
+    public const string DefaultUiFontSource = "ms-appx:///Assets/Fonts/#Inter, HarmonyOS Sans SC, MiSans, Microsoft YaHei UI";
+    public const string DefaultDisplayFontSource = "ms-appx:///Assets/Fonts/#Plus Jakarta Sans, HarmonyOS Sans SC, MiSans, Microsoft YaHei UI";
 
     private static readonly Dictionary<string, FontFamily> _fontFamilyCache = new(StringComparer.OrdinalIgnoreCase);
     private static List<string>? _cachedFonts;
-    private static bool _hasAppliedCustomFont;
+    private static bool _hasAppliedCustomFont = true;
 
     public static FontFamily CreateSafeFontFamily(string? fontSource, string fallbackSource = DefaultUiFontSource)
     {
@@ -110,7 +110,7 @@ public static class FontHelper
 
         if (string.IsNullOrEmpty(q))
         {
-            results.Add(new FontOption("默认字体 (Segoe UI Variable)", string.Empty));
+            results.Add(new FontOption("默认字体 (Inter / Plus Jakarta Sans)", string.Empty));
             foreach (var name in all)
             {
                 results.Add(new FontOption(name, name));
@@ -120,9 +120,10 @@ public static class FontHelper
 
         if ("默认字体".Contains(q, StringComparison.OrdinalIgnoreCase) ||
             "default".Contains(q, StringComparison.OrdinalIgnoreCase) ||
-            "segoe".Contains(q, StringComparison.OrdinalIgnoreCase))
+            "inter".Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            "jakarta".Contains(q, StringComparison.OrdinalIgnoreCase))
         {
-            results.Add(new FontOption("默认字体 (Segoe UI Variable)", string.Empty));
+            results.Add(new FontOption("默认字体 (Inter / Plus Jakarta Sans)", string.Empty));
         }
 
         var prefixMatches = all.Where(n => n.StartsWith(q, StringComparison.OrdinalIgnoreCase));
@@ -141,11 +142,6 @@ public static class FontHelper
     public static void ApplyCurrentFontTo(DependencyObject root)
     {
         var fontName = App.CurrentApp.DataService.Store.CustomFontFamily;
-        if (string.IsNullOrWhiteSpace(fontName) && !_hasAppliedCustomFont)
-        {
-            return;
-        }
-
         var uiFont = CreateSafeFontFamily(fontName, DefaultUiFontSource);
         var displayFont = CreateSafeFontFamily(fontName, DefaultDisplayFontSource);
         if (root is Control ctrl)
@@ -156,7 +152,7 @@ public static class FontHelper
                 ctrl.FontFamily = uiFont;
             }
         }
-        ApplyFontToTree(root, uiFont, displayFont, !string.IsNullOrWhiteSpace(fontName));
+        ApplyFontToTree(root, uiFont, displayFont, true);
     }
 
     public static void ApplyFontToTree(DependencyObject root, FontFamily uiFont, FontFamily displayFont, bool isCustomFont = true)
@@ -197,11 +193,12 @@ public static class FontHelper
             var currentSrc = tb.FontFamily?.Source ?? string.Empty;
             if (!IsMonoOrIconFont(currentSrc))
             {
-                var targetFont = tb.FontSize >= 24 ? displayFont : uiFont;
+                var targetFont = tb.FontSize >= 20 ? displayFont : uiFont;
                 if (!ReferenceEquals(tb.FontFamily, targetFont))
                 {
                     tb.FontFamily = targetFont;
                 }
+                Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(tb, FontNumeralAlignment.Tabular);
             }
         }
         else if (root is Control ctrl)

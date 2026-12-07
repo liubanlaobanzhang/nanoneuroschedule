@@ -6,41 +6,38 @@
     xmlns:controls="using:NanoNeuroSchedule.Controls">
 
     <ScrollViewer>
-        <Grid Padding="32,24,32,32" RowSpacing="20">
+        <Grid Padding="28,20,28,28" RowSpacing="18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Page Header -->
+            <!-- Page Header + Mode Segmented Track -->
             <Grid Grid.Row="0" ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="专注模式" Style="{StaticResource PageTitleStyle}" FontWeight="Bold" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="0" Text="专注模式" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center" />
 
                 <Border
                     Grid.Column="1"
-                    CornerRadius="18"
-                    Padding="4"
-                    VerticalAlignment="Center"
-                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    Style="{StaticResource SegmentedTrackStyle}"
+                    VerticalAlignment="Center">
                     <Grid x:Name="ModeSwitcherHost" SizeChanged="ModeSwitcherHost_SizeChanged">
                         <Border
                             x:Name="ModeSelectionPill"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Stretch"
-                            CornerRadius="14"
-                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            Style="{StaticResource SegmentedThumbStyle}"
                             IsHitTestVisible="False"
                             Visibility="Collapsed">
                             <Border.RenderTransform>
                                 <TranslateTransform x:Name="ModePillTransform" />
                             </Border.RenderTransform>
                         </Border>
-                        <StackPanel Orientation="Horizontal" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
                             <Button
                                 x:Name="ModePomodoroButton"
                                 Style="{StaticResource PhaseSegmentActiveButtonStyle}"
@@ -56,154 +53,154 @@
                 </Border>
             </Grid>
 
-            <!-- Two-Column Workspace -->
+            <!-- Two-Column Workspace: Flat Canvas Stage + Subtle Right Column -->
             <Grid Grid.Row="1" ColumnSpacing="20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.25*" />
                     <ColumnDefinition Width="1*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: Focus Stage -->
-                <Border Grid.Column="0" Style="{StaticResource CardStyle}" Padding="28,24">
+                <!-- Left: Calm Focus Stage -->
+                <Border Grid.Column="0" Style="{StaticResource CardStyle}" Padding="24,20">
                     <Grid>
-                        <StackPanel x:Name="PomodoroStagePanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="22">
-                        <!-- Segmented Phase Switcher -->
-                        <Border
-                            HorizontalAlignment="Center"
-                            CornerRadius="18"
-                            Padding="4"
-                            Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                            <Grid x:Name="PhaseSwitcherHost" SizeChanged="PhaseSwitcherHost_SizeChanged">
-                                <Border
-                                    x:Name="PhaseSelectionPill"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Stretch"
-                                    CornerRadius="14"
-                                    Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                    IsHitTestVisible="False"
-                                    Visibility="Collapsed">
-                                    <Border.RenderTransform>
-                                        <TranslateTransform x:Name="PhasePillTransform" />
-                                    </Border.RenderTransform>
-                                </Border>
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <Button
-                                        x:Name="PhaseWorkButton"
-                                        Style="{StaticResource PhaseSegmentActiveButtonStyle}"
-                                        Content="专注"
-                                        Click="PhaseWorkButton_Click" />
-                                    <Button
-                                        x:Name="PhaseShortBreakButton"
-                                        Style="{StaticResource PhaseSegmentButtonStyle}"
-                                        Content="短休息"
-                                        Click="PhaseShortBreakButton_Click" />
-                                    <Button
-                                        x:Name="PhaseLongBreakButton"
-                                        Style="{StaticResource PhaseSegmentButtonStyle}"
-                                        Content="长休息"
-                                        Click="PhaseLongBreakButton_Click" />
+                        <StackPanel x:Name="PomodoroStagePanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
+                            <!-- Segmented Phase Switcher -->
+                            <Border
+                                x:Name="PhaseSwitcherBorder"
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource SegmentedTrackStyle}">
+                                <Grid x:Name="PhaseSwitcherHost" SizeChanged="PhaseSwitcherHost_SizeChanged">
+                                    <Border
+                                        x:Name="PhaseSelectionPill"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch"
+                                        Style="{StaticResource SegmentedThumbStyle}"
+                                        IsHitTestVisible="False"
+                                        Visibility="Collapsed">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="PhasePillTransform" />
+                                        </Border.RenderTransform>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                        <Button
+                                            x:Name="PhaseWorkButton"
+                                            Style="{StaticResource PhaseSegmentActiveButtonStyle}"
+                                            Content="专注"
+                                            Click="PhaseWorkButton_Click" />
+                                        <Button
+                                            x:Name="PhaseShortBreakButton"
+                                            Style="{StaticResource PhaseSegmentButtonStyle}"
+                                            Content="短休息"
+                                            Click="PhaseShortBreakButton_Click" />
+                                        <Button
+                                            x:Name="PhaseLongBreakButton"
+                                            Style="{StaticResource PhaseSegmentButtonStyle}"
+                                            Content="长休息"
+                                            Click="PhaseLongBreakButton_Click" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- 256px Circular Progress Ring + 64px Tabular Countdown -->
+                            <Grid Width="256" Height="256" HorizontalAlignment="Center">
+                                <ProgressRing
+                                    x:Name="TimerProgressRing"
+                                    Width="256"
+                                    Height="256"
+                                    Style="{StaticResource FocusProgressRingStyle}"
+                                    Value="0" />
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                                    <TextBlock
+                                        x:Name="PhaseStatusText"
+                                        Text="专注"
+                                        Style="{StaticResource MetaTextStyle}"
+                                        HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="CountdownText"
+                                        Text="25:00"
+                                        FontFamily="{StaticResource DisplayFontFamily}"
+                                        FontSize="64"
+                                        FontWeight="SemiBold"
+                                        CharacterSpacing="-40"
+                                        Typography.NumeralAlignment="Tabular"
+                                        Foreground="{ThemeResource InkPrimaryBrush}"
+                                        TextLineBounds="Tight"
+                                        HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="TimerStateText"
+                                        Text="就绪"
+                                        Style="{StaticResource MetaTextStyle}"
+                                        HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Grid>
-                        </Border>
 
-                        <!-- Circular Progress Ring + Countdown -->
-                        <Grid Width="260" Height="260" HorizontalAlignment="Center">
-                            <ProgressRing
-                                x:Name="TimerProgressRing"
-                                Width="260"
-                                Height="260"
-                                Style="{StaticResource FocusProgressRingStyle}"
-                                Value="0" />
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+                            <!-- Today Pomodoro 6px Dots -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" VerticalAlignment="Center">
+                                <StackPanel x:Name="PomodoroDotsPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" />
                                 <TextBlock
-                                    x:Name="PhaseStatusText"
-                                    Text="专注"
-                                    Style="{StaticResource MetaTextStyle}"
-                                    FontSize="13"
-                                    CharacterSpacing="60"
-                                    HorizontalAlignment="Center" />
-                                <TextBlock
-                                    x:Name="CountdownText"
-                                    Text="25:00"
-                                    FontFamily="{StaticResource DisplayFontFamily}"
-                                    FontSize="54"
-                                    FontWeight="SemiBold"
-                                    TextLineBounds="Tight"
-                                    HorizontalAlignment="Center" />
-                                <TextBlock
-                                    x:Name="TimerStateText"
-                                    Text="就绪"
-                                    Style="{StaticResource MetaTextStyle}"
-                                    FontSize="13"
-                                    HorizontalAlignment="Center" />
+                                    x:Name="CompletedCountText"
+                                    Text="0"
+                                    Style="{StaticResource CountTextStyle}"
+                                    VerticalAlignment="Center" />
                             </StackPanel>
-                        </Grid>
 
-                        <!-- Today Pomodoro Dots -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" VerticalAlignment="Center">
-                            <StackPanel x:Name="PomodoroDotsPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" />
-                            <TextBlock
-                                x:Name="CompletedCountText"
-                                Text="0"
-                                Style="{StaticResource MetaTextStyle}"
-                                VerticalAlignment="Center" />
+                            <!-- Primary Controls -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="16" VerticalAlignment="Center">
+                                <Button
+                                    Style="{StaticResource RoundSubtleButtonStyle}"
+                                    Click="ResetButton_Click"
+                                    ToolTipService.ToolTip="重置">
+                                    <FontIcon x:Name="ResetIcon" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE72C;" FontSize="15" />
+                                </Button>
+
+                                <Button
+                                    x:Name="StartPauseButton"
+                                    Style="{StaticResource RoundAccentButtonStyle}"
+                                    Click="StartPauseButton_Click"
+                                    ToolTipService.ToolTip="开始">
+                                    <FontIcon
+                                        x:Name="StartPauseIcon"
+                                        Style="{StaticResource IconOnAccentStyle}"
+                                        Glyph="&#xE768;"
+                                        FontSize="20" />
+                                </Button>
+
+                                <Button
+                                    Style="{StaticResource RoundSubtleButtonStyle}"
+                                    Click="MinimizeToTrayButton_Click"
+                                    ToolTipService.ToolTip="缩至托盘">
+                                    <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE921;" FontSize="15" />
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Unified Duration Presets Track -->
+                            <Border x:Name="PresetsTrack" Style="{StaticResource SegmentedTrackStyle}" HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="Preset15Button" Style="{StaticResource ChipButtonStyle}" Background="Transparent" MinHeight="28" Content="15 分" Tag="15" Click="QuickPresetButton_Click" />
+                                    <Button x:Name="Preset25Button" Style="{StaticResource ChipButtonStyle}" Background="Transparent" MinHeight="28" Content="25 分" Tag="25" Click="QuickPresetButton_Click" />
+                                    <Button x:Name="Preset45Button" Style="{StaticResource ChipButtonStyle}" Background="Transparent" MinHeight="28" Content="45 分" Tag="45" Click="QuickPresetButton_Click" />
+                                    <Button x:Name="Preset60Button" Style="{StaticResource ChipButtonStyle}" Background="Transparent" MinHeight="28" Content="60 分" Tag="60" Click="QuickPresetButton_Click" />
+                                    <Button x:Name="CustomDurationButton" Style="{StaticResource QuietButtonStyle}" MinHeight="28" Padding="10,2" Content="自定义">
+                                        <Button.Flyout>
+                                            <Flyout x:Name="CustomDurationFlyout">
+                                                <StackPanel Spacing="12" Width="240">
+                                                    <NumberBox x:Name="WorkMinutesBox" Header="专注（分）" Minimum="1" Maximum="240" SpinButtonPlacementMode="Compact" />
+                                                    <NumberBox x:Name="ShortBreakMinutesBox" Header="短休息（分）" Minimum="1" Maximum="60" SpinButtonPlacementMode="Compact" />
+                                                    <NumberBox x:Name="LongBreakMinutesBox" Header="长休息（分）" Minimum="1" Maximum="90" SpinButtonPlacementMode="Compact" />
+                                                    <Button
+                                                        Style="{StaticResource PrimaryButtonStyle}"
+                                                        Content="应用"
+                                                        HorizontalAlignment="Stretch"
+                                                        Click="ApplyDurationsButton_Click" />
+                                                </StackPanel>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
-                        <!-- Primary Controls -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="16" VerticalAlignment="Center">
-                            <Button
-                                Style="{StaticResource RoundSubtleButtonStyle}"
-                                Click="ResetButton_Click"
-                                ToolTipService.ToolTip="重置">
-                                <FontIcon x:Name="ResetIcon" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE72C;" FontSize="16" />
-                            </Button>
-
-                            <Button
-                                x:Name="StartPauseButton"
-                                Style="{StaticResource RoundAccentButtonStyle}"
-                                Click="StartPauseButton_Click"
-                                ToolTipService.ToolTip="开始">
-                                <FontIcon
-                                    x:Name="StartPauseIcon"
-                                    Style="{StaticResource IconOnAccentStyle}"
-                                    Glyph="&#xE768;"
-                                    FontSize="22" />
-                            </Button>
-
-                            <Button
-                                Style="{StaticResource RoundSubtleButtonStyle}"
-                                Click="MinimizeToTrayButton_Click"
-                                ToolTipService.ToolTip="托盘">
-                                <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE921;" FontSize="16" />
-                            </Button>
-                        </StackPanel>
-
-                        <!-- Duration Preset Chips + Custom Flyout -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
-                            <Button x:Name="Preset15Button" Style="{StaticResource ChipButtonStyle}" Content="15 分" Tag="15" Click="QuickPresetButton_Click" />
-                            <Button x:Name="Preset25Button" Style="{StaticResource ChipButtonStyle}" Content="25 分" Tag="25" Click="QuickPresetButton_Click" />
-                            <Button x:Name="Preset45Button" Style="{StaticResource ChipButtonStyle}" Content="45 分" Tag="45" Click="QuickPresetButton_Click" />
-                            <Button x:Name="Preset60Button" Style="{StaticResource ChipButtonStyle}" Content="60 分" Tag="60" Click="QuickPresetButton_Click" />
-                            <Button x:Name="CustomDurationButton" Style="{StaticResource ChipButtonStyle}" Content="自定义">
-                                <Button.Flyout>
-                                    <Flyout x:Name="CustomDurationFlyout">
-                                        <StackPanel Spacing="12" Width="240">
-                                            <NumberBox x:Name="WorkMinutesBox" Header="专注（分）" Minimum="1" Maximum="240" SpinButtonPlacementMode="Compact" />
-                                            <NumberBox x:Name="ShortBreakMinutesBox" Header="短休息（分）" Minimum="1" Maximum="60" SpinButtonPlacementMode="Compact" />
-                                            <NumberBox x:Name="LongBreakMinutesBox" Header="长休息（分）" Minimum="1" Maximum="90" SpinButtonPlacementMode="Compact" />
-                                            <Button
-                                                Style="{StaticResource AccentButtonStyle}"
-                                                Content="应用"
-                                                HorizontalAlignment="Stretch"
-                                                Click="ApplyDurationsButton_Click" />
-                                        </StackPanel>
-                                    </Flyout>
-                                </Button.Flyout>
-                            </Button>
-                        </StackPanel>
-                    </StackPanel>
-
-                        <!-- Custom Plan Stage (Exam Pacing Horizontal Timeline) -->
+                        <!-- Custom Plan Stage -->
                         <StackPanel
                             x:Name="CustomPlanStagePanel"
                             HorizontalAlignment="Stretch"
@@ -213,8 +210,7 @@
                             <TextBlock
                                 x:Name="PlanTitleText"
                                 Text="标准考试（120 分钟）"
-                                Style="{ThemeResource SubtitleTextBlockStyle}"
-                                FontWeight="SemiBold"
+                                Style="{StaticResource SectionHeadingStyle}"
                                 HorizontalAlignment="Center"
                                 TextTrimming="CharacterEllipsis" />
 
@@ -224,7 +220,7 @@
                                     Style="{StaticResource GhostButtonStyle}"
                                     HorizontalAlignment="Center"
                                     Padding="14,6"
-                                    CornerRadius="12"
+                                    CornerRadius="10"
                                     Click="TogglePlanCountdownDisplay_Click"
                                     ToolTipService.ToolTip="点击切换：当前板块剩余 / 整场总剩余">
                                     <TextBlock
@@ -232,8 +228,10 @@
                                         Text="30:00"
                                         Typography.NumeralAlignment="Tabular"
                                         FontFamily="{StaticResource DisplayFontFamily}"
-                                        FontSize="58"
+                                        FontSize="64"
                                         FontWeight="SemiBold"
+                                        CharacterSpacing="-40"
+                                        Foreground="{ThemeResource InkPrimaryBrush}"
                                         TextLineBounds="Tight"
                                         HorizontalAlignment="Center" />
                                 </Button>
@@ -241,19 +239,18 @@
                                     x:Name="PlanSegmentSubtitleText"
                                     Text="1/4 选择题"
                                     Style="{StaticResource MetaTextStyle}"
-                                    FontSize="14"
                                     HorizontalAlignment="Center" />
                             </StackPanel>
 
                             <controls:SegmentedPlanProgressBar
                                 x:Name="FocusPlanProgressBar"
                                 ShowLegend="True"
-                                BarHeight="14"
+                                BarHeight="12"
                                 Margin="8,4"
                                 HorizontalAlignment="Stretch"
                                 ProgressScrubbed="FocusPlanProgressBar_ProgressScrubbed" />
 
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="14" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" VerticalAlignment="Center">
                                 <Button
                                     x:Name="PlanResetButton"
                                     Style="{StaticResource RoundDangerButtonStyle}"
@@ -264,7 +261,7 @@
                                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                         Foreground="White"
                                         Glyph="&#xE72C;"
-                                        FontSize="16" />
+                                        FontSize="15" />
                                 </Button>
 
                                 <Button
@@ -284,7 +281,7 @@
                                         x:Name="PlanStartPauseIcon"
                                         Style="{StaticResource IconOnAccentStyle}"
                                         Glyph="&#xE768;"
-                                        FontSize="22" />
+                                        FontSize="20" />
                                 </Button>
 
                                 <Button
@@ -298,19 +295,27 @@
                                 <Button
                                     Style="{StaticResource RoundSubtleButtonStyle}"
                                     Click="MinimizeToTrayButton_Click"
-                                    ToolTipService.ToolTip="托盘">
-                                    <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE921;" FontSize="16" />
+                                    ToolTipService.ToolTip="缩至托盘">
+                                    <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE921;" FontSize="15" />
                                 </Button>
                             </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- Right Column: Focus Task / Custom Plan Manager + Focus Aids -->
-                <StackPanel Grid.Column="1" Spacing="16">
-                    <!-- Custom Plan Presets Manager Card (visible in CustomPlan mode) -->
-                    <Border x:Name="PlanManagerCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-                        <StackPanel Spacing="12">
+                <!-- Right Column: Single Flat Subtle Pane with 1px Hairline Sections (Zero Nested Cards) -->
+                <Border
+                    x:Name="FocusAuxColumn"
+                    Grid.Column="1"
+                    Style="{StaticResource SubtlePaneStyle}"
+                    Padding="18,16"
+                    PointerEntered="FocusAux_PointerEntered"
+                    PointerExited="FocusAux_PointerExited"
+                    GotFocus="FocusAux_GotFocus"
+                    LostFocus="FocusAux_LostFocus">
+                    <StackPanel Spacing="14">
+                        <!-- Custom Plan Presets Manager Section (visible in CustomPlan mode) -->
+                        <StackPanel x:Name="PlanManagerCard" Spacing="12" Visibility="Collapsed">
                             <Grid ColumnSpacing="6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -319,46 +324,52 @@
                                 <TextBlock
                                     Grid.Column="0"
                                     Text="计时方案"
-                                    Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                    Style="{StaticResource SectionHeadingStyle}"
                                     VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                                     <Button
-                                        Style="{StaticResource ChipButtonStyle}"
+                                        Style="{StaticResource QuietButtonStyle}"
+                                        MinHeight="28"
+                                        Padding="8,2"
                                         Content="导入"
                                         Click="ImportPlansButton_Click"
                                         ToolTipService.ToolTip="导入 .json 方案预设" />
                                     <Button
-                                        Style="{StaticResource ChipButtonStyle}"
+                                        Style="{StaticResource QuietButtonStyle}"
+                                        MinHeight="28"
+                                        Padding="8,2"
                                         Content="导出"
                                         Click="ExportAllPlansButton_Click"
                                         ToolTipService.ToolTip="导出全部方案预设为 .json" />
                                     <Button
-                                        Style="{StaticResource ChipAccentButtonStyle}"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        MinHeight="28"
+                                        Height="28"
+                                        Padding="10,0"
+                                        FontSize="13"
                                         Content="+ 新建"
                                         Click="NewPlanButton_Click" />
                                 </StackPanel>
                             </Grid>
 
                             <ScrollViewer MaxHeight="310" Padding="0,0,4,0">
-                                <StackPanel x:Name="PlanPresetListPanel" Spacing="8" />
+                                <StackPanel x:Name="PlanPresetListPanel" Spacing="4" />
                             </ScrollViewer>
                         </StackPanel>
-                    </Border>
 
-                    <!-- Focus Task Card -->
-                    <Border x:Name="FocusTaskCard" Style="{StaticResource CardStyle}">
-                        <FlyoutBase.AttachedFlyout>
-                            <Flyout
-                                x:Name="FocusTaskPickerFlyout"
-                                Opened="FocusTaskPickerFlyout_Opened">
-                                <controls:FocusTaskPickerContent
-                                    x:Name="FocusTaskPicker"
-                                    TaskSelected="FocusTaskPicker_TaskSelected"
-                                    CloseRequested="FocusTaskPicker_CloseRequested" />
-                            </Flyout>
-                        </FlyoutBase.AttachedFlyout>
+                        <!-- Focus Task Section (visible in Pomodoro mode) -->
+                        <StackPanel x:Name="FocusTaskCard" Spacing="10">
+                            <FlyoutBase.AttachedFlyout>
+                                <Flyout
+                                    x:Name="FocusTaskPickerFlyout"
+                                    Opened="FocusTaskPickerFlyout_Opened">
+                                    <controls:FocusTaskPickerContent
+                                        x:Name="FocusTaskPicker"
+                                        TaskSelected="FocusTaskPicker_TaskSelected"
+                                        CloseRequested="FocusTaskPicker_CloseRequested" />
+                                </Flyout>
+                            </FlyoutBase.AttachedFlyout>
 
-                        <StackPanel Spacing="12">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -367,18 +378,20 @@
                                 <TextBlock
                                     Grid.Column="0"
                                     Text="专注任务"
-                                    Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                    Style="{StaticResource SectionHeadingStyle}"
                                     VerticalAlignment="Center" />
                                 <Button
                                     x:Name="SwitchFocusTaskButton"
                                     Grid.Column="1"
-                                    Style="{StaticResource ChipButtonStyle}"
-                                    Content="切换"
+                                    Style="{StaticResource QuietButtonStyle}"
+                                    MinHeight="28"
+                                    Padding="8,2"
+                                    Content="更换任务"
                                     Visibility="Collapsed"
                                     Click="OpenTaskPicker_Click" />
                             </Grid>
 
-                            <!-- Unbound task selector entry -->
+                            <!-- Unbound task selector -->
                             <Button
                                 x:Name="SelectFocusTaskButton"
                                 Style="{StaticResource GhostButtonStyle}"
@@ -400,10 +413,10 @@
                                             Grid.Column="0"
                                             Style="{StaticResource IconAccentStyle}"
                                             Glyph="&#xE721;"
-                                            FontSize="15"
+                                            FontSize="14"
                                             VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                            <TextBlock Text="选择专注任务" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock Text="选择专注任务" Style="{StaticResource BodyStrongStyle}" />
                                             <TextBlock
                                                 x:Name="SelectFocusTaskHintText"
                                                 Text="点击搜索并绑定"
@@ -419,7 +432,7 @@
                                 </Border>
                             </Button>
 
-                            <!-- Bound task clickable row (opens global Task Detail Drawer) -->
+                            <!-- Bound task row -->
                             <StackPanel x:Name="FocusTaskDetailPanel" Spacing="10" Visibility="Collapsed">
                                 <Border
                                     x:Name="FocusTaskCardBorder"
@@ -434,19 +447,19 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" Spacing="3">
+                                        <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock
                                                 x:Name="FocusTaskTitleText"
                                                 Text=""
-                                                Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                Style="{StaticResource BodyStrongStyle}"
                                                 TextWrapping="Wrap" />
                                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                     <Border
                                                         x:Name="FocusTaskFolderDot"
-                                                        Width="8"
-                                                        Height="8"
-                                                        CornerRadius="4"
+                                                        Width="6"
+                                                        Height="6"
+                                                        CornerRadius="3"
                                                         VerticalAlignment="Center" />
                                                     <TextBlock x:Name="FocusTaskFolderText" Text="" Style="{StaticResource MetaTextStyle}" />
                                                 </StackPanel>
@@ -478,33 +491,34 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button
                                         x:Name="CompleteFocusTaskButton"
-                                        Style="{StaticResource AccentButtonStyle}"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        MinHeight="32"
+                                        Height="32"
                                         Click="CompleteFocusTaskButton_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <FontIcon Style="{StaticResource IconOnAccentStyle}" Glyph="&#xE73E;" FontSize="13" />
-                                            <TextBlock Text="完成任务" VerticalAlignment="Center" />
+                                            <FontIcon Style="{StaticResource IconOnAccentStyle}" Glyph="&#xE73E;" FontSize="12" />
+                                            <TextBlock Text="完成任务" FontSize="13" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
                                     <Button
-                                        Style="{StaticResource GhostButtonStyle}"
-                                        HorizontalContentAlignment="Center"
+                                        Style="{StaticResource QuietButtonStyle}"
                                         Content="取消绑定"
                                         Click="ClearFocusTaskButton_Click" />
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
 
-                    <!-- Focus Aids Settings Card (Minimal, no descriptive copy) -->
-                    <Border Style="{StaticResource CardStyle}" Padding="0">
-                        <StackPanel>
-                            <Grid Padding="16,12" ColumnSpacing="12">
+                        <Border Style="{StaticResource DividerStyle}" />
+
+                        <!-- Focus Aids Rows -->
+                        <StackPanel Spacing="0">
+                            <Grid Padding="0,10" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE718;" FontSize="16" VerticalAlignment="Center" />
+                                <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE718;" FontSize="15" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="置顶小窗" VerticalAlignment="Center" />
                                 <ToggleSwitch
                                     x:Name="TopMostMiniToggle"
@@ -517,13 +531,13 @@
 
                             <Border Style="{StaticResource DividerStyle}" />
 
-                            <Grid Padding="16,12" ColumnSpacing="12">
+                            <Grid Padding="0,10" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE740;" FontSize="16" VerticalAlignment="Center" />
+                                <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE740;" FontSize="15" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="开始时强制全屏" VerticalAlignment="Center" />
                                 <ToggleSwitch
                                     x:Name="ForcedFullscreenToggle"
@@ -536,13 +550,13 @@
 
                             <Border Style="{StaticResource DividerStyle}" />
 
-                            <Grid Padding="16,12" ColumnSpacing="12">
+                            <Grid Padding="0,10" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0" Style="{StaticResource IconFocusStyle}" Glyph="&#xE72E;" FontSize="16" VerticalAlignment="Center" />
+                                <FontIcon Grid.Column="0" Style="{StaticResource IconFocusStyle}" Glyph="&#xE72E;" FontSize="15" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="强制全屏" VerticalAlignment="Center" />
                                 <Button
                                     Grid.Column="2"
@@ -553,14 +567,14 @@
 
                             <Border Style="{StaticResource DividerStyle}" />
 
-                            <Grid Padding="16,12" ColumnSpacing="12">
+                            <Grid Padding="0,10" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xEA18;" FontSize="16" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                <FontIcon Grid.Column="0" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xEA18;" FontSize="15" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="解锁安全" />
                                     <TextBlock
                                         x:Name="AuthStatusSummaryText"
@@ -570,13 +584,13 @@
                                 </StackPanel>
                                 <Button
                                     Grid.Column="2"
-                                    Style="{StaticResource ChipButtonStyle}"
+                                    Style="{StaticResource QuietButtonStyle}"
                                     Content="设置"
                                     Click="OpenSecuritySettingsButton_Click" />
                             </Grid>
                         </StackPanel>
-                    </Border>
-                </StackPanel>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Grid>
     </ScrollViewer>

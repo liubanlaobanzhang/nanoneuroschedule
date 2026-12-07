@@ -30,6 +30,10 @@ public sealed partial class DeadlinePage : Page
         NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
         _weekStartDate = GetMonday(DateOnly.FromDateTime(DateTime.Now));
 
+        ActualThemeChanged += (_, _) =>
+        {
+            if (IsLoaded) RefreshView();
+        };
         Loaded += (_, _) =>
         {
             if (!_eventsSubscribed)
@@ -120,11 +124,13 @@ public sealed partial class DeadlinePage : Page
     {
         Span1WeekButton.Style = Ui.S(_spanDays == 7 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
         Span2WeekButton.Style = Ui.S(_spanDays == 14 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+        if (_spanDays == 7) Span2WeekButton.Background = Ui.TransparentBrush;
+        else Span1WeekButton.Background = Ui.TransparentBrush;
 
         var windowEnd = _weekStartDate.AddDays(_spanDays - 1);
         EventWeekRangeText.Text = _weekStartDate.Year == windowEnd.Year
-            ? $"{_weekStartDate:M月d日} – {windowEnd:M月d日}"
-            : $"{_weekStartDate:yyyy/M/d} – {windowEnd:yyyy/M/d}";
+            ? $"{_weekStartDate:M月d日} - {windowEnd:M月d日}"
+            : $"{_weekStartDate:yyyy/M/d} - {windowEnd:yyyy/M/d}";
 
         var allWithDdl = App.CurrentApp.DataService.Store.Tasks.Where(t => t.Deadline.HasValue).ToList();
         BuildWeekHeaders();
@@ -343,38 +349,19 @@ public sealed partial class DeadlinePage : Page
             UIElement titleElement = titleText;
             if (folder is not null)
             {
-                var folderColor = Ui.FolderColor(folder);
-                var folderPill = new Border
-                {
-                    CornerRadius = new CornerRadius(compact ? 4 : 5),
-                    Padding = compact ? new Thickness(5, 1, 5, 1) : new Thickness(6, 1.5, 6, 1.5),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Background = Ui.Brush(Windows.UI.Color.FromArgb(0x28, folderColor.R, folderColor.G, folderColor.B)),
-                    BorderBrush = Ui.Brush(Windows.UI.Color.FromArgb(0x66, folderColor.R, folderColor.G, folderColor.B)),
-                    BorderThickness = new Thickness(1),
-                    Child = new TextBlock
-                    {
-                        Text = folder.Name,
-                        FontSize = compact ? 10 : 10.5,
-                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                        Foreground = Ui.Brush(folderColor),
-                        MaxWidth = compact ? 64 : 76,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        VerticalAlignment = VerticalAlignment.Center
-                    }
-                };
-
+                var folderDot = Ui.Dot(Ui.FolderColor(folder), 6);
                 var titleRow = new Grid
                 {
-                    ColumnSpacing = 6,
+                    ColumnSpacing = 8,
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                Grid.SetColumn(folderPill, 0);
+                Grid.SetColumn(folderDot, 0);
                 Grid.SetColumn(titleText, 1);
-                titleRow.Children.Add(folderPill);
+                titleRow.Children.Add(folderDot);
                 titleRow.Children.Add(titleText);
+                ToolTipService.SetToolTip(folderDot, folder.Name);
                 titleElement = titleRow;
             }
 
@@ -505,34 +492,26 @@ public sealed partial class DeadlinePage : Page
                     {
                         var nowDot = new Border { Style = Ui.S("NowDotStyle") };
                         _currentNowDot = nowDot;
-                        Canvas.SetLeft(nowDot, nowX - 3);
+                        Canvas.SetLeft(nowDot, nowX - 2.25);
                         Canvas.SetTop(nowDot, 0);
                         barCanvas.Children.Add(nowDot);
-                        if (Ui.AnimationsEnabled)
-                        {
-                            _nowDotBreathSb?.Stop();
-                            _nowDotBreathSb = MotionHelper.StartBreathingOpacity(nowDot, minOpacity: 0.35, halfCycleMs: 1100);
-                        }
                     }
                 }
 
                 if (!intersects)
                 {
                     bool earlier = capturedDdl < windowStartDt;
-                    var chip = new Border
+                    var hintText = new TextBlock
                     {
-                        Style = Ui.S("ChipBorderStyle"),
-                        Child = new TextBlock
-                        {
-                            Text = earlier
-                                ? $"← {capturedDdl.ToLocalTime():M/d}"
-                                : $"{capturedStart.ToLocalTime():M/d} →",
-                            Style = Ui.S("MetaTextStyle")
-                        }
+                        Text = earlier
+                            ? $"< {capturedDdl.ToLocalTime():M/d}"
+                            : $"{capturedStart.ToLocalTime():M/d} >",
+                        Style = Ui.S("CountTextStyle"),
+                        FontSize = 12
                     };
-                    Canvas.SetTop(chip, compact ? 7 : 17);
-                    Canvas.SetLeft(chip, earlier ? 10 : Math.Max(10, width - 80));
-                    barCanvas.Children.Add(chip);
+                    Canvas.SetTop(hintText, compact ? 10 : 20);
+                    Canvas.SetLeft(hintText, earlier ? 10 : Math.Max(10, width - 64));
+                    barCanvas.Children.Add(hintText);
                     return;
                 }
 
@@ -547,13 +526,14 @@ public sealed partial class DeadlinePage : Page
                     leftPx = Math.Max(0, width - barWidth);
                 }
 
-                string barStyle = capturedUrgency switch
+                var (barStyle, barFgKey) = capturedUrgency switch
                 {
-                    "done" => "BarDoneStyle",
-                    "overdue" => "BarOverdueStyle",
-                    "soon" => "BarSoonStyle",
-                    _ => "BarActiveStyle"
+                    "done" => ("BarDoneStyle", "BarDoneTextBrush"),
+                    "overdue" => ("BarOverdueStyle", "BarOverdueTextBrush"),
+                    "soon" => ("BarSoonStyle", "BarSoonTextBrush"),
+                    _ => ("BarActiveStyle", "BarActiveTextBrush")
                 };
+                var barFg = Ui.ThemeBrush(ActualTheme, barFgKey);
 
                 bool showTitleInside = barWidth >= 72;
                 var barContent = new Grid { ColumnSpacing = 4 };
@@ -566,18 +546,25 @@ public sealed partial class DeadlinePage : Page
                     {
                         Text = capturedTask.Title,
                         Style = Ui.S("BarTextStyle"),
-                        FontSize = compact ? 11 : 12
+                        FontSize = compact ? 11.5 : 12
                     };
+                    if (barFg is not null) insideTitle.Foreground = barFg;
                     Grid.SetColumn(insideTitle, 0);
                     barContent.Children.Add(insideTitle);
                 }
 
                 if (capturedDdl <= windowEndDt)
                 {
-                    var flag = Ui.Icon("\uE7C1", "IconOnAccentStyle", compact ? 10 : 11);
-                    flag.VerticalAlignment = VerticalAlignment.Center;
-                    Grid.SetColumn(flag, 1);
-                    barContent.Children.Add(flag);
+                    var ddlTime = new TextBlock
+                    {
+                        Text = $"{capturedDdl.ToLocalTime():HH:mm}",
+                        Style = Ui.S("BarTextStyle"),
+                        FontSize = 11.5,
+                        Opacity = 0.85
+                    };
+                    if (barFg is not null) ddlTime.Foreground = barFg;
+                    Grid.SetColumn(ddlTime, 1);
+                    barContent.Children.Add(ddlTime);
                 }
 
                 var bar = new Border
@@ -652,17 +639,46 @@ public sealed partial class DeadlinePage : Page
             rowHost.Children.Add(rowGrid);
             MotionHelper.AttachPressFeedback(rowHost, 0.992f);
 
+            bool isRowHovered = false;
+            bool isRowFocused = false;
+            void UpdateGanttRowHover()
+            {
+                bool active = isRowHovered || isRowFocused;
+                hoverOverlay.Opacity = active ? 1 : 0;
+                focusBtn.Opacity = active ? 1 : 0;
+                focusBtn.IsHitTestVisible = active;
+            }
+
             rowHost.PointerEntered += (_, _) =>
             {
-                hoverOverlay.Opacity = 1;
-                focusBtn.Opacity = 1;
-                focusBtn.IsHitTestVisible = true;
+                isRowHovered = true;
+                UpdateGanttRowHover();
             };
             rowHost.PointerExited += (_, _) =>
             {
-                hoverOverlay.Opacity = 0;
-                focusBtn.Opacity = 0;
-                focusBtn.IsHitTestVisible = false;
+                isRowHovered = false;
+                UpdateGanttRowHover();
+            };
+            rowHost.GotFocus += (_, _) =>
+            {
+                isRowFocused = true;
+                UpdateGanttRowHover();
+            };
+            rowHost.LostFocus += (_, _) =>
+            {
+                rowHost.DispatcherQueue?.TryEnqueue(() =>
+                {
+                    if (rowHost.XamlRoot is null) return;
+                    var f = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(rowHost.XamlRoot) as DependencyObject;
+                    bool inside = false;
+                    while (f is not null)
+                    {
+                        if (ReferenceEquals(f, rowHost)) { inside = true; break; }
+                        f = VisualTreeHelper.GetParent(f);
+                    }
+                    isRowFocused = inside;
+                    UpdateGanttRowHover();
+                });
             };
 
             // Click anywhere on the row (excluding checkbox / focus button) opens the global Task Detail Drawer

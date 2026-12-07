@@ -37,6 +37,47 @@ public sealed partial class MiniTimerWindow : Window
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT lpPoint);
 
+    private bool _isHovered;
+    private bool _isFocused;
+
+    private void UpdateSecondaryButtonsVisibility()
+    {
+        double opacity = (_isHovered || _isFocused) ? 1.0 : 0.0;
+        bool hitTest = _isHovered || _isFocused;
+        MiniRestoreButton.Opacity = opacity;
+        MiniRestoreButton.IsHitTestVisible = hitTest;
+        MiniCloseButton.Opacity = opacity;
+        MiniCloseButton.IsHitTestVisible = hitTest;
+        MiniPlanRestoreButton.Opacity = opacity;
+        MiniPlanRestoreButton.IsHitTestVisible = hitTest;
+        MiniPlanCloseButton.Opacity = opacity;
+        MiniPlanCloseButton.IsHitTestVisible = hitTest;
+    }
+
+    private void MiniRootGrid_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _isHovered = true;
+        UpdateSecondaryButtonsVisibility();
+    }
+
+    private void MiniRootGrid_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _isHovered = false;
+        UpdateSecondaryButtonsVisibility();
+    }
+
+    private void MiniRootGrid_GotFocus(object sender, RoutedEventArgs e)
+    {
+        _isFocused = true;
+        UpdateSecondaryButtonsVisibility();
+    }
+
+    private void MiniRootGrid_LostFocus(object sender, RoutedEventArgs e)
+    {
+        _isFocused = false;
+        UpdateSecondaryButtonsVisibility();
+    }
+
     public MiniTimerWindow()
     {
         InitializeComponent();
@@ -44,7 +85,7 @@ public sealed partial class MiniTimerWindow : Window
         SystemBackdrop = new DesktopAcrylicBackdrop();
         WindowHelper.TrySetAppIcon(this);
 
-        WindowHelper.ResizeDip(this, 304, 78);
+        WindowHelper.ResizeDip(this, 304, 88);
         var appWindow = WindowHelper.GetAppWindow(this);
         WindowHelper.TryHideFromSwitchers(this);
         if (appWindow.Presenter is OverlappedPresenter presenter)
@@ -59,6 +100,11 @@ public sealed partial class MiniTimerWindow : Window
         MiniRootGrid.Loaded += (_, _) =>
         {
             _isLoaded = true;
+            MiniRestoreButton.OpacityTransition = MotionHelper.CreateOpacityTransition(140);
+            MiniCloseButton.OpacityTransition = MotionHelper.CreateOpacityTransition(140);
+            MiniPlanRestoreButton.OpacityTransition = MotionHelper.CreateOpacityTransition(140);
+            MiniPlanCloseButton.OpacityTransition = MotionHelper.CreateOpacityTransition(140);
+            UpdateSecondaryButtonsVisibility();
             ApplyTheme(App.CurrentApp.DataService.Store.AppTheme);
             ApplyFont(App.CurrentApp.DataService.Store.CustomFontFamily);
             MotionHelper.AttachButtonPressFeedbackToTree(MiniRootGrid);
@@ -106,7 +152,7 @@ public sealed partial class MiniTimerWindow : Window
             _lastMode = timer.Mode;
             PomodoroMiniGrid.Visibility = isPlan ? Visibility.Collapsed : Visibility.Visible;
             CustomPlanMiniGrid.Visibility = isPlan ? Visibility.Visible : Visibility.Collapsed;
-            WindowHelper.ResizeDip(this, isPlan ? 332 : 304, isPlan ? 86 : 78);
+            WindowHelper.ResizeDip(this, isPlan ? 332 : 304, isPlan ? 94 : 88);
             if (hadPrevMode && _isLoaded)
             {
                 MotionHelper.PlaySlideFadeIn(

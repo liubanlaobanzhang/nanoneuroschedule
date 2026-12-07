@@ -58,10 +58,10 @@ public static class TaskRowFactory
                 var folderBadge = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 5,
+                    Spacing = 6,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                folderBadge.Children.Add(Ui.Dot(Ui.FolderColor(folder), 8));
+                folderBadge.Children.Add(Ui.Dot(Ui.FolderColor(folder), 6));
                 folderBadge.Children.Add(new TextBlock
                 {
                     Text = folder.Name,
@@ -220,40 +220,57 @@ public static class TaskRowFactory
         var border = new Border
         {
             Style = Ui.S(options.IsSelected ? "TaskRowSelectedStyle" : "TaskRowStyle"),
-            BackgroundTransition = MotionHelper.CreateBrushTransition(120),
+            BackgroundTransition = MotionHelper.CreateBrushTransition(140),
             Child = rowGrid
         };
         rowBorder = border;
         MotionHelper.AttachPressFeedback(border, 0.99f);
 
-        border.PointerEntered += (_, _) =>
+        bool isHovered = false;
+        bool isFocused = false;
+        void UpdateActionVisibility()
         {
+            bool visible = isHovered || isFocused;
             if (!options.IsSelected)
             {
-                border.Style = Ui.S("TaskRowHoverStyle");
+                border.Style = Ui.S(visible ? "TaskRowHoverStyle" : "TaskRowStyle");
             }
-            hoverActions.Opacity = 1;
-            hoverActions.IsHitTestVisible = true;
+            hoverActions.Opacity = visible ? 1 : 0;
+            hoverActions.IsHitTestVisible = visible;
             if (starBtn is not null && !task.IsImportant)
             {
-                starBtn.Opacity = 1;
-                starBtn.IsHitTestVisible = true;
+                starBtn.Opacity = visible ? 1 : 0;
+                starBtn.IsHitTestVisible = visible;
             }
+        }
+
+        border.PointerEntered += (_, _) =>
+        {
+            isHovered = true;
+            UpdateActionVisibility();
         };
 
         border.PointerExited += (_, _) =>
         {
-            if (!options.IsSelected)
+            isHovered = false;
+            UpdateActionVisibility();
+        };
+
+        border.GotFocus += (_, _) =>
+        {
+            isFocused = true;
+            UpdateActionVisibility();
+        };
+
+        border.LostFocus += (_, _) =>
+        {
+            border.DispatcherQueue?.TryEnqueue(() =>
             {
-                border.Style = Ui.S("TaskRowStyle");
-            }
-            hoverActions.Opacity = 0;
-            hoverActions.IsHitTestVisible = false;
-            if (starBtn is not null && !task.IsImportant)
-            {
-                starBtn.Opacity = 0;
-                starBtn.IsHitTestVisible = false;
-            }
+                if (border.XamlRoot is null) return;
+                var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(border.XamlRoot) as DependencyObject;
+                isFocused = focused is not null && IsDescendantOf(focused, border);
+                UpdateActionVisibility();
+            });
         };
 
         border.Tapped += (_, e) =>
@@ -400,13 +417,24 @@ public static class TaskRowFactory
             Text = "删除任务",
             Icon = Ui.Icon("\uE74D", "IconDangerStyle")
         };
-        deleteItem.Click += async (_, _) =>
+        deleteItem.Click += (_, _) =>
         {
-            if (!await Ui.ConfirmDeleteTaskAsync(deleteItem.XamlRoot, task)) return;
             data.DeleteTask(task.Id);
             onDeleted?.Invoke(task);
+            App.CurrentApp.MainWindow?.ShowUndoDeleteToast(task);
         };
         flyout.Items.Add(deleteItem);
+    }
+
+    private static bool IsDescendantOf(DependencyObject node, DependencyObject ancestor)
+    {
+        var current = node;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, ancestor)) return true;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
     }
 
     public static bool IsInsideButtonBase(DependencyObject? source, DependencyObject stopAt)

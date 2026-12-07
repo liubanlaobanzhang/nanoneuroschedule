@@ -881,6 +881,28 @@ public sealed class DataService
         return true;
     }
 
+    public bool RestoreTask(TaskItem task)
+    {
+        if (task is null || task.Id == Guid.Empty) return false;
+
+        Store.DeletedEntities?.RemoveAll(d =>
+            string.Equals(d.EntityType, "task", StringComparison.OrdinalIgnoreCase) &&
+            d.EntityId == task.Id);
+
+        if (_tasksById.ContainsKey(task.Id)) return false;
+
+        if (task.FolderId.HasValue && !_foldersById.ContainsKey(task.FolderId.Value))
+        {
+            task.FolderId = null;
+        }
+
+        task.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        Store.Tasks.Add(task);
+        _tasksById[task.Id] = task;
+        Save();
+        return true;
+    }
+
     public string GetFolderName(Guid? folderId) =>
         GetFolderById(folderId)?.Name ?? string.Empty;
 

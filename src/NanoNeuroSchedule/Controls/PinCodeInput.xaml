@@ -17,23 +17,23 @@
             <StackPanel.RenderTransform>
                 <TranslateTransform x:Name="PinShakeTransform" />
             </StackPanel.RenderTransform>
-            <Border x:Name="Cell0" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-                <TextBlock x:Name="Glyph0" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            <Border x:Name="Cell0" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource OutlineBrush}" Background="{ThemeResource SubtleSurfaceBrush}">
+                <TextBlock x:Name="Glyph0" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
             </Border>
-            <Border x:Name="Cell1" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-                <TextBlock x:Name="Glyph1" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            <Border x:Name="Cell1" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource OutlineBrush}" Background="{ThemeResource SubtleSurfaceBrush}">
+                <TextBlock x:Name="Glyph1" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
             </Border>
-            <Border x:Name="Cell2" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-                <TextBlock x:Name="Glyph2" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            <Border x:Name="Cell2" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource OutlineBrush}" Background="{ThemeResource SubtleSurfaceBrush}">
+                <TextBlock x:Name="Glyph2" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
             </Border>
-            <Border x:Name="Cell3" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-                <TextBlock x:Name="Glyph3" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            <Border x:Name="Cell3" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource OutlineBrush}" Background="{ThemeResource SubtleSurfaceBrush}">
+                <TextBlock x:Name="Glyph3" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
             </Border>
-            <Border x:Name="Cell4" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-                <TextBlock x:Name="Glyph4" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            <Border x:Name="Cell4" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource OutlineBrush}" Background="{ThemeResource SubtleSurfaceBrush}">
+                <TextBlock x:Name="Glyph4" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
             </Border>
-            <Border x:Name="Cell5" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-                <TextBlock x:Name="Glyph5" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
+            <Border x:Name="Cell5" Width="42" Height="48" CornerRadius="8" BorderThickness="1.5" BorderBrush="{ThemeResource OutlineBrush}" Background="{ThemeResource SubtleSurfaceBrush}">
+                <TextBlock x:Name="Glyph5" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Text="" />
             </Border>
         </StackPanel>
 

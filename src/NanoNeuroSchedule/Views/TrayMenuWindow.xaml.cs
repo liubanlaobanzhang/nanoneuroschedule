@@ -117,9 +117,9 @@ public sealed partial class TrayMenuWindow : Window
         if (showHeader)
         {
             FocusPhaseDot.Style = Ui.S(isWorkPhase ? "PomodoroDotFilledStyle" : "StatusDotSuccessStyle");
-            FocusPhaseDot.Width = 7;
-            FocusPhaseDot.Height = 7;
-            FocusPhaseDot.CornerRadius = new CornerRadius(3.5);
+            FocusPhaseDot.Width = 6;
+            FocusPhaseDot.Height = 6;
+            FocusPhaseDot.CornerRadius = new CornerRadius(3);
             FocusStatusSummaryText.Text = statusSummary!;
             FocusStatusTaskText.Text = string.IsNullOrWhiteSpace(taskTitle) ? "未指定专注项目" : taskTitle;
         }

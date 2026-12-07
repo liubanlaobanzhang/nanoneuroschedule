@@ -14,7 +14,7 @@
             <TextBox
                 x:Name="SearchBox"
                 Grid.Column="0"
-                PlaceholderText="搜索任务或列表..."
+                PlaceholderText="搜索任务或列表"
                 TextChanged="SearchBox_TextChanged"
                 PreviewKeyDown="SearchBox_PreviewKeyDown" />
             <Button
@@ -28,63 +28,74 @@
             </Button>
         </Grid>
 
-        <!-- Filter Pills -->
-        <StackPanel Orientation="Horizontal" Spacing="6">
-            <Button
-                x:Name="FilterAllButton"
-                Style="{StaticResource ChipAccentButtonStyle}"
-                Content="全部"
-                Click="FilterAllButton_Click" />
-            <Button
-                x:Name="FilterTodayButton"
-                Style="{StaticResource ChipButtonStyle}"
-                Content="今日"
-                Click="FilterTodayButton_Click" />
-            <Button
-                x:Name="FilterImportantButton"
-                Style="{StaticResource ChipButtonStyle}"
-                Content="重要"
-                Click="FilterImportantButton_Click" />
-            <Button
-                x:Name="FilterFolderButton"
-                Style="{StaticResource ChipButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <Border
-                        x:Name="FilterFolderDot"
-                        Width="7"
-                        Height="7"
-                        CornerRadius="3.5"
-                        Visibility="Collapsed"
-                        VerticalAlignment="Center" />
-                    <TextBlock
-                        x:Name="FilterFolderText"
-                        Text="列表"
-                        MaxWidth="88"
-                        TextTrimming="CharacterEllipsis"
-                        VerticalAlignment="Center" />
-                    <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
-                </StackPanel>
-                <Button.Flyout>
-                    <MenuFlyout x:Name="FolderFilterFlyout" Opening="FolderFilterFlyout_Opening" />
-                </Button.Flyout>
-            </Button>
-        </StackPanel>
+        <!-- Segmented Filter Track -->
+        <Border Style="{StaticResource SegmentedTrackStyle}">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button
+                    x:Name="FilterAllButton"
+                    Style="{StaticResource ChipAccentButtonStyle}"
+                    MinHeight="28"
+                    Padding="10,2"
+                    Content="全部"
+                    Click="FilterAllButton_Click" />
+                <Button
+                    x:Name="FilterTodayButton"
+                    Style="{StaticResource ChipButtonStyle}"
+                    Background="Transparent"
+                    MinHeight="28"
+                    Padding="10,2"
+                    Content="今日"
+                    Click="FilterTodayButton_Click" />
+                <Button
+                    x:Name="FilterImportantButton"
+                    Style="{StaticResource ChipButtonStyle}"
+                    Background="Transparent"
+                    MinHeight="28"
+                    Padding="10,2"
+                    Content="重要"
+                    Click="FilterImportantButton_Click" />
+                <Button
+                    x:Name="FilterFolderButton"
+                    Style="{StaticResource ChipButtonStyle}"
+                    Background="Transparent"
+                    MinHeight="28"
+                    Padding="10,2">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Border
+                            x:Name="FilterFolderDot"
+                            Width="6"
+                            Height="6"
+                            CornerRadius="3"
+                            Visibility="Collapsed"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="FilterFolderText"
+                            Text="列表"
+                            MaxWidth="88"
+                            TextTrimming="CharacterEllipsis"
+                            VerticalAlignment="Center" />
+                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="FolderFilterFlyout" Opening="FolderFilterFlyout_Opening" />
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Border>
 
         <Border Style="{StaticResource DividerStyle}" />
 
         <!-- Candidate Task List -->
         <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" Padding="0,0,10,0">
-            <StackPanel x:Name="TaskItemsPanel" Spacing="3" />
+            <StackPanel x:Name="TaskItemsPanel" Spacing="0" />
         </ScrollViewer>
 
         <!-- Optional Unbind Footer -->
         <StackPanel x:Name="FooterPanel" Visibility="Collapsed" Spacing="6">
             <Border Style="{StaticResource DividerStyle}" />
             <Button
-                Style="{StaticResource GhostButtonStyle}"
-                HorizontalContentAlignment="Center"
-                Padding="8,6"
-                CornerRadius="6"
+                Style="{StaticResource QuietButtonStyle}"
+                HorizontalAlignment="Stretch"
                 Click="UnbindButton_Click">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="11" />

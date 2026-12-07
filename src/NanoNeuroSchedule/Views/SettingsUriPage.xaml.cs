@@ -362,10 +362,23 @@ public sealed partial class SettingsUriPage : Page
         }
     }
 
-    private void ClearPasskeyButton_Click(object sender, RoutedEventArgs e)
+    private async void ClearPasskeyButton_Click(object sender, RoutedEventArgs e)
     {
+        if (XamlRoot is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "清除 Passkey",
+            Content = new TextBlock { Text = "确定要清除已绑定的 Windows Hello / Passkey 吗？清除后将只能使用 6 位 PIN 解锁强制专注。", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "清除",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
         App.CurrentApp.SecurityAuthService.ClearPasskey();
-        ShowPasskeyResult("已清除");
+        ShowPasskeyResult("已清除 Passkey");
         RefreshUi();
     }
 
@@ -527,17 +540,13 @@ public sealed partial class SettingsUriPage : Page
             {
                 var capturedAlias = alias;
 
-                var tagBadge = new Border
+                var tagText = new TextBlock
                 {
-                    Style = Ui.S("ChipBorderStyle"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Child = new TextBlock
-                    {
-                        Text = capturedAlias.Alias,
-                        FontFamily = monoFont,
-                        FontSize = 12,
-                        IsTextSelectionEnabled = true
-                    }
+                    Text = capturedAlias.Alias,
+                    FontFamily = monoFont,
+                    FontSize = 13,
+                    IsTextSelectionEnabled = true,
+                    VerticalAlignment = VerticalAlignment.Center
                 };
 
                 var arrowText = new TextBlock
@@ -580,24 +589,25 @@ public sealed partial class SettingsUriPage : Page
                     ShowUriAliasFeedback($"已删除「{capturedAlias.Alias}」。");
                 }, "IconDangerStyle", 13);
 
-                var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(2, 2, 0, 2) };
+                var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 6, 0, 6) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                Grid.SetColumn(tagBadge, 0);
-                tagBadge.HorizontalAlignment = HorizontalAlignment.Left;
+                Grid.SetColumn(tagText, 0);
+                tagText.HorizontalAlignment = HorizontalAlignment.Left;
                 Grid.SetColumn(arrowText, 1);
                 Grid.SetColumn(folderCombo, 2);
                 Grid.SetColumn(deleteBtn, 3);
 
-                row.Children.Add(tagBadge);
+                row.Children.Add(tagText);
                 row.Children.Add(arrowText);
                 row.Children.Add(folderCombo);
                 row.Children.Add(deleteBtn);
 
                 UriAliasListPanel.Children.Add(row);
+                UriAliasListPanel.Children.Add(new Border { Style = Ui.S("DividerStyle") });
             }
         }
         finally
@@ -791,6 +801,13 @@ public sealed partial class SettingsUriPage : Page
         RefreshSyncUi();
     }
 
+    private void ShowSyncFeedback(string text, bool isError = false)
+    {
+        SyncInlineFeedbackText.Text = text;
+        SyncInlineFeedbackText.Style = Ui.S(isError ? "MetaDangerTextStyle" : "MetaSuccessTextStyle");
+        SyncInlineFeedbackText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void SaveSyncServerUrlButton_Click(object sender, RoutedEventArgs e)
     {
         var url = SyncServerUrlBox.Text?.Trim();
@@ -801,17 +818,18 @@ public sealed partial class SettingsUriPage : Page
         {
             App.CurrentApp.SyncService.Restart();
         }
-        App.CurrentApp.MainWindow?.ShowBanner("服务器地址已保存", url, InfoBarSeverity.Success);
+        ShowSyncFeedback("服务器地址已保存");
         RefreshSyncUi();
     }
 
     private async void SyncNowButton_Click(object sender, RoutedEventArgs e)
     {
         SyncNowButton.IsEnabled = false;
+        ShowSyncFeedback("正在同步...");
         try
         {
             var (ok, msg) = await App.CurrentApp.SyncService.SyncNowAsync();
-            App.CurrentApp.MainWindow?.ShowBanner(ok ? "同步完成" : "同步失败", msg, ok ? InfoBarSeverity.Success : InfoBarSeverity.Error);
+            ShowSyncFeedback(ok ? $"同步完成：{msg}" : $"同步失败：{msg}", isError: !ok);
         }
         finally
         {
@@ -825,7 +843,7 @@ public sealed partial class SettingsUriPage : Page
         App.CurrentApp.SyncService.InitializeNewRoomAndEnable(SyncServerUrlBox.Text);
         _showSyncQr = true;
         RefreshSyncUi();
-        App.CurrentApp.MainWindow?.ShowBanner("已生成新配对空间", "请使用 Android 端扫码或复制配对码连接", InfoBarSeverity.Success);
+        ShowSyncFeedback("已生成新配对空间，可使用 Android 端扫码或复制配对码连接");
     }
 
     private void ToggleQrButton_Click(object sender, RoutedEventArgs e)
@@ -841,7 +859,7 @@ public sealed partial class SettingsUriPage : Page
         var pkg = new DataPackage();
         pkg.SetText(code);
         Clipboard.SetContent(pkg);
-        App.CurrentApp.MainWindow?.ShowBanner("已复制配对码", "请勿分享给未信任设备", InfoBarSeverity.Informational);
+        ShowSyncFeedback("已复制配对码（请勿分享给未信任设备）");
     }
 
     private void JoinPairingCodeButton_Click(object sender, RoutedEventArgs e)
@@ -849,22 +867,35 @@ public sealed partial class SettingsUriPage : Page
         var raw = JoinPairingCodeBox.Text?.Trim() ?? string.Empty;
         if (!SyncCryptoService.TryDecodePairingCode(raw, out var cfg) || cfg is null)
         {
-            App.CurrentApp.MainWindow?.ShowBanner("配对码无效", "请检查是否以 nnwb1: 开头且完整复制", InfoBarSeverity.Error);
+            ShowSyncFeedback("配对码无效，请检查是否以 nnwb1: 开头且完整复制", isError: true);
             return;
         }
         App.CurrentApp.SyncService.ApplyPairingConfigAndEnable(cfg);
         JoinPairingCodeBox.Text = string.Empty;
         _showSyncQr = true;
         RefreshSyncUi();
-        App.CurrentApp.MainWindow?.ShowBanner("已加入配对空间", $"服务器：{cfg.ServerUrl}", InfoBarSeverity.Success);
+        ShowSyncFeedback($"已加入配对空间（{cfg.ServerUrl}）");
     }
 
-    private void DisconnectSyncButton_Click(object sender, RoutedEventArgs e)
+    private async void DisconnectSyncButton_Click(object sender, RoutedEventArgs e)
     {
+        if (XamlRoot is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "断开同步配对",
+            Content = new TextBlock { Text = "确定要断开当前同步空间吗？本地任务数据将保留，但不再与其他设备同步。", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "断开配对",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
         _showSyncQr = false;
         App.CurrentApp.SyncService.DisconnectAndClearPairing();
         RefreshSyncUi();
-        App.CurrentApp.MainWindow?.ShowBanner("已断开配对", "本地任务数据已保留", InfoBarSeverity.Informational);
+        ShowSyncFeedback("已断开配对，本地数据已保留");
     }
 
     private void AllowMobileBiometricToggle_Toggled(object sender, RoutedEventArgs e)

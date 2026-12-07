@@ -45,6 +45,9 @@ public sealed partial class FocusPage : Page
     private bool _eventsSubscribed;
     private bool _motionAttached;
     private bool _isConfirmDialogOpen;
+    private bool _isAuxHovered;
+    private bool _isAuxFocused;
+    private bool? _lastDimmedState;
 
     public FocusPage()
     {
@@ -66,8 +69,11 @@ public sealed partial class FocusPage : Page
             if (!_motionAttached)
             {
                 _motionAttached = true;
-                SelectFocusTaskBorder.BackgroundTransition = MotionHelper.CreateBrushTransition(120);
-                FocusTaskCardBorder.BackgroundTransition = MotionHelper.CreateBrushTransition(120);
+                SelectFocusTaskBorder.BackgroundTransition = MotionHelper.CreateBrushTransition(140);
+                FocusTaskCardBorder.BackgroundTransition = MotionHelper.CreateBrushTransition(140);
+                PhaseSwitcherBorder.OpacityTransition = MotionHelper.CreateOpacityTransition(180);
+                PresetsTrack.OpacityTransition = MotionHelper.CreateOpacityTransition(180);
+                FocusAuxColumn.OpacityTransition = MotionHelper.CreateOpacityTransition(180);
                 MotionHelper.AttachPressFeedback(FocusTaskCardBorder, 0.99f);
                 MotionHelper.AttachButtonPressFeedbackToTree(this);
             }
@@ -246,6 +252,7 @@ public sealed partial class FocusPage : Page
                 ForcedFullscreenToggle.IsOn = settings.EnableForcedFullscreen;
                 UpdateAuthStatusSummary(settings);
                 RefreshPlanPresetList();
+                UpdateRunningDimState(timer.IsRunning);
                 return;
             }
 
@@ -358,7 +365,7 @@ public sealed partial class FocusPage : Page
                 }
                 if (newlyFilledDot is not null)
                 {
-                    MotionHelper.PlayPopIn(newlyFilledDot, overshoot: 1.22f, durationMs: 260, fromScale: 0.55f);
+                    MotionHelper.PlaySpringScalePop(newlyFilledDot, fromScale: 0.35f, dampingRatio: 0.56f, periodMs: 48);
                 }
             }
 
@@ -371,11 +378,17 @@ public sealed partial class FocusPage : Page
                 Preset25Button.Style = Ui.S(activeMins == 25 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
                 Preset45Button.Style = Ui.S(activeMins == 45 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
                 Preset60Button.Style = Ui.S(activeMins == 60 ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+                if (activeMins != 15) Preset15Button.Background = Ui.TransparentBrush;
+                if (activeMins != 25) Preset25Button.Background = Ui.TransparentBrush;
+                if (activeMins != 45) Preset45Button.Background = Ui.TransparentBrush;
+                if (activeMins != 60) Preset60Button.Background = Ui.TransparentBrush;
                 if (hadPrevMins && !phaseChanged && !modeJustChanged && IsLoaded)
                 {
                     MotionHelper.PlaySlideFadeIn(CountdownText, offsetY: 5, durationMs: 140, fromOpacity: 0.35);
                 }
             }
+
+            UpdateRunningDimState(timer.IsRunning);
 
             if (double.IsNaN(WorkMinutesBox.Value) || (int)WorkMinutesBox.Value != settings.WorkMinutes)
                 WorkMinutesBox.Value = settings.WorkMinutes;
@@ -705,6 +718,42 @@ public sealed partial class FocusPage : Page
         {
             App.CurrentApp.MainWindow?.OpenTaskDetail(id.Value);
         }
+    }
+
+    private void UpdateRunningDimState(bool isRunning)
+    {
+        bool shouldDim = isRunning && !_isAuxHovered && !_isAuxFocused;
+        if (_lastDimmedState == shouldDim) return;
+        _lastDimmedState = shouldDim;
+
+        double targetOpacity = shouldDim ? 0.45 : 1.0;
+        PhaseSwitcherBorder.Opacity = targetOpacity;
+        PresetsTrack.Opacity = targetOpacity;
+        FocusAuxColumn.Opacity = targetOpacity;
+    }
+
+    private void FocusAux_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _isAuxHovered = true;
+        UpdateRunningDimState(App.CurrentApp.FocusTimerService.IsRunning);
+    }
+
+    private void FocusAux_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _isAuxHovered = false;
+        UpdateRunningDimState(App.CurrentApp.FocusTimerService.IsRunning);
+    }
+
+    private void FocusAux_GotFocus(object sender, RoutedEventArgs e)
+    {
+        _isAuxFocused = true;
+        UpdateRunningDimState(App.CurrentApp.FocusTimerService.IsRunning);
+    }
+
+    private void FocusAux_LostFocus(object sender, RoutedEventArgs e)
+    {
+        _isAuxFocused = false;
+        UpdateRunningDimState(App.CurrentApp.FocusTimerService.IsRunning);
     }
 
     private void PhaseWorkButton_Click(object sender, RoutedEventArgs e) =>

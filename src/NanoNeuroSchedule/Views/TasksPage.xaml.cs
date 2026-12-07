@@ -27,6 +27,8 @@ public sealed partial class TasksPage : Page
     private const int CompletedPageSize = 10;
     private int _completedVisibleCount = CompletedPageSize;
     private string _lastViewKey = string.Empty;
+    private bool _isFolderRailCollapsed;
+    private bool _userToggledFolderRail;
 
     private bool _eventsSubscribed;
     private bool _pressFeedbackAttached;
@@ -189,7 +191,7 @@ public sealed partial class TasksPage : Page
             var pendingCount = folderPendingCounts.GetValueOrDefault(folder.Id);
             bool isSelected = _viewMode == SmartViewMode.Folder && _selectedFolderId == folder.Id;
 
-            var grid = new Grid { ColumnSpacing = 10 };
+            var grid = new Grid { ColumnSpacing = 8 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -200,10 +202,11 @@ public sealed partial class TasksPage : Page
                 Style = Ui.S("NavIndicatorStyle"),
                 Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed
             };
-            var dot = Ui.Dot(Ui.FolderColor(folder), 10);
+            var dot = Ui.Dot(Ui.FolderColor(folder), 6);
             var nameText = new TextBlock
             {
                 Text = folder.Name,
+                FontSize = 13,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
@@ -414,7 +417,7 @@ public sealed partial class TasksPage : Page
         foreach (var folder in data.Store.Folders.OrderBy(f => f.SortOrder))
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(Ui.Dot(Ui.FolderColor(folder), 9));
+            row.Children.Add(Ui.Dot(Ui.FolderColor(folder), 6));
             row.Children.Add(new TextBlock { Text = folder.Name, VerticalAlignment = VerticalAlignment.Center });
 
             var btn = new Button
@@ -687,7 +690,7 @@ public sealed partial class TasksPage : Page
         headerRow.Children.Add(chevron);
         if (dotColor.HasValue)
         {
-            headerRow.Children.Add(Ui.Dot(dotColor.Value, 9));
+            headerRow.Children.Add(Ui.Dot(dotColor.Value, 6));
         }
         headerRow.Children.Add(new TextBlock
         {
@@ -715,7 +718,7 @@ public sealed partial class TasksPage : Page
 
         var bodyPanel = new StackPanel
         {
-            Spacing = 6,
+            Spacing = 0,
             Visibility = isCollapsed ? Visibility.Collapsed : Visibility.Visible
         };
 
@@ -1281,6 +1284,29 @@ public sealed partial class TasksPage : Page
     // -------------------------------------------------------------------------
     // Bottom Quick-Add Bar
     // -------------------------------------------------------------------------
+
+    private void TasksPage_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_userToggledFolderRail) return;
+        bool shouldCollapse = e.NewSize.Width < 800;
+        if (shouldCollapse != _isFolderRailCollapsed)
+        {
+            ApplyFolderRailState(shouldCollapse);
+        }
+    }
+
+    private void ToggleFolderRailButton_Click(object sender, RoutedEventArgs e)
+    {
+        _userToggledFolderRail = true;
+        ApplyFolderRailState(!_isFolderRailCollapsed);
+    }
+
+    private void ApplyFolderRailState(bool collapsed)
+    {
+        _isFolderRailCollapsed = collapsed;
+        FolderRailColumn.Width = collapsed ? new GridLength(0) : new GridLength(220);
+        FolderRailPane.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void ShowQuickAddChipsRow()
     {

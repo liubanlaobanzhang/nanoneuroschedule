@@ -64,7 +64,7 @@ public static class TaskCompletionAnimator
 
         if (checkBox is not null)
         {
-            PlayCheckPopAnimation(checkBox);
+            MotionHelper.PlaySpringScalePop(checkBox, fromScale: 0.84f, dampingRatio: 0.58f, periodMs: 48);
         }
         if (titleText is not null)
         {
@@ -72,12 +72,12 @@ public static class TaskCompletionAnimator
         }
         if (rowContainer is not null)
         {
-            PlayFadeAnimation(rowContainer, 1.0, 0.62, 220);
+            PlayFadeAnimation(rowContainer, 1.0, 0.65, 180);
         }
 
         try
         {
-            await Task.Delay(250, cts.Token);
+            await Task.Delay(180, cts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -93,42 +93,6 @@ public static class TaskCompletionAnimator
         cts.Dispose();
 
         data.ToggleTaskCompleted(taskId, forceValue: true, suppressCompletionSound: true);
-    }
-
-    private static void PlayCheckPopAnimation(UIElement target)
-    {
-        if (target.RenderTransform is not CompositeTransform transform)
-        {
-            transform = new CompositeTransform();
-            target.RenderTransform = transform;
-            target.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
-        }
-
-        var sb = new Storyboard();
-
-        foreach (var prop in new[] { "ScaleX", "ScaleY" })
-        {
-            var anim = new DoubleAnimationUsingKeyFrames();
-            anim.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0.84 });
-            anim.KeyFrames.Add(new EasingDoubleKeyFrame
-            {
-                KeyTime = TimeSpan.FromMilliseconds(110),
-                Value = 1.16,
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            });
-            anim.KeyFrames.Add(new EasingDoubleKeyFrame
-            {
-                KeyTime = TimeSpan.FromMilliseconds(240),
-                Value = 1.0,
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
-            });
-
-            Storyboard.SetTarget(anim, target);
-            Storyboard.SetTargetProperty(anim, $"(UIElement.RenderTransform).(CompositeTransform.{prop})");
-            sb.Children.Add(anim);
-        }
-
-        sb.Begin();
     }
 
     private static void PlayFadeAnimation(UIElement target, double from, double to, int durationMs)

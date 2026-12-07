@@ -1,8 +1,11 @@
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -116,7 +119,7 @@ public static class MotionHelper
             var pt = e.GetCurrentPoint(element);
             if (!pt.Properties.IsLeftButtonPressed) return;
             state.IsPressed = true;
-            AnimatePressScale(pressedScale, 80);
+            AnimatePressScale(pressedScale, 90);
         }
 
         void OnReleased(object _, PointerRoutedEventArgs __)
@@ -1003,46 +1006,109 @@ public static class MotionHelper
 
     public static Storyboard StartBreathingOpacity(UIElement target, double minOpacity = 0.42, int halfCycleMs = 950)
     {
+        // Idle continuous breathing/pulsing loops are intentionally suppressed per DESIGN.md.
+        target.Opacity = 1.0;
+        return new Storyboard();
+    }
+
+    public static void SnapTranslation(FrameworkElement element, float targetX, float targetY)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        visual.StopAnimation("Translation");
+        visual.Properties.InsertVector3("Translation", new Vector3(targetX, targetY, 0f));
+    }
+
+    public static void AnimateSpringOffsetY(
+        FrameworkElement element,
+        float targetY,
+        float dampingRatio = 0.72f,
+        int periodMs = 55)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+
         if (!Ui.AnimationsEnabled)
         {
-            target.Opacity = 1.0;
-            return new Storyboard();
+            visual.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", new Vector3(0f, targetY, 0f));
+            return;
         }
 
-        var anim = new DoubleAnimation
-        {
-            From = 1.0,
-            To = minOpacity,
-            Duration = TimeSpan.FromMilliseconds(halfCycleMs),
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-        };
-        Storyboard.SetTarget(anim, target);
-        Storyboard.SetTargetProperty(anim, "Opacity");
+        var compositor = visual.Compositor;
+        var spring = compositor.CreateSpringVector3Animation();
+        spring.FinalValue = new Vector3(0f, targetY, 0f);
+        spring.DampingRatio = Math.Clamp(dampingRatio, 0.2f, 1.0f);
+        spring.Period = TimeSpan.FromMilliseconds(Math.Clamp(periodMs, 20, 200));
+        visual.StartAnimation("Translation", spring);
+    }
 
-        var sb = new Storyboard();
-        sb.Children.Add(anim);
+    public static void AnimateSpringOffsetX(
+        FrameworkElement element,
+        float targetX,
+        float dampingRatio = 0.76f,
+        int periodMs = 50)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
 
-        if (target is FrameworkElement fe && !fe.IsLoaded)
+        if (!Ui.AnimationsEnabled)
         {
-            void OnLoaded(object _, RoutedEventArgs __)
-            {
-                fe.Loaded -= OnLoaded;
-                if (fe.IsLoaded)
-                {
-                    sb.Begin();
-                }
-            }
-            fe.Loaded += OnLoaded;
+            visual.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", new Vector3(targetX, 0f, 0f));
+            return;
+        }
+
+        var compositor = visual.Compositor;
+        var spring = compositor.CreateSpringVector3Animation();
+        spring.FinalValue = new Vector3(targetX, 0f, 0f);
+        spring.DampingRatio = Math.Clamp(dampingRatio, 0.2f, 1.0f);
+        spring.Period = TimeSpan.FromMilliseconds(Math.Clamp(periodMs, 20, 200));
+        visual.StartAnimation("Translation", spring);
+    }
+
+    public static void PlaySpringScalePop(
+        FrameworkElement element,
+        float fromScale = 0.84f,
+        float dampingRatio = 0.58f,
+        int periodMs = 48)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        if (!Ui.AnimationsEnabled)
+        {
+            visual.StopAnimation("Scale");
+            visual.Scale = Vector3.One;
+            element.Opacity = 1.0;
+            return;
+        }
+
+        void StartSpring()
+        {
+            float w = (float)Math.Max(1.0, element.ActualWidth);
+            float h = (float)Math.Max(1.0, element.ActualHeight);
+            visual.CenterPoint = new Vector3(w * 0.5f, h * 0.5f, 0f);
+            visual.Scale = new Vector3(fromScale, fromScale, 1f);
+
+            var spring = visual.Compositor.CreateSpringVector3Animation();
+            spring.InitialValue = new Vector3(fromScale, fromScale, 1f);
+            spring.FinalValue = Vector3.One;
+            spring.DampingRatio = Math.Clamp(dampingRatio, 0.2f, 1.0f);
+            spring.Period = TimeSpan.FromMilliseconds(Math.Clamp(periodMs, 20, 200));
+            visual.StartAnimation("Scale", spring);
+        }
+
+        if (element.ActualWidth > 0 && element.ActualHeight > 0)
+        {
+            StartSpring();
         }
         else
         {
-            sb.Begin();
+            RunWhenLoaded(element, () => true, StartSpring);
         }
-
-        return sb;
     }
+
+    public static void PlayPopoverReveal(FrameworkElement element, float fromScale = 0.94f, int durationMs = 200) =>
+        PlaySlideFadeIn(element, offsetY: 6, durationMs: durationMs, fromOpacity: 0.0, fromScale: fromScale);
 
     private static void AnimateScaleInternal(FrameworkElement element, ElementMotionState state, double targetScale, int durationMs)
     {

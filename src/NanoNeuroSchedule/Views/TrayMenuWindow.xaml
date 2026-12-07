@@ -12,48 +12,51 @@
         <Border
             x:Name="MenuCardBorder"
             Width="220"
-            CornerRadius="8"
+            CornerRadius="14"
+            Background="{ThemeResource ElevatedSurfaceBrush}"
             BorderThickness="1"
-            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-            Padding="4"
+            BorderBrush="{ThemeResource HairlineBrush}"
+            Padding="6"
             HorizontalAlignment="Left"
             VerticalAlignment="Top">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="MenuSlideTransform" />
             </Border.RenderTransform>
             <StackPanel Spacing="2">
-                <!-- Optional Focus Status Header (visible when timer is active or paused mid-session) -->
+                <!-- Focus Status Header (visible when timer is active or paused mid-session) -->
                 <StackPanel x:Name="FocusStatusHeader" Visibility="Collapsed" Spacing="2">
-                    <StackPanel Padding="10,6,10,6" Spacing="2">
+                    <StackPanel Padding="10,6,10,6" Spacing="3">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <Border
                                 x:Name="FocusPhaseDot"
                                 Style="{StaticResource PomodoroDotFilledStyle}"
-                                Width="7"
-                                Height="7"
-                                CornerRadius="3.5"
+                                Width="6"
+                                Height="6"
+                                CornerRadius="3"
                                 VerticalAlignment="Center" />
                             <TextBlock
                                 x:Name="FocusStatusSummaryText"
                                 Text=""
                                 FontSize="12"
                                 FontWeight="SemiBold"
+                                Typography.NumeralAlignment="Tabular"
+                                Foreground="{ThemeResource InkPrimaryBrush}"
                                 VerticalAlignment="Center" />
                         </StackPanel>
                         <TextBlock
                             x:Name="FocusStatusTaskText"
                             Text=""
                             Style="{StaticResource MetaTextStyle}"
-                            FontSize="11.5"
+                            FontSize="12"
                             TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Border Style="{StaticResource DividerStyle}" Margin="8,2" />
+                    <Border Style="{StaticResource DividerStyle}" Margin="6,2" />
                 </StackPanel>
 
                 <Button
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="8"
                     Click="RestoreButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="14" />
@@ -61,12 +64,12 @@
                     </StackPanel>
                 </Button>
 
-                <Border Style="{StaticResource DividerStyle}" Margin="8,3" />
+                <Border Style="{StaticResource DividerStyle}" Margin="6,3" />
 
                 <Button
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="8"
                     Click="ToggleFocusButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon x:Name="ToggleFocusIcon" Style="{StaticResource IconFocusStyle}" Glyph="&#xE768;" FontSize="14" />
@@ -77,7 +80,7 @@
                 <Button
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="8"
                     Click="ToggleMiniButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE718;" FontSize="14" />
@@ -85,12 +88,12 @@
                     </StackPanel>
                 </Button>
 
-                <Border Style="{StaticResource DividerStyle}" Margin="8,3" />
+                <Border Style="{StaticResource DividerStyle}" Margin="6,3" />
 
                 <Button
                     Style="{StaticResource DangerGhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="8"
                     Click="ExitButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE7E8;" FontSize="14" />

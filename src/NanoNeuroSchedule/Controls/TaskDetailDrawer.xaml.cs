@@ -12,6 +12,7 @@ public sealed partial class TaskDetailDrawer : UserControl
 {
     private Guid? _taskId;
     private bool _suppressEvents;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _savedTimer;
 
     public Guid? CurrentTaskId => _taskId;
 
@@ -20,12 +21,30 @@ public sealed partial class TaskDetailDrawer : UserControl
     public TaskDetailDrawer()
     {
         InitializeComponent();
+        DetailSavedText.OpacityTransition = MotionHelper.CreateOpacityTransition(140);
+        _savedTimer = DispatcherQueue.CreateTimer();
+        _savedTimer.Interval = TimeSpan.FromMilliseconds(1500);
+        _savedTimer.IsRepeating = false;
+        _savedTimer.Tick += (_, _) => DetailSavedText.Opacity = 0;
+
         Loaded += (_, _) =>
         {
             App.CurrentApp.DataService.DataChanged += OnDataChanged;
             MotionHelper.AttachButtonPressFeedbackToTree(this);
         };
-        Unloaded += (_, _) => App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+        Unloaded += (_, _) =>
+        {
+            _savedTimer.Stop();
+            App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+        };
+    }
+
+    private void FlashSavedIndicator()
+    {
+        if (!IsLoaded) return;
+        _savedTimer.Stop();
+        DetailSavedText.Opacity = 1.0;
+        _savedTimer.Start();
     }
 
     public void LoadTask(Guid taskId)
@@ -94,7 +113,7 @@ public sealed partial class TaskDetailDrawer : UserControl
             foreach (var f in folders)
             {
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                row.Children.Add(Ui.Dot(Ui.FolderColor(f), 8));
+                row.Children.Add(Ui.Dot(Ui.FolderColor(f), 6));
                 row.Children.Add(new TextBlock { Text = f.Name, VerticalAlignment = VerticalAlignment.Center });
                 var item = new ComboBoxItem { Content = row, Tag = f.Id };
                 DetailFolderCombo.Items.Add(item);
@@ -199,6 +218,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null || string.IsNullOrWhiteSpace(text) || task.Title == text) return;
         task.Title = text;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailMyDayToggle_Toggled(object sender, RoutedEventArgs e)
@@ -209,6 +229,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null) return;
         task.PlannedDate = DetailMyDayToggle.IsOn ? new DateTimeOffset(DateTime.Now.Date) : null;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailFolderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -221,6 +242,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null || task.FolderId == nextFolderId) return;
         task.FolderId = nextFolderId;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailStartPicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
@@ -233,6 +255,7 @@ public sealed partial class TaskDetailDrawer : UserControl
             ? new DateTimeOffset(args.NewDate.Value.Date + DetailStartTimePicker.Time)
             : null;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailStartTimePicker_TimeChanged(object? sender, TimePickerValueChangedEventArgs e)
@@ -243,6 +266,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null) return;
         task.StartDate = new DateTimeOffset(DetailStartPicker.Date.Value.Date + e.NewTime);
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailClearStart_Click(object sender, RoutedEventArgs e)
@@ -253,6 +277,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null) return;
         task.StartDate = null;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailPlannedPicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
@@ -263,6 +288,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null) return;
         task.PlannedDate = args.NewDate;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailClearPlanned_Click(object sender, RoutedEventArgs e)
@@ -273,6 +299,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null) return;
         task.PlannedDate = null;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailDdlDatePicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
@@ -285,6 +312,7 @@ public sealed partial class TaskDetailDrawer : UserControl
             ? new DateTimeOffset(args.NewDate.Value.Date + DetailDdlTimePicker.Time)
             : null;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailDdlTimePicker_TimeChanged(object? sender, TimePickerValueChangedEventArgs e)
@@ -295,6 +323,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null) return;
         task.Deadline = new DateTimeOffset(DetailDdlDatePicker.Date.Value.Date + e.NewTime);
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailClearDdl_Click(object sender, RoutedEventArgs e)
@@ -305,6 +334,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null) return;
         task.Deadline = null;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailEstimateBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
@@ -321,6 +351,7 @@ public sealed partial class TaskDetailDrawer : UserControl
 
         task.EstimatedDurationMinutes = nextEstimate;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailClearEstimate_Click(object sender, RoutedEventArgs e)
@@ -331,6 +362,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null || !task.EstimatedDurationMinutes.HasValue) return;
         task.EstimatedDurationMinutes = null;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailNotesBox_LostFocus(object sender, RoutedEventArgs e) => SaveNotes();
@@ -344,6 +376,7 @@ public sealed partial class TaskDetailDrawer : UserControl
         if (task is null || task.Notes == notes) return;
         task.Notes = notes;
         data.UpdateTask(task);
+        FlashSavedIndicator();
     }
 
     private void DetailFocusButton_Click(object sender, RoutedEventArgs e)
@@ -447,13 +480,15 @@ public sealed partial class TaskDetailDrawer : UserControl
         DetailAddStepBox.Focus(FocusState.Programmatic);
     }
 
-    private void DetailDeleteConfirm_Click(object sender, RoutedEventArgs e)
+    private void DetailDeleteButton_Click(object sender, RoutedEventArgs e)
     {
-        DeleteTaskConfirmFlyout.Hide();
         if (!_taskId.HasValue) return;
-        var id = _taskId.Value;
+        var data = App.CurrentApp.DataService;
+        var task = data.GetTaskById(_taskId.Value);
+        if (task is null) return;
         _taskId = null;
         CloseRequested?.Invoke(this, EventArgs.Empty);
-        App.CurrentApp.DataService.DeleteTask(id);
+        data.DeleteTask(task.Id);
+        App.CurrentApp.MainWindow?.ShowUndoDeleteToast(task);
     }
 }

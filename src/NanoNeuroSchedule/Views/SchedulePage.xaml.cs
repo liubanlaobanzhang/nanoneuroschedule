@@ -34,7 +34,7 @@ public sealed partial class SchedulePage : Page
     private Storyboard? _backlogStoryboard;
     private int _backlogAnimToken;
     private bool _isBacklogAnimating;
-    private const double BacklogRailWidth = 280;
+    private const double BacklogRailWidth = 260;
     private Storyboard? _progressStoryboard;
     private int _progressAnimToken;
     private DateOnly? _lastProgressDate;
@@ -220,11 +220,13 @@ public sealed partial class SchedulePage : Page
     {
         var weekEnd = _weekStartDate.AddDays(6);
         RangeTitleText.Text = _weekStartDate.Year == weekEnd.Year
-            ? $"{_weekStartDate:M月d日} – {weekEnd:M月d日}"
-            : $"{_weekStartDate:yyyy/M/d} – {weekEnd:yyyy/M/d}";
+            ? $"{_weekStartDate:M月d日} - {weekEnd:M月d日}"
+            : $"{_weekStartDate:yyyy/M/d} - {weekEnd:yyyy/M/d}";
 
         ModeDayButton.Style = Ui.S(!_isWeekMode ? "ChipAccentButtonStyle" : "ChipButtonStyle");
         ModeWeekButton.Style = Ui.S(_isWeekMode ? "ChipAccentButtonStyle" : "ChipButtonStyle");
+        if (!_isWeekMode) ModeWeekButton.Background = Ui.TransparentBrush;
+        else ModeDayButton.Background = Ui.TransparentBrush;
 
         if (!_isBacklogAnimating)
         {
@@ -286,52 +288,23 @@ public sealed partial class SchedulePage : Page
             return;
         }
 
-        const double gap = 8.0;
+        const double gap = 6.0;
         double colWidth = Math.Max(0, (gridWidth - 6 * gap) / 7.0);
         double targetX = selectedIdx * (colWidth + gap);
 
         WeekSelectionIndicator.Width = colWidth;
         WeekSelectionIndicator.Visibility = Visibility.Visible;
+        WeekSelectionIndicator.Opacity = 1.0;
 
-        if (animate && _lastSelectedDayIndex >= 0 && _lastSelectedDayIndex != selectedIdx)
+        bool shouldSpring = animate && _lastSelectedDayIndex >= 0 && _lastSelectedDayIndex != selectedIdx;
+        if (shouldSpring)
         {
-            double fromX = WeekSelectionTransform.X;
-            _weekSelectionStoryboard?.Stop();
-
-            WeekSelectionTransform.X = targetX;
-            WeekSelectionIndicator.Opacity = 1.0;
-
-            var slide = new DoubleAnimation
-            {
-                From = fromX,
-                To = targetX,
-                Duration = TimeSpan.FromMilliseconds(240),
-                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
-            };
-            Storyboard.SetTarget(slide, WeekSelectionTransform);
-            Storyboard.SetTargetProperty(slide, "X");
-
-            var fade = new DoubleAnimation
-            {
-                From = 0.65,
-                To = 1.0,
-                Duration = TimeSpan.FromMilliseconds(200),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(fade, WeekSelectionIndicator);
-            Storyboard.SetTargetProperty(fade, "Opacity");
-
-            var sb = new Storyboard();
-            sb.Children.Add(slide);
-            sb.Children.Add(fade);
-            _weekSelectionStoryboard = sb;
-            sb.Begin();
+            MotionHelper.AnimateSpringOffsetX(WeekSelectionIndicator, (float)targetX, dampingRatio: 0.76f, periodMs: 50);
         }
         else
         {
             _weekSelectionStoryboard?.Stop();
-            WeekSelectionTransform.X = targetX;
-            WeekSelectionIndicator.Opacity = 1.0;
+            MotionHelper.AnimateSpringOffsetX(WeekSelectionIndicator, (float)targetX, dampingRatio: 1.0f, periodMs: 20);
         }
 
         _lastSelectedDayIndex = selectedIdx;
@@ -531,7 +504,7 @@ public sealed partial class SchedulePage : Page
             foreach (var t in dayTasks.Take(6))
             {
                 var folder = data.GetFolderById(t.FolderId);
-                var dot = Ui.Dot(Ui.FolderColor(folder), 7);
+                var dot = Ui.Dot(Ui.FolderColor(folder), 6);
                 dot.Opacity = t.IsCompleted ? 0.35 : 1.0;
                 ToolTipService.SetToolTip(dot, t.Title);
                 dotsPanel.Children.Add(dot);
@@ -1132,7 +1105,7 @@ public sealed partial class SchedulePage : Page
         };
         if (folder is not null)
         {
-            metaRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 7));
+            metaRow.Children.Add(Ui.Dot(Ui.FolderColor(folder), 6));
             metaRow.Children.Add(new TextBlock
             {
                 Text = folder.Name,

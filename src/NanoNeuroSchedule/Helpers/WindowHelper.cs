@@ -99,21 +99,21 @@ public static class WindowHelper
         bool isDark = actualTheme == ElementTheme.Dark;
         if (isDark)
         {
-            titleBar.ButtonForegroundColor = Colors.White;
+            titleBar.ButtonForegroundColor = Color.FromArgb(0xFF, 0xE6, 0xEE, 0xF5);
             titleBar.ButtonHoverForegroundColor = Colors.White;
-            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF);
-            titleBar.ButtonPressedForegroundColor = Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF);
-            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF);
-            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(0x88, 0xFF, 0xFF, 0xFF);
+            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(0x1A, 0x6B, 0xB6, 0xDB);
+            titleBar.ButtonPressedForegroundColor = Color.FromArgb(0xCC, 0xE6, 0xEE, 0xF5);
+            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(0x28, 0x6B, 0xB6, 0xDB);
+            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(0x88, 0x7E, 0x91, 0xA3);
         }
         else
         {
-            titleBar.ButtonForegroundColor = Color.FromArgb(0xFF, 0x1A, 0x1A, 0x1A);
-            titleBar.ButtonHoverForegroundColor = Colors.Black;
-            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(0x12, 0x00, 0x00, 0x00);
-            titleBar.ButtonPressedForegroundColor = Color.FromArgb(0xAA, 0x00, 0x00, 0x00);
-            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(0x0B, 0x00, 0x00, 0x00);
-            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(0x77, 0x00, 0x00, 0x00);
+            titleBar.ButtonForegroundColor = Color.FromArgb(0xFF, 0x16, 0x20, 0x2A);
+            titleBar.ButtonHoverForegroundColor = Color.FromArgb(0xFF, 0x16, 0x20, 0x2A);
+            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(0x14, 0x1D, 0x63, 0x8A);
+            titleBar.ButtonPressedForegroundColor = Color.FromArgb(0xCC, 0x16, 0x20, 0x2A);
+            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(0x20, 0x1D, 0x63, 0x8A);
+            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(0x88, 0x5B, 0x6D, 0x7D);
         }
     }
 
