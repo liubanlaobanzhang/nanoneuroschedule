@@ -229,31 +229,6 @@
             <!-- URI Protocol -->
             <TextBlock Text="URI" Style="{StaticResource SectionLabelStyle}" LineHeight="0" />
             <StackPanel Spacing="10">
-                <Border Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="12">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox
-                                x:Name="UriInputBox"
-                                Grid.Column="0"
-                                Tag="MonoFont"
-                                FontFamily="{StaticResource MonoFontFamily}"
-                                Text="nanoneuro://task/new?title=测试任务&amp;folder=项目开发&amp;ddl=2026-12-05T18:00" />
-                            <Button
-                                Grid.Column="1"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Content="执行"
-                                Click="ExecuteUriButton_Click" />
-                        </Grid>
-
-                        <Border Style="{StaticResource DividerStyle}" />
-
-                        <StackPanel x:Name="UriPresetsPanel" Spacing="6" />
-                    </StackPanel>
-                </Border>
 
                 <!-- URI Tag-to-Folder Mapping -->
                 <Border Style="{StaticResource CardStyle}">
@@ -502,7 +477,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="NanoNeuro WorkBench" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                         <Border Grid.Column="1" Style="{StaticResource ChipBorderStyle}" VerticalAlignment="Center">
-                            <TextBlock Text="0.7.0" Style="{StaticResource MetaTextStyle}" />
+                            <TextBlock Text="0.8.4" Style="{StaticResource MetaTextStyle}" />
                         </Border>
                     </Grid>
                 </StackPanel>

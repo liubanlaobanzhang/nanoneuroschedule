@@ -66,7 +66,6 @@ public sealed partial class SettingsUriPage : Page
 
     private void BuildUriPresets()
     {
-        UriPresetsPanel.Children.Clear();
         var monoFont = (FontFamily)Application.Current.Resources["MonoFontFamily"];
 
         foreach (var (label, uri) in UriPresets)
@@ -94,7 +93,6 @@ public sealed partial class SettingsUriPage : Page
 
             var runBtn = Ui.IconButton("\uE768", "执行", () =>
             {
-                UriInputBox.Text = capturedUri;
                 App.CurrentApp.MainWindow?.ExecuteUri(capturedUri);
             }, "IconAccentStyle", 13);
 
@@ -115,7 +113,6 @@ public sealed partial class SettingsUriPage : Page
             row.Children.Add(textStack);
             row.Children.Add(actions);
 
-            UriPresetsPanel.Children.Add(row);
         }
     }
 
@@ -460,14 +457,6 @@ public sealed partial class SettingsUriPage : Page
         await dialog.ShowAsync();
     }
 
-    private void ExecuteUriButton_Click(object sender, RoutedEventArgs e)
-    {
-        var raw = UriInputBox.Text?.Trim();
-        if (!string.IsNullOrWhiteSpace(raw))
-        {
-            App.CurrentApp.MainWindow?.ExecuteUri(raw);
-        }
-    }
 
     private bool _suppressAliasEvents;
 
