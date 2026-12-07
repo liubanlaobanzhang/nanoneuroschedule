@@ -22,7 +22,7 @@ public sealed partial class BreakEndPromptWindow : Window
 
         SystemBackdrop = new DesktopAcrylicBackdrop();
         WindowHelper.TrySetAppIcon(this);
-        WindowHelper.ResizeAndCenter(this, 360, 184);
+        WindowHelper.ResizeAndCenter(this, 360, 152);
 
         var appWindow = WindowHelper.GetAppWindow(this);
         WindowHelper.TryHideFromSwitchers(this);
@@ -89,8 +89,8 @@ public sealed partial class BreakEndPromptWindow : Window
         {
             _resolved = true;
             _timer.Stop();
-            CountdownProgressBar.Value = 0;
-            CountdownBadgeText.Text = "0s";
+            CountdownRing.Value = 0;
+            CountdownSecondsText.Text = "0";
             Confirmed?.Invoke(this, EventArgs.Empty);
             try { Close(); } catch { }
             return;
@@ -98,9 +98,8 @@ public sealed partial class BreakEndPromptWindow : Window
 
         var progress = Math.Clamp(remainingMs / (CountdownSeconds * 1000.0) * 100.0, 0, 100);
         var secsLeft = Math.Max(1, (int)Math.Ceiling(remainingMs / 1000.0));
-        CountdownProgressBar.Value = progress;
-        CountdownBadgeText.Text = $"{secsLeft}s";
-        PromptMessageText.Text = $"{secsLeft} 秒后将自动进入强制专注模式";
+        CountdownRing.Value = progress;
+        CountdownSecondsText.Text = secsLeft.ToString();
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)

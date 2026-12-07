@@ -1,29 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    NanoNeuro Design Language · Styles
-    ===================================
-    集中定义所有控件、卡片、文本与图标样式。
-    所有与明暗主题相关的画刷均通过 {ThemeResource} 在样式中绑定，
-    确保窗口根元素切换 RequestedTheme 时，动态创建的控件也能实时响应。
+    NanoNeuro「Calm」v2 · Styles
+    ============================
+    集中定义所有控件、平面分层卡片、排版阶梯、圆角阶梯 (sm=6, md=8, lg=12, xl=16) 与图标样式。
+    所有明暗主题画刷均使用 {ThemeResource}；严禁在 Style Setter 中放置非共享对象（Transform / ThemeShadow / Storyboard / Transition）。
 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <FontFamily x:Key="DisplayFontFamily">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="AppFontFamily">ms-appx:///Assets/Fonts/#HarmonyOS Sans SC, Segoe UI Variable Text, Microsoft YaHei UI</FontFamily>
+    <FontFamily x:Key="DisplayFontFamily">ms-appx:///Assets/Fonts/#HarmonyOS Sans SC, Segoe UI Variable Display, Microsoft YaHei UI</FontFamily>
     <FontFamily x:Key="MonoFontFamily">Cascadia Mono, Consolas, Courier New</FontFamily>
+
+    <!-- Radius tokens -->
+    <CornerRadius x:Key="RadiusSm">6</CornerRadius>
+    <CornerRadius x:Key="RadiusMd">8</CornerRadius>
+    <CornerRadius x:Key="RadiusLg">12</CornerRadius>
+    <CornerRadius x:Key="RadiusXl">16</CornerRadius>
 
     <!-- ===================== Buttons ===================== -->
     <Style x:Key="GhostButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="8,6" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="CornerRadius" Value="8" />
         <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -38,13 +46,13 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="HoverLayer.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                        <Setter Target="HoverLayer.Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="HoverLayer.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
-                                        <Setter Target="ContentPresenter.Opacity" Value="0.8" />
+                                        <Setter Target="HoverLayer.Background" Value="{ThemeResource NeutralSurfaceStrongBrush}" />
+                                        <Setter Target="ContentPresenter.Opacity" Value="0.82" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
@@ -73,7 +81,7 @@
                             Padding="{TemplateBinding Padding}"
                             Foreground="{TemplateBinding Foreground}">
                             <ContentPresenter.OpacityTransition>
-                                <ScalarTransition Duration="0:0:0.10" />
+                                <ScalarTransition Duration="0:0:0.12" />
                             </ContentPresenter.OpacityTransition>
                         </ContentPresenter>
                     </Grid>
@@ -82,15 +90,31 @@
         </Setter>
     </Style>
 
+    <Style x:Key="NavRailButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="6,8" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText2Brush}" />
+    </Style>
+
+    <Style x:Key="NavRailSelectedButtonStyle" TargetType="Button" BasedOn="{StaticResource NavRailButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource BrandContainerBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandOnContainerBrush}" />
+    </Style>
+
     <Style x:Key="NavRowButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="Padding" Value="10,0" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="8" />
     </Style>
 
     <Style x:Key="NavRowSelectedButtonStyle" TargetType="Button" BasedOn="{StaticResource NavRowButtonStyle}">
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandContainerBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandOnContainerBrush}" />
     </Style>
 
     <Style x:Key="IconButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
@@ -105,29 +129,36 @@
     <Style x:Key="ChipButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="CornerRadius" Value="14" />
         <Setter Property="Padding" Value="10,4" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="28" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="ChipAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
         <Setter Property="CornerRadius" Value="14" />
         <Setter Property="Padding" Value="10,4" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="28" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="PhaseSegmentButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
         <Setter Property="CornerRadius" Value="14" />
         <Setter Property="Padding" Value="14,5" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="MinHeight" Value="28" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText2Brush}" />
     </Style>
 
     <Style x:Key="PhaseSegmentActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PhaseSegmentButtonStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandOnPrimaryBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -163,7 +194,7 @@
                             Padding="{TemplateBinding Padding}"
                             Foreground="{TemplateBinding Foreground}">
                             <ContentPresenter.OpacityTransition>
-                                <ScalarTransition Duration="0:0:0.10" />
+                                <ScalarTransition Duration="0:0:0.12" />
                             </ContentPresenter.OpacityTransition>
                         </ContentPresenter>
                     </Grid>
@@ -179,6 +210,8 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="RoundSubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -186,8 +219,12 @@
         <Setter Property="Height" Value="44" />
         <Setter Property="CornerRadius" Value="22" />
         <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="RoundDangerButtonStyle" TargetType="Button">
@@ -201,6 +238,8 @@
         <Setter Property="Foreground" Value="White" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -242,7 +281,7 @@
                             Padding="{TemplateBinding Padding}"
                             Foreground="{TemplateBinding Foreground}">
                             <ContentPresenter.OpacityTransition>
-                                <ScalarTransition Duration="0:0:0.10" />
+                                <ScalarTransition Duration="0:0:0.12" />
                             </ContentPresenter.OpacityTransition>
                         </ContentPresenter>
                     </Border>
@@ -255,14 +294,16 @@
         <Setter Property="Background" Value="{ThemeResource FocusBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource FocusBrush}" />
         <Setter Property="Foreground" Value="White" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="DangerGhostButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource DangerBrush}" />
     </Style>
 
-    <!-- ===================== Round CheckBoxes (Microsoft To-Do Style) ===================== -->
+    <!-- ===================== Round CheckBoxes ===================== -->
     <Style x:Key="RoundCheckBoxStyle" TargetType="CheckBox">
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
@@ -270,6 +311,8 @@
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
@@ -283,15 +326,15 @@
                                 <VisualState x:Name="UncheckedNormal" />
                                 <VisualState x:Name="UncheckedPointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandSubtleBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="0.45" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource BrandPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="UncheckedPressed">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandSoftBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
@@ -302,34 +345,34 @@
                                 </VisualState>
                                 <VisualState x:Name="CheckedNormal">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource DoneBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource DoneBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="White" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorSecondaryBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorSecondaryBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandPrimaryBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource BrandOnPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPressed">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorTertiaryBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorTertiaryBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandPrimaryBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource BrandOnPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedDisabled">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource DoneBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource DoneBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="White" />
                                         <Setter Target="RootGrid.Opacity" Value="0.4" />
                                     </VisualState.Setters>
                                 </VisualState>
@@ -342,9 +385,12 @@
                             Height="20"
                             CornerRadius="10"
                             BorderThickness="1.5"
-                            BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                            BorderBrush="{ThemeResource NeutralOutlineBrush}"
                             Background="Transparent"
                             VerticalAlignment="Center">
+                            <Border.BackgroundTransition>
+                                <BrushTransition Duration="0:0:0.16" />
+                            </Border.BackgroundTransition>
                             <FontIcon
                                 x:Name="CheckGlyph"
                                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -380,15 +426,15 @@
                                 <VisualState x:Name="UncheckedNormal" />
                                 <VisualState x:Name="UncheckedPointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandSubtleBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="0.45" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource BrandPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="UncheckedPressed">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandSoftBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
@@ -399,34 +445,34 @@
                                 </VisualState>
                                 <VisualState x:Name="CheckedNormal">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource DoneBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource DoneBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="White" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorSecondaryBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorSecondaryBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandPrimaryBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource BrandOnPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedPressed">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorTertiaryBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorTertiaryBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource BrandPrimaryBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource BrandOnPrimaryBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="CheckedDisabled">
                                     <VisualState.Setters>
-                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        <Setter Target="CircleBorder.Background" Value="{ThemeResource DoneBrush}" />
+                                        <Setter Target="CircleBorder.BorderBrush" Value="{ThemeResource DoneBrush}" />
                                         <Setter Target="CheckGlyph.Opacity" Value="1" />
-                                        <Setter Target="CheckGlyph.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        <Setter Target="CheckGlyph.Foreground" Value="White" />
                                         <Setter Target="RootGrid.Opacity" Value="0.4" />
                                     </VisualState.Setters>
                                 </VisualState>
@@ -439,9 +485,12 @@
                             Height="16"
                             CornerRadius="8"
                             BorderThickness="1.5"
-                            BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                            BorderBrush="{ThemeResource NeutralOutlineBrush}"
                             Background="Transparent"
                             VerticalAlignment="Center">
+                            <Border.BackgroundTransition>
+                                <BrushTransition Duration="0:0:0.16" />
+                            </Border.BackgroundTransition>
                             <FontIcon
                                 x:Name="CheckGlyph"
                                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -463,58 +512,66 @@
         </Setter>
     </Style>
 
-    <!-- ===================== Borders & Surfaces ===================== -->
+    <!-- ===================== Flat Tonal Surfaces ===================== -->
     <Style x:Key="CardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+
+    <Style x:Key="SubtleCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Padding" Value="16" />
     </Style>
 
     <Style x:Key="TaskRowStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Padding" Value="12,8" />
-        <Setter Property="MinHeight" Value="52" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="MinHeight" Value="44" />
     </Style>
 
     <Style x:Key="TaskRowSelectedStyle" TargetType="Border" BasedOn="{StaticResource TaskRowStyle}">
-        <Setter Property="Background" Value="{ThemeResource BrandSubtleBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandContainerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="TaskRowHoverStyle" TargetType="Border" BasedOn="{StaticResource TaskRowStyle}">
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineBrush}" />
     </Style>
 
     <Style x:Key="ScheduleTaskCardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Padding" Value="8,7" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="8,6" />
     </Style>
 
     <Style x:Key="ScheduleTaskCardSelectedStyle" TargetType="Border" BasedOn="{StaticResource ScheduleTaskCardStyle}">
-        <Setter Property="Background" Value="{ThemeResource BrandSubtleBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandContainerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="ScheduleTaskCardHoverStyle" TargetType="Border" BasedOn="{StaticResource ScheduleTaskCardStyle}">
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineBrush}" />
     </Style>
 
     <Style x:Key="DayCardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="12" />
-        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Padding" Value="12,8" />
         <Setter Property="MinHeight" Value="96" />
     </Style>
 
@@ -523,34 +580,41 @@
     </Style>
 
     <Style x:Key="DayCardHoverStyle" TargetType="Border" BasedOn="{StaticResource DayCardStyle}">
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineBrush}" />
+    </Style>
+
+    <Style x:Key="DayCardDropTargetStyle" TargetType="Border" BasedOn="{StaticResource DayCardStyle}">
+        <Setter Property="Background" Value="{ThemeResource BrandContainerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Padding" Value="11,7" />
     </Style>
 
     <Style x:Key="DayCardPastStyle" TargetType="Border" BasedOn="{StaticResource DayCardStyle}">
         <Setter Property="Background" Value="{ThemeResource PastDayBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
     </Style>
 
     <Style x:Key="DayCardSelectedStyle" TargetType="Border" BasedOn="{StaticResource DayCardStyle}">
-        <Setter Property="Background" Value="{ThemeResource BrandSubtleBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandContainerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="BorderThickness" Value="2" />
-        <Setter Property="Padding" Value="9,7" />
+        <Setter Property="Padding" Value="11,7" />
     </Style>
 
     <Style x:Key="TodayBadgeStyle" TargetType="Border">
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="32" />
         <Setter Property="CornerRadius" Value="16" />
-        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
 
     <Style x:Key="TodayPillStyle" TargetType="Border">
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="8,2" />
-        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
 
@@ -599,42 +663,41 @@
     </Style>
 
     <Style x:Key="GanttGridLineStyle" TargetType="Border">
-        <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
         <Setter Property="BorderThickness" Value="0,0,1,0" />
     </Style>
 
     <Style x:Key="GanttRowHoverStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
     </Style>
 
     <Style x:Key="NavIndicatorStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="Width" Value="3" />
-        <Setter Property="Height" Value="16" />
+        <Setter Property="Height" Value="18" />
         <Setter Property="CornerRadius" Value="2" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="DividerStyle" TargetType="Border">
         <Setter Property="Height" Value="1" />
-        <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
     </Style>
 
-    <!-- Drag-reorder insertion line -->
     <Style x:Key="InsertIndicatorStyle" TargetType="Border">
         <Setter Property="Height" Value="2" />
         <Setter Property="CornerRadius" Value="1" />
-        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="VerticalDividerStyle" TargetType="Border">
         <Setter Property="Width" Value="1" />
-        <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralOutlineSubtleBrush}" />
     </Style>
 
     <Style x:Key="ChipBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
-        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Padding" Value="8,2" />
     </Style>
 
@@ -650,32 +713,32 @@
 
     <Style x:Key="TitleTimerFocusTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{ThemeResource FocusBrush}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Foreground" Value="{ThemeResource FocusTextBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="TitleTimerBreakTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTimerFocusTextStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BreakBrush}" />
     </Style>
 
     <Style x:Key="SoonDdlCapsuleStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource SoonDdlBackgroundBrush}" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="Background" Value="{ThemeResource WarningSubtleBrush}" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="8,3" />
     </Style>
 
     <Style x:Key="ImminentDdlCapsuleStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource ImminentDdlBackgroundBrush}" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="Background" Value="{ThemeResource DangerSubtleBrush}" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="8,3" />
     </Style>
 
     <Style x:Key="ToastStyle" TargetType="Border">
-        <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="12" />
     </Style>
 
     <Style x:Key="PomodoroDotFilledStyle" TargetType="Border">
@@ -690,141 +753,230 @@
         <Setter Property="Height" Value="8" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1.5" />
     </Style>
 
-    <Style x:Key="StatusDotSuccessStyle" TargetType="Border">
+    <Style x:Key="StatusDotOnlineStyle" TargetType="Border">
         <Setter Property="Width" Value="8" />
         <Setter Property="Height" Value="8" />
         <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        <Setter Property="Background" Value="{ThemeResource BrandPrimaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+
+    <Style x:Key="StatusDotOfflineStyle" TargetType="Border">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NeutralText3Brush}" />
+        <Setter Property="BorderThickness" Value="1.5" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="StatusDotErrorStyle" TargetType="Border">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Background" Value="{ThemeResource DangerBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="StatusDotSuccessStyle" TargetType="Border" BasedOn="{StaticResource StatusDotOnlineStyle}" />
 
     <Style x:Key="FocusProgressRingStyle" TargetType="ProgressRing">
         <Setter Property="IsIndeterminate" Value="False" />
         <Setter Property="Minimum" Value="0" />
         <Setter Property="Maximum" Value="100" />
         <Setter Property="Foreground" Value="{ThemeResource FocusBrush}" />
-        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Background" Value="{ThemeResource NeutralSurfaceSubtleBrush}" />
     </Style>
 
     <Style x:Key="BreakProgressRingStyle" TargetType="ProgressRing" BasedOn="{StaticResource FocusProgressRingStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BreakBrush}" />
     </Style>
 
-    <!-- ===================== TextBlocks ===================== -->
-    <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+    <!-- ===================== Typography Scale ===================== -->
+    <Style x:Key="DisplayTimerTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
+        <Setter Property="FontSize" Value="56" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LineHeight" Value="64" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
+    </Style>
+
+    <Style x:Key="TitleLTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
         <Setter Property="FontSize" Value="28" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="LineHeight" Value="38" />
+        <Setter Property="LineHeight" Value="36" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
     </Style>
 
-    <Style x:Key="PageCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-        <Setter Property="FontSize" Value="13" />
+    <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleLTextStyle}" />
+
+    <Style x:Key="TitleTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LineHeight" Value="28" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
+    </Style>
+
+    <Style x:Key="SubtitleTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LineHeight" Value="24" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
+    </Style>
+
+    <Style x:Key="BodyWindowsTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="22" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
+    </Style>
+
+    <Style x:Key="LabelTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LineHeight" Value="18" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
+    </Style>
+
+    <Style x:Key="CaptionTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText2Brush}" />
+    </Style>
+
+    <Style x:Key="PageCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="LineHeight" Value="18" />
     </Style>
 
     <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="LineHeight" Value="21" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LineHeight" Value="18" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText2Brush}" />
         <Setter Property="Margin" Value="2,16,0,8" />
     </Style>
 
     <Style x:Key="TaskTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Setter Property="LineHeight" Value="22" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
 
     <Style x:Key="TaskTitleDoneStyle" TargetType="TextBlock" BasedOn="{StaticResource TaskTitleStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource DoneBrush}" />
         <Setter Property="TextDecorations" Value="Strikethrough" />
     </Style>
 
     <Style x:Key="SmallTaskTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
 
     <Style x:Key="SmallTaskTitleDoneStyle" TargetType="TextBlock" BasedOn="{StaticResource SmallTaskTitleStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource DoneBrush}" />
         <Setter Property="TextDecorations" Value="Strikethrough" />
     </Style>
 
     <Style x:Key="MetaTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText2Brush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
 
     <Style x:Key="MetaAccentTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandPrimaryBrush}" />
+    </Style>
+
+    <Style x:Key="MetaFocusTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource FocusTextBrush}" />
     </Style>
 
     <Style x:Key="MetaWarningTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource WarningTextBrush}" />
     </Style>
 
     <Style x:Key="MetaDangerTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource DangerBrush}" />
+    </Style>
+
+    <Style x:Key="MetaDoneTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource DoneBrush}" />
     </Style>
 
     <Style x:Key="MetaSuccessTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MetaTextStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BreakBrush}" />
     </Style>
 
     <Style x:Key="CountTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText3Brush}" />
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="BarTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="Medium" />
-        <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="White" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
 
     <Style x:Key="EmptyStateTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="LineHeight" Value="22" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText3Brush}" />
         <Setter Property="TextAlignment" Value="Center" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style x:Key="TodayNumberTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="18" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandOnPrimaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="DayNumberTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
-        <Setter Property="FontSize" Value="26" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
         <Setter Property="TextLineBounds" Value="Tight" />
     </Style>
 
     <Style x:Key="DayNumberPastTextStyle" TargetType="TextBlock" BasedOn="{StaticResource DayNumberTextStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorDisabledBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText3Brush}" />
     </Style>
 
     <Style x:Key="BorderlessTextBoxStyle" TargetType="TextBox">
@@ -832,29 +984,37 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="4,6" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="2" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="BorderlessDoneTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource BorderlessTextBoxStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource DoneBrush}" />
     </Style>
 
     <!-- ===================== FontIcons ===================== -->
+    <Style x:Key="IconPrimaryStyle" TargetType="FontIcon">
+        <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText1Brush}" />
+    </Style>
+
     <Style x:Key="IconSecondaryStyle" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText2Brush}" />
     </Style>
 
     <Style x:Key="IconTertiaryStyle" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NeutralText3Brush}" />
     </Style>
 
     <Style x:Key="IconAccentStyle" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandPrimaryBrush}" />
     </Style>
 
     <Style x:Key="IconFocusStyle" TargetType="FontIcon">
@@ -872,24 +1032,30 @@
     <Style x:Key="IconWarningStyle" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource WarningTextBrush}" />
     </Style>
 
     <Style x:Key="IconDangerStyle" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource DangerBrush}" />
+    </Style>
+
+    <Style x:Key="IconDoneStyle" TargetType="FontIcon">
+        <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{ThemeResource DoneBrush}" />
     </Style>
 
     <Style x:Key="IconSuccessStyle" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BreakBrush}" />
     </Style>
 
     <Style x:Key="IconOnAccentStyle" TargetType="FontIcon">
         <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource BrandOnPrimaryBrush}" />
     </Style>
 </ResourceDictionary>

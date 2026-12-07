@@ -45,6 +45,10 @@ public sealed partial class FocusPage : Page
     private bool _eventsSubscribed;
     private bool _motionAttached;
     private bool _isConfirmDialogOpen;
+    private Storyboard? _pomodoroBreathSb;
+    private Storyboard? _planBreathSb;
+    private bool _isBreathingActive;
+    private bool _recedeApplied;
 
     public FocusPage()
     {
@@ -57,7 +61,10 @@ public sealed partial class FocusPage : Page
             {
                 _eventsSubscribed = true;
                 App.CurrentApp.FocusTimerService.StateChanged += OnTimerStateChanged;
+                App.CurrentApp.FocusTimerService.PhaseCompleted += OnFocusCelebrationTriggered;
+                App.CurrentApp.FocusTimerService.PlanCompleted += OnFocusPlanCelebrationTriggered;
                 App.CurrentApp.DataService.DataChanged += OnDataChanged;
+                App.CurrentApp.SyncService.RemoteNotification += OnRemoteNotificationForChip;
                 if (App.CurrentApp.MainWindow is not null)
                 {
                     App.CurrentApp.MainWindow.CurrentDateChanged += OnCurrentDateChanged;
@@ -82,12 +89,16 @@ public sealed partial class FocusPage : Page
             {
                 _eventsSubscribed = false;
                 App.CurrentApp.FocusTimerService.StateChanged -= OnTimerStateChanged;
+                App.CurrentApp.FocusTimerService.PhaseCompleted -= OnFocusCelebrationTriggered;
+                App.CurrentApp.FocusTimerService.PlanCompleted -= OnFocusPlanCelebrationTriggered;
                 App.CurrentApp.DataService.DataChanged -= OnDataChanged;
+                App.CurrentApp.SyncService.RemoteNotification -= OnRemoteNotificationForChip;
                 if (App.CurrentApp.MainWindow is not null)
                 {
                     App.CurrentApp.MainWindow.CurrentDateChanged -= OnCurrentDateChanged;
                 }
             }
+            StopRingBreathing();
             StopPillState(_modePill);
             StopPillState(_phasePill);
             MotionHelper.StopAnimations(this);
@@ -112,6 +123,110 @@ public sealed partial class FocusPage : Page
     private void OnDataChanged(object? sender, EventArgs e) => RefreshUi();
 
     private void OnCurrentDateChanged(object? sender, DateOnly today) => RefreshUi();
+
+    private void OnRemoteNotificationForChip(object? sender, (string Title, string Message, bool IsError) info)
+    {
+        if (info.IsError) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            RemoteControlChip.Visibility = Visibility.Visible;
+            MotionHelper.PlayGentleSlideFadeIn(RemoteControlChip, offsetY: -4);
+        });
+    }
+
+    private void OnFocusCelebrationTriggered(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() => PlayCelebrationGlow(PomodoroCelebrationGlow));
+    }
+
+    private void OnFocusPlanCelebrationTriggered(object? sender, PlanCompletedEventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() => PlayCelebrationGlow(PlanCelebrationGlow));
+    }
+
+    private static void PlayCelebrationGlow(UIElement glow)
+    {
+        if (!Ui.AnimationsEnabled) return;
+        if (glow.RenderTransform is not CompositeTransform ct)
+        {
+            glow.ScaleTransition = null;
+            ct = new CompositeTransform();
+            glow.RenderTransform = ct;
+            glow.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+        }
+
+        ct.ScaleX = 1.0;
+        ct.ScaleY = 1.0;
+        glow.Opacity = 0.0;
+
+        var sb = new Storyboard();
+        var fade = new DoubleAnimationUsingKeyFrames();
+        fade.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(180), Value = 0.75, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        fade.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(900), Value = 0.0, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        Storyboard.SetTarget(fade, glow);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        sb.Children.Add(fade);
+
+        foreach (var prop in new[] { "ScaleX", "ScaleY" })
+        {
+            var scale = new DoubleAnimation
+            {
+                From = 1.0,
+                To = 1.14,
+                Duration = TimeSpan.FromMilliseconds(900),
+                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 3.5 }
+            };
+            Storyboard.SetTarget(scale, glow);
+            Storyboard.SetTargetProperty(scale, $"(UIElement.RenderTransform).(CompositeTransform.{prop})");
+            sb.Children.Add(scale);
+        }
+        sb.Begin();
+    }
+
+    private void SyncFocusAtmosphere(bool isRunning, bool isPlan)
+    {
+        // 1. 「专注即退场」: gently recede secondary controls while running, restore on pause
+        if (_recedeApplied != isRunning)
+        {
+            _recedeApplied = isRunning;
+            double auxOpacity = isRunning ? 0.35 : 1.0;
+            PhaseSwitcherBorder.Opacity = auxOpacity;
+            DurationPresetsPanel.Opacity = auxOpacity;
+            FocusAidsCard.Opacity = auxOpacity;
+            PlanManagerCard.Opacity = isRunning ? 0.45 : 1.0;
+        }
+
+        // 2. Breathing ring (ONLY toggled when running state or mode changes, never on 1s tick)
+        if (isRunning && Ui.AnimationsEnabled)
+        {
+            if (!_isBreathingActive)
+            {
+                _isBreathingActive = true;
+                StopRingBreathing(keepFlag: true);
+                if (isPlan)
+                {
+                    _planBreathSb = MotionHelper.StartBreathingRing(PlanRingContainer);
+                }
+                else
+                {
+                    _pomodoroBreathSb = MotionHelper.StartBreathingRing(PomodoroRingContainer);
+                }
+            }
+        }
+        else if (_isBreathingActive)
+        {
+            StopRingBreathing();
+        }
+    }
+
+    private void StopRingBreathing(bool keepFlag = false)
+    {
+        if (!keepFlag) _isBreathingActive = false;
+        MotionHelper.StopBreathingRing(PomodoroRingContainer, _pomodoroBreathSb);
+        _pomodoroBreathSb = null;
+        MotionHelper.StopBreathingRing(PlanRingContainer, _planBreathSb);
+        _planBreathSb = null;
+    }
 
     private void RefreshUi()
     {
@@ -187,6 +302,11 @@ public sealed partial class FocusPage : Page
                 PlanTitleText.Text = preset?.Name ?? "暂无计时方案";
                 PlanCountdownText.Text = timer.FormattedPrimaryCountdown;
                 PlanSegmentSubtitleText.Text = timer.CurrentPlanSubtitle;
+                FocusPlanRing.UpdateState(
+                    preset?.Segments,
+                    timer.CurrentSegmentIndex,
+                    timer.CurrentSegmentProgress01,
+                    timer.IsInSegmentWarningWindow);
                 FocusPlanProgressBar.IsScrubEnabled = timer.CanAdjustPlanInitialProgress;
                 FocusPlanProgressBar.UpdateState(
                     preset?.Segments,
@@ -227,16 +347,19 @@ public sealed partial class FocusPage : Page
                 PlanResetButton.IsEnabled = !timer.IsForcedFullscreenLocked;
                 PlanNextButton.IsEnabled = timer.CanGoNextSegment;
 
-                if (_lastRenderedIsRunning != timer.IsRunning)
+                if (_lastRenderedIsRunning != timer.IsRunning || modeJustChanged)
                 {
                     bool hadPrevRunning = _lastRenderedIsRunning.HasValue;
+                    bool runningChanged = _lastRenderedIsRunning != timer.IsRunning;
                     string glyph = timer.IsRunning ? "\uE769" : "\uE768";
                     PlanStartPauseIcon.Glyph = glyph;
                     StartPauseIcon.Glyph = glyph;
                     ToolTipService.SetToolTip(PlanStartPauseButton, timer.IsRunning ? "暂停" : "开始");
                     ToolTipService.SetToolTip(StartPauseButton, timer.IsRunning ? "暂停" : "开始");
                     _lastRenderedIsRunning = timer.IsRunning;
-                    if (hadPrevRunning && IsLoaded)
+                    if (modeJustChanged) StopRingBreathing();
+                    SyncFocusAtmosphere(timer.IsRunning, isPlan: true);
+                    if (runningChanged && hadPrevRunning && IsLoaded)
                     {
                         MotionHelper.PlayIconSwap(PlanStartPauseIcon);
                     }
@@ -317,16 +440,19 @@ public sealed partial class FocusPage : Page
                 ? (timer.Phase == PomodoroPhase.Work ? "专注中" : "休息中")
                 : (timer.Remaining < timer.TotalDuration && timer.Remaining > TimeSpan.Zero ? "已暂停" : "就绪");
 
-            if (_lastRenderedIsRunning != timer.IsRunning)
+            if (_lastRenderedIsRunning != timer.IsRunning || modeJustChanged)
             {
                 bool hadPrevRunning = _lastRenderedIsRunning.HasValue;
+                bool runningChanged = _lastRenderedIsRunning != timer.IsRunning;
                 string glyph = timer.IsRunning ? "\uE769" : "\uE768";
                 StartPauseIcon.Glyph = glyph;
                 PlanStartPauseIcon.Glyph = glyph;
                 ToolTipService.SetToolTip(StartPauseButton, timer.IsRunning ? "暂停" : "开始");
                 ToolTipService.SetToolTip(PlanStartPauseButton, timer.IsRunning ? "暂停" : "开始");
                 _lastRenderedIsRunning = timer.IsRunning;
-                if (hadPrevRunning && IsLoaded)
+                if (modeJustChanged) StopRingBreathing();
+                SyncFocusAtmosphere(timer.IsRunning, isPlan: false);
+                if (runningChanged && hadPrevRunning && IsLoaded)
                 {
                     MotionHelper.PlayIconSwap(StartPauseIcon);
                 }

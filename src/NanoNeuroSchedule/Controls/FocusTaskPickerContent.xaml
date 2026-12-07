@@ -23,6 +23,7 @@
                 Style="{StaticResource IconButtonStyle}"
                 Visibility="Collapsed"
                 Click="ClearSearchButton_Click"
+                AutomationProperties.Name="清空搜索"
                 ToolTipService.ToolTip="清空搜索">
                 <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="11" />
             </Button>

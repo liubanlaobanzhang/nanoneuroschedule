@@ -13,8 +13,12 @@ public sealed class SoundService : IDisposable
     private const long MaxCachedWavBytes = 10L * 1024 * 1024;
 
     private readonly DataService _dataService;
-    private readonly byte[] _defaultDingWavBytes;
-    private GCHandle _defaultDingHandle;
+    private readonly byte[] _completeWavBytes;
+    private readonly byte[]? _phaseWavBytes;
+    private readonly byte[]? _errorWavBytes;
+    private GCHandle _completeHandle;
+    private GCHandle _phaseHandle;
+    private GCHandle _errorHandle;
     private readonly object _playbackLock = new();
 
     private string? _cachedWavPath;
@@ -32,14 +36,43 @@ public sealed class SoundService : IDisposable
     public SoundService(DataService dataService)
     {
         _dataService = dataService;
-        _defaultDingWavBytes = BuildDefaultDingWavBytes();
-        _defaultDingHandle = GCHandle.Alloc(_defaultDingWavBytes, GCHandleType.Pinned);
+
+        _completeWavBytes = LoadBundledWav("complete.wav") ?? BuildFallbackDingWavBytes();
+        _completeHandle = GCHandle.Alloc(_completeWavBytes, GCHandleType.Pinned);
+
+        _phaseWavBytes = LoadBundledWav("phase.wav");
+        if (_phaseWavBytes is not null)
+        {
+            _phaseHandle = GCHandle.Alloc(_phaseWavBytes, GCHandleType.Pinned);
+        }
+
+        _errorWavBytes = LoadBundledWav("error.wav");
+        if (_errorWavBytes is not null)
+        {
+            _errorHandle = GCHandle.Alloc(_errorWavBytes, GCHandleType.Pinned);
+        }
 
         var customPath = ResolvedCustomSoundPath;
         if (customPath is not null && !IsWavPath(customPath))
         {
             _ = Task.Run(() => PrewarmCustomNonWav(customPath));
         }
+    }
+
+    private static byte[]? LoadBundledWav(string fileName)
+    {
+        try
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Sounds", fileName);
+            if (File.Exists(path))
+            {
+                return File.ReadAllBytes(path);
+            }
+        }
+        catch
+        {
+        }
+        return null;
     }
 
     public string? ResolvedCustomSoundPath
@@ -62,7 +95,10 @@ public sealed class SoundService : IDisposable
     private static bool IsWavPath(string path) =>
         string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase);
 
-    public void PlayTaskCompleted(bool forceEvenIfDisabled = false)
+    /// <summary>
+    /// Plays complete.wav (or user's custom completion sound if configured).
+    /// </summary>
+    public void PlayComplete(bool forceEvenIfDisabled = false)
     {
         if (_disposed) return;
         if (!forceEvenIfDisabled && !_dataService.Store.CompletionSoundEnabled) return;
@@ -70,12 +106,39 @@ public sealed class SoundService : IDisposable
         var customPath = ResolvedCustomSoundPath;
         if (customPath is null || IsWavPath(customPath))
         {
-            ThreadPool.QueueUserWorkItem(_ => PlayWavOnWorker(customPath));
+            ThreadPool.QueueUserWorkItem(_ => PlayCompleteWavOnWorker(customPath));
             return;
         }
 
         ThreadPool.QueueUserWorkItem(_ => PlayCustomMediaOnWorker(customPath));
     }
+
+    /// <summary>
+    /// Plays phase.wav (phase/segment transition, warning, plan completion, overtime, milestone).
+    /// Never overridden by custom completion sound.
+    /// </summary>
+    public void PlayPhase(bool forceEvenIfDisabled = false)
+    {
+        if (_disposed) return;
+        if (!forceEvenIfDisabled && !_dataService.Store.CompletionSoundEnabled) return;
+
+        ThreadPool.QueueUserWorkItem(_ => PlayPinnedHandleOnWorker(_phaseHandle.IsAllocated ? _phaseHandle : _completeHandle));
+    }
+
+    /// <summary>
+    /// Plays error.wav (lock screen wrong PIN, remote control error).
+    /// Never overridden by custom completion sound.
+    /// </summary>
+    public void PlayError(bool forceEvenIfDisabled = false)
+    {
+        if (_disposed) return;
+        if (!forceEvenIfDisabled && !_dataService.Store.CompletionSoundEnabled) return;
+
+        if (!_errorHandle.IsAllocated) return;
+        ThreadPool.QueueUserWorkItem(_ => PlayPinnedHandleOnWorker(_errorHandle));
+    }
+
+    public void PlayTaskCompleted(bool forceEvenIfDisabled = false) => PlayComplete(forceEvenIfDisabled);
 
     public Task PlayTaskCompletedAsync(CancellationToken cancellationToken = default)
     {
@@ -85,7 +148,7 @@ public sealed class SoundService : IDisposable
             return Task.FromCanceled(cancellationToken);
         }
 
-        PlayTaskCompleted();
+        PlayComplete();
         return Task.CompletedTask;
     }
 
@@ -114,7 +177,26 @@ public sealed class SoundService : IDisposable
         }
     }
 
-    private void PlayWavOnWorker(string? customWavPath)
+    private void PlayPinnedHandleOnWorker(GCHandle handle)
+    {
+        if (_disposed || !handle.IsAllocated) return;
+
+        lock (_playbackLock)
+        {
+            if (_disposed || !handle.IsAllocated) return;
+
+            try
+            {
+                _player?.Pause();
+                PlaySoundW(handle.AddrOfPinnedObject(), IntPtr.Zero, SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void PlayCompleteWavOnWorker(string? customWavPath)
     {
         if (_disposed) return;
 
@@ -124,10 +206,7 @@ public sealed class SoundService : IDisposable
 
             try
             {
-                if (_player is not null)
-                {
-                    _player.Pause();
-                }
+                _player?.Pause();
 
                 if (customWavPath is not null && TryGetPinnedCustomWavPtr(customWavPath, out var customPtr))
                 {
@@ -137,19 +216,17 @@ public sealed class SoundService : IDisposable
 
                 if (customWavPath is not null)
                 {
-                    // Custom WAV exceeded size limit or failed to load into memory: fall back to MediaPlayer.
                     PlayCustomMediaLocked(customWavPath);
                     return;
                 }
 
-                if (_defaultDingHandle.IsAllocated)
+                if (_completeHandle.IsAllocated)
                 {
-                    PlaySoundW(_defaultDingHandle.AddrOfPinnedObject(), IntPtr.Zero, SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
+                    PlaySoundW(_completeHandle.AddrOfPinnedObject(), IntPtr.Zero, SND_ASYNC | SND_NODEFAULT | SND_MEMORY);
                 }
             }
             catch
             {
-                // Ignore audio playback errors (e.g., missing audio device).
             }
         }
     }
@@ -218,7 +295,6 @@ public sealed class SoundService : IDisposable
             }
             catch
             {
-                // Ignore audio playback errors (e.g., missing audio device or unsupported codec).
             }
         }
     }
@@ -362,59 +438,21 @@ public sealed class SoundService : IDisposable
         _dataService.SetCompletionSound(_dataService.Store.CompletionSoundEnabled, string.Empty);
     }
 
-    private static byte[] BuildDefaultDingWavBytes()
+    private static byte[] BuildFallbackDingWavBytes()
     {
-        const int sampleRate = 44100;
-        const double durationSec = 0.58;
+        const int sampleRate = 48000;
+        const double durationSec = 0.45;
         int sampleCount = (int)(sampleRate * durationSec);
-        var floatSamples = new double[sampleCount];
-
-        const double attackSec = 0.004;
-        const double secondNoteStart = 0.055;
-        double maxAbs = 0;
-
-        for (int i = 0; i < sampleCount; i++)
-        {
-            double t = (double)i / sampleRate;
-
-            // Note 1: warm crystal chime (C6 + E6 + soft C7 shimmer)
-            double env1 = (t < attackSec ? t / attackSec : 1.0) * Math.Exp(-t * 6.5);
-            double wave1 =
-                0.55 * Math.Sin(2.0 * Math.PI * 1046.50 * t) +
-                0.28 * Math.Sin(2.0 * Math.PI * 1318.51 * t) +
-                0.15 * Math.Sin(2.0 * Math.PI * 2093.00 * t);
-            double sample = env1 * wave1;
-
-            // Note 2: bright fifth (G6 + soft G7) entering smoothly
-            if (t >= secondNoteStart)
-            {
-                double dt = t - secondNoteStart;
-                double env2 = (dt < attackSec ? dt / attackSec : 1.0) * Math.Exp(-dt * 6.0);
-                double wave2 =
-                    0.65 * Math.Sin(2.0 * Math.PI * 1567.98 * dt) +
-                    0.18 * Math.Sin(2.0 * Math.PI * 3135.96 * dt);
-                sample += env2 * wave2;
-            }
-
-            floatSamples[i] = sample;
-            double abs = Math.Abs(sample);
-            if (abs > maxAbs) maxAbs = abs;
-        }
-
-        // 0.64 ~= 0.75 * 0.85 to preserve perceived volume without MediaPlayer overhead
-        double scale = maxAbs > 0 ? (0.64 * short.MaxValue) / maxAbs : 0;
-
         using var ms = new MemoryStream(44 + sampleCount * 2);
         using var bw = new BinaryWriter(ms);
 
-        // RIFF WAVE header (16-bit mono PCM)
         bw.Write("RIFF"u8);
         bw.Write(36 + sampleCount * 2);
         bw.Write("WAVE"u8);
         bw.Write("fmt "u8);
         bw.Write(16);
-        bw.Write((short)1); // PCM
-        bw.Write((short)1); // Mono
+        bw.Write((short)1);
+        bw.Write((short)1);
         bw.Write(sampleRate);
         bw.Write(sampleRate * 2);
         bw.Write((short)2);
@@ -424,10 +462,11 @@ public sealed class SoundService : IDisposable
 
         for (int i = 0; i < sampleCount; i++)
         {
-            short pcm = (short)Math.Clamp(Math.Round(floatSamples[i] * scale), short.MinValue, short.MaxValue);
-            bw.Write(pcm);
+            double t = (double)i / sampleRate;
+            double env = Math.Min(1.0, t / 0.004) * Math.Exp(-t * 7.5);
+            double sample = env * (0.6 * Math.Sin(2 * Math.PI * 1046.5 * t) + 0.3 * Math.Sin(2 * Math.PI * 1567.98 * t));
+            bw.Write((short)Math.Clamp(Math.Round(sample * 0.55 * short.MaxValue), short.MinValue, short.MaxValue));
         }
-
         bw.Flush();
         return ms.ToArray();
     }
@@ -450,10 +489,9 @@ public sealed class SoundService : IDisposable
             ReleaseCachedWavLocked();
             DisposeMediaPlayerLocked();
 
-            if (_defaultDingHandle.IsAllocated)
-            {
-                _defaultDingHandle.Free();
-            }
+            if (_completeHandle.IsAllocated) _completeHandle.Free();
+            if (_phaseHandle.IsAllocated) _phaseHandle.Free();
+            if (_errorHandle.IsAllocated) _errorHandle.Free();
         }
     }
 

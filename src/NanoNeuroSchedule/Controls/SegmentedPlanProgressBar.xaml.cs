@@ -163,9 +163,12 @@ public sealed partial class SegmentedPlanProgressBar : UserControl
                 Width = new GridLength(duration, GridUnitType.Star)
             });
 
+            bool isDark = ActualTheme == ElementTheme.Dark;
             Color segColor = Ui.TryParseHexColor(seg.ColorHex, out var parsed)
                 ? parsed
-                : (seg.IsBreak ? Ui.FolderPalette[6] : Ui.FolderPalette[0]);
+                : (seg.IsBreak
+                    ? (isDark ? Color.FromArgb(255, 0x5C, 0xC4, 0xC4) : Color.FromArgb(255, 0x1D, 0x8A, 0x8A))
+                    : (isDark ? Color.FromArgb(255, 0xF4, 0x7D, 0x62) : Color.FromArgb(255, 0xF2, 0x6B, 0x4F)));
             var trackColor = Color.FromArgb(64, segColor.R, segColor.G, segColor.B);
             var activeRingColor = Color.FromArgb(220, segColor.R, segColor.G, segColor.B);
 

@@ -19,7 +19,20 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="专注模式" Style="{StaticResource PageTitleStyle}" FontWeight="Bold" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="专注模式" Style="{StaticResource PageTitleStyle}" FontWeight="Bold" VerticalAlignment="Center" />
+                    <Border
+                        x:Name="RemoteControlChip"
+                        Style="{StaticResource ChipBorderStyle}"
+                        Background="{ThemeResource BrandContainerBrush}"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconAccentStyle}" Glyph="&#xE8EA;" FontSize="11" />
+                            <TextBlock Text="来自手机" Style="{StaticResource MetaAccentTextStyle}" FontWeight="Medium" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
                 <Border
                     Grid.Column="1"
@@ -69,10 +82,14 @@
                         <StackPanel x:Name="PomodoroStagePanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="22">
                         <!-- Segmented Phase Switcher -->
                         <Border
+                            x:Name="PhaseSwitcherBorder"
                             HorizontalAlignment="Center"
                             CornerRadius="18"
                             Padding="4"
-                            Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            Background="{ThemeResource NeutralSurfaceSubtleBrush}">
+                            <Border.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.20" />
+                            </Border.OpacityTransition>
                             <Grid x:Name="PhaseSwitcherHost" SizeChanged="PhaseSwitcherHost_SizeChanged">
                                 <Border
                                     x:Name="PhaseSelectionPill"
@@ -106,15 +123,23 @@
                             </Grid>
                         </Border>
 
-                        <!-- Circular Progress Ring + Countdown -->
-                        <Grid Width="260" Height="260" HorizontalAlignment="Center">
+                        <!-- Circular Progress Ring + Fixed-Width Countdown -->
+                        <Grid x:Name="PomodoroRingContainer" Width="260" Height="260" HorizontalAlignment="Center">
+                            <Ellipse
+                                x:Name="PomodoroCelebrationGlow"
+                                Width="260"
+                                Height="260"
+                                Stroke="{ThemeResource FocusBrush}"
+                                StrokeThickness="4"
+                                Opacity="0"
+                                IsHitTestVisible="False" />
                             <ProgressRing
                                 x:Name="TimerProgressRing"
                                 Width="260"
                                 Height="260"
                                 Style="{StaticResource FocusProgressRingStyle}"
                                 Value="0" />
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
                                 <TextBlock
                                     x:Name="PhaseStatusText"
                                     Text="专注"
@@ -122,13 +147,10 @@
                                     FontSize="13"
                                     CharacterSpacing="60"
                                     HorizontalAlignment="Center" />
-                                <TextBlock
+                                <controls:TimerDigitsDisplay
                                     x:Name="CountdownText"
                                     Text="25:00"
-                                    FontFamily="{StaticResource DisplayFontFamily}"
-                                    FontSize="54"
-                                    FontWeight="SemiBold"
-                                    TextLineBounds="Tight"
+                                    DigitFontSize="54"
                                     HorizontalAlignment="Center" />
                                 <TextBlock
                                     x:Name="TimerStateText"
@@ -154,6 +176,7 @@
                             <Button
                                 Style="{StaticResource RoundSubtleButtonStyle}"
                                 Click="ResetButton_Click"
+                                AutomationProperties.Name="重置计时器"
                                 ToolTipService.ToolTip="重置">
                                 <FontIcon x:Name="ResetIcon" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE72C;" FontSize="16" />
                             </Button>
@@ -162,6 +185,7 @@
                                 x:Name="StartPauseButton"
                                 Style="{StaticResource RoundAccentButtonStyle}"
                                 Click="StartPauseButton_Click"
+                                AutomationProperties.Name="开始或暂停专注"
                                 ToolTipService.ToolTip="开始">
                                 <FontIcon
                                     x:Name="StartPauseIcon"
@@ -173,13 +197,17 @@
                             <Button
                                 Style="{StaticResource RoundSubtleButtonStyle}"
                                 Click="MinimizeToTrayButton_Click"
+                                AutomationProperties.Name="最小化到托盘"
                                 ToolTipService.ToolTip="托盘">
                                 <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE921;" FontSize="16" />
                             </Button>
                         </StackPanel>
 
                         <!-- Duration Preset Chips + Custom Flyout -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                        <StackPanel x:Name="DurationPresetsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                            <StackPanel.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.20" />
+                            </StackPanel.OpacityTransition>
                             <Button x:Name="Preset15Button" Style="{StaticResource ChipButtonStyle}" Content="15 分" Tag="15" Click="QuickPresetButton_Click" />
                             <Button x:Name="Preset25Button" Style="{StaticResource ChipButtonStyle}" Content="25 分" Tag="25" Click="QuickPresetButton_Click" />
                             <Button x:Name="Preset45Button" Style="{StaticResource ChipButtonStyle}" Content="45 分" Tag="45" Click="QuickPresetButton_Click" />
@@ -218,32 +246,41 @@
                                 HorizontalAlignment="Center"
                                 TextTrimming="CharacterEllipsis" />
 
-                            <StackPanel HorizontalAlignment="Center" Spacing="8">
-                                <Button
-                                    x:Name="PlanCountdownButton"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    HorizontalAlignment="Center"
-                                    Padding="14,6"
-                                    CornerRadius="12"
-                                    Click="TogglePlanCountdownDisplay_Click"
-                                    ToolTipService.ToolTip="点击切换：当前板块剩余 / 整场总剩余">
+                            <!-- Segmented Ring + Fixed-Width Countdown -->
+                            <Grid x:Name="PlanRingContainer" Width="260" Height="260" HorizontalAlignment="Center">
+                                <Ellipse
+                                    x:Name="PlanCelebrationGlow"
+                                    Width="260"
+                                    Height="260"
+                                    Stroke="{ThemeResource BrandPrimaryBrush}"
+                                    StrokeThickness="4"
+                                    Opacity="0"
+                                    IsHitTestVisible="False" />
+                                <controls:SegmentedPlanRing x:Name="FocusPlanRing" />
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+                                    <Button
+                                        x:Name="PlanCountdownButton"
+                                        Style="{StaticResource GhostButtonStyle}"
+                                        HorizontalAlignment="Center"
+                                        Padding="8,4"
+                                        CornerRadius="10"
+                                        Click="TogglePlanCountdownDisplay_Click"
+                                        AutomationProperties.Name="切换本段剩余或总剩余"
+                                        ToolTipService.ToolTip="点击切换：当前板块剩余 / 整场总剩余">
+                                        <controls:TimerDigitsDisplay
+                                            x:Name="PlanCountdownText"
+                                            Text="30:00"
+                                            DigitFontSize="50"
+                                            HorizontalAlignment="Center" />
+                                    </Button>
                                     <TextBlock
-                                        x:Name="PlanCountdownText"
-                                        Text="30:00"
-                                        Typography.NumeralAlignment="Tabular"
-                                        FontFamily="{StaticResource DisplayFontFamily}"
-                                        FontSize="58"
-                                        FontWeight="SemiBold"
-                                        TextLineBounds="Tight"
+                                        x:Name="PlanSegmentSubtitleText"
+                                        Text="1/4 选择题"
+                                        Style="{StaticResource MetaTextStyle}"
+                                        FontSize="13"
                                         HorizontalAlignment="Center" />
-                                </Button>
-                                <TextBlock
-                                    x:Name="PlanSegmentSubtitleText"
-                                    Text="1/4 选择题"
-                                    Style="{StaticResource MetaTextStyle}"
-                                    FontSize="14"
-                                    HorizontalAlignment="Center" />
-                            </StackPanel>
+                                </StackPanel>
+                            </Grid>
 
                             <controls:SegmentedPlanProgressBar
                                 x:Name="FocusPlanProgressBar"
@@ -495,8 +532,11 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Focus Aids Settings Card (Minimal, no descriptive copy) -->
-                    <Border Style="{StaticResource CardStyle}" Padding="0">
+                    <!-- Focus Aids Settings Card (Recedes while running) -->
+                    <Border x:Name="FocusAidsCard" Style="{StaticResource CardStyle}" Padding="0">
+                        <Border.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.20" />
+                        </Border.OpacityTransition>
                         <StackPanel>
                             <Grid Padding="16,12" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>

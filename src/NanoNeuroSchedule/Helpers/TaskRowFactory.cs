@@ -1,8 +1,10 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Models;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace NanoNeuroSchedule.Helpers;
 
@@ -14,6 +16,7 @@ public sealed class TaskRowOptions
     public bool ShowUnassignAction { get; init; }
     public bool ShowNotesIndicator { get; init; } = true;
     public bool EnableContextMenu { get; init; } = true;
+    public bool CanDrag { get; init; } = true;
     public Action<TaskItem>? OnRowClicked { get; init; }
     public Action<TaskItem>? OnUnassign { get; init; }
     public Action<TaskItem>? OnDeleted { get; init; }
@@ -21,6 +24,9 @@ public sealed class TaskRowOptions
 
 public static class TaskRowFactory
 {
+    public static event Action<TaskItem>? TaskDeletedForUndo;
+
+    public static void NotifyTaskDeletedForUndo(TaskItem snapshot) => TaskDeletedForUndo?.Invoke(snapshot);
     public static Border BuildRow(TaskItem task, TaskRowOptions options)
     {
         var data = App.CurrentApp.DataService;
@@ -43,6 +49,7 @@ public static class TaskRowFactory
                 "TaskTitleStyle",
                 "TaskTitleDoneStyle",
                 rowBorder));
+        AutomationProperties.SetName(checkBox, task.IsCompleted ? $"取消完成：{task.Title}" : $"完成任务：{task.Title}");
 
         var metaPanel = new StackPanel
         {
@@ -221,10 +228,29 @@ public static class TaskRowFactory
         {
             Style = Ui.S(options.IsSelected ? "TaskRowSelectedStyle" : "TaskRowStyle"),
             BackgroundTransition = MotionHelper.CreateBrushTransition(120),
-            Child = rowGrid
+            Child = rowGrid,
+            CanDrag = options.CanDrag
         };
+        AutomationProperties.SetName(border, task.Title);
         rowBorder = border;
         MotionHelper.AttachPressFeedback(border, 0.99f);
+
+        if (options.CanDrag)
+        {
+            border.DragStarting += (_, e) =>
+            {
+                e.Data.RequestedOperation = DataPackageOperation.Move;
+                e.Data.Properties["TaskId"] = task.Id;
+                e.Data.SetText(task.Title);
+                MotionHelper.AnimateScale(border, MotionHelper.DragLiftScale, 120);
+                border.Opacity = 0.85;
+            };
+            border.DropCompleted += (_, _) =>
+            {
+                MotionHelper.AnimateScale(border, 1.0f, 180);
+                border.Opacity = 1.0;
+            };
+        }
 
         border.PointerEntered += (_, _) =>
         {
@@ -400,11 +426,12 @@ public static class TaskRowFactory
             Text = "删除任务",
             Icon = Ui.Icon("\uE74D", "IconDangerStyle")
         };
-        deleteItem.Click += async (_, _) =>
+        deleteItem.Click += (_, _) =>
         {
-            if (!await Ui.ConfirmDeleteTaskAsync(deleteItem.XamlRoot, task)) return;
+            var snapshot = task;
             data.DeleteTask(task.Id);
-            onDeleted?.Invoke(task);
+            onDeleted?.Invoke(snapshot);
+            TaskDeletedForUndo?.Invoke(snapshot);
         };
         flyout.Items.Add(deleteItem);
     }

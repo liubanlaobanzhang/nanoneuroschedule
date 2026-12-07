@@ -38,25 +38,21 @@
                         <ColumnDefinition Width="68" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock
+                    <controls:TimerDigitsDisplay
                         x:Name="MiniTimeText"
                         Grid.Column="0"
                         Text="25:00"
-                        Typography.NumeralAlignment="Tabular"
+                        DigitFontSize="22"
                         HorizontalAlignment="Left"
-                        VerticalAlignment="Center"
-                        FontFamily="{StaticResource DisplayFontFamily}"
-                        FontSize="22"
-                        FontWeight="SemiBold"
-                        LineHeight="26" />
+                        VerticalAlignment="Center" />
                     <Border
                         x:Name="MiniPhaseBadge"
                         Grid.Column="1"
                         CornerRadius="6"
                         Padding="6,2"
                         VerticalAlignment="Center"
-                        Background="{ThemeResource ControlFillColorSecondaryBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource NeutralSurfaceSubtleBrush}"
+                        BorderBrush="{ThemeResource NeutralOutlineSubtleBrush}"
                         BorderThickness="1">
                         <TextBlock
                             x:Name="MiniPhaseText"
@@ -82,6 +78,7 @@
                     Width="28"
                     Height="28"
                     Click="MiniStartPauseButton_Click"
+                    AutomationProperties.Name="开始或暂停"
                     ToolTipService.ToolTip="开始 / 暂停">
                     <FontIcon x:Name="MiniStartPauseIcon" Style="{StaticResource IconAccentStyle}" Glyph="&#xE768;" FontSize="13" />
                 </Button>
@@ -91,6 +88,7 @@
                     Width="28"
                     Height="28"
                     Click="MiniRestoreButton_Click"
+                    AutomationProperties.Name="回到主窗口"
                     ToolTipService.ToolTip="回到主窗口">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="13" />
                 </Button>
@@ -100,6 +98,7 @@
                     Width="28"
                     Height="28"
                     Click="MiniCloseButton_Click"
+                    AutomationProperties.Name="关闭小窗"
                     ToolTipService.ToolTip="关闭小窗">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="11" />
                 </Button>
@@ -120,15 +119,12 @@
                         Style="{StaticResource GhostButtonStyle}"
                         Padding="2,0"
                         Click="MiniPlanTimeButton_Click"
+                        AutomationProperties.Name="切换本段剩余或总剩余"
                         ToolTipService.ToolTip="点击切换：本段剩余 / 总剩余">
-                        <TextBlock
+                        <controls:TimerDigitsDisplay
                             x:Name="MiniPlanTimeText"
                             Text="25:00"
-                            Typography.NumeralAlignment="Tabular"
-                            FontFamily="{StaticResource DisplayFontFamily}"
-                            FontSize="21"
-                            FontWeight="SemiBold"
-                            LineHeight="25" />
+                            DigitFontSize="21" />
                     </Button>
                     <TextBlock
                         x:Name="MiniPlanSegmentText"

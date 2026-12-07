@@ -12,9 +12,9 @@
         <Border
             x:Name="MenuCardBorder"
             Width="220"
-            CornerRadius="8"
+            CornerRadius="12"
             BorderThickness="1"
-            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+            BorderBrush="{ThemeResource NeutralOutlineBrush}"
             Padding="4"
             HorizontalAlignment="Left"
             VerticalAlignment="Top">
@@ -53,7 +53,7 @@
                 <Button
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="6"
                     Click="RestoreButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="14" />
@@ -66,7 +66,7 @@
                 <Button
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="6"
                     Click="ToggleFocusButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon x:Name="ToggleFocusIcon" Style="{StaticResource IconFocusStyle}" Glyph="&#xE768;" FontSize="14" />
@@ -77,7 +77,7 @@
                 <Button
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="6"
                     Click="ToggleMiniButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE718;" FontSize="14" />
@@ -90,7 +90,7 @@
                 <Button
                     Style="{StaticResource DangerGhostButtonStyle}"
                     Padding="10,7"
-                    CornerRadius="4"
+                    CornerRadius="6"
                     Click="ExitButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE7E8;" FontSize="14" />

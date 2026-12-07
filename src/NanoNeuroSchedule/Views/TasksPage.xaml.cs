@@ -34,6 +34,8 @@ public sealed partial class TasksPage : Page
     private long _lastRenderedDataVersion = -1;
     private Guid? _lastRenderedDetailTaskId;
     private DateOnly _lastRenderedDate;
+    private int _lastMyDayPendingCount = -1;
+    private DateOnly _myDayCelebratedDate;
 
     // Quick-add pending state
     private Guid? _quickAddFolderId;
@@ -249,9 +251,12 @@ public sealed partial class TasksPage : Page
             };
             btn.DragOver += (_, args) =>
             {
-                if (!args.DataView.Contains(StandardDataFormats.Text)) return;
+                bool hasTaskProp = args.DataView.Properties.ContainsKey("TaskId");
+                if (!hasTaskProp && !args.DataView.Contains(StandardDataFormats.Text)) return;
                 args.AcceptedOperation = DataPackageOperation.Move;
-                btn.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+                btn.BorderBrush = Ui.Brush(Ui.IsCurrentThemeDark()
+                    ? Windows.UI.Color.FromArgb(255, 0x7F, 0xA8, 0xDC)
+                    : Windows.UI.Color.FromArgb(255, 0x2B, 0x6C, 0xB0));
                 btn.BorderThickness = new Thickness(1.5);
             };
             btn.DragLeave += (_, _) =>
@@ -263,6 +268,26 @@ public sealed partial class TasksPage : Page
             {
                 btn.ClearValue(Control.BorderBrushProperty);
                 btn.ClearValue(Control.BorderThicknessProperty);
+
+                if (args.DataView.Properties.TryGetValue("TaskId", out var propIdObj) && propIdObj is Guid propTaskId)
+                {
+                    var task = data.GetTaskById(propTaskId);
+                    if (task is not null && task.FolderId != capturedId)
+                    {
+                        var prevFolderId = task.FolderId;
+                        task.FolderId = capturedId;
+                        data.UpdateTask(task);
+                        App.CurrentApp.MainWindow?.ShowUndoToast(
+                            $"已移至「{folder.Name}」",
+                            () =>
+                            {
+                                var t = data.GetTaskById(propTaskId);
+                                if (t is not null) { t.FolderId = prevFolderId; data.UpdateTask(t); }
+                            });
+                    }
+                    return;
+                }
+
                 if (!args.DataView.Contains(StandardDataFormats.Text)) return;
                 var payload = (await args.DataView.GetTextAsync())?.Trim();
                 if (string.IsNullOrEmpty(payload)) return;
@@ -279,8 +304,16 @@ public sealed partial class TasksPage : Page
                     var task = data.GetTaskById(taskId);
                     if (task is not null && task.FolderId != capturedId)
                     {
+                        var prevFolderId = task.FolderId;
                         task.FolderId = capturedId;
                         data.UpdateTask(task);
+                        App.CurrentApp.MainWindow?.ShowUndoToast(
+                            $"已移至「{folder.Name}」",
+                            () =>
+                            {
+                                var t = data.GetTaskById(taskId);
+                                if (t is not null) { t.FolderId = prevFolderId; data.UpdateTask(t); }
+                            });
                     }
                 }
             };
@@ -556,7 +589,7 @@ public sealed partial class TasksPage : Page
         if (_viewMode == SmartViewMode.Completed)
         {
             HeaderIcon.Glyph = "\uE73E";
-            HeaderIcon.Style = Ui.S("IconSuccessStyle");
+            HeaderIcon.Style = Ui.S("IconDoneStyle");
             HeaderIcon.FontSize = 22;
             CurrentHeaderText.Text = "已完成";
 
@@ -606,9 +639,7 @@ public sealed partial class TasksPage : Page
         if (_viewMode == SmartViewMode.MyDay)
         {
             HeaderIcon.Glyph = "\uE706";
-            HeaderIcon.ClearValue(FrameworkElement.StyleProperty);
-            HeaderIcon.FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"];
-            HeaderIcon.Foreground = Ui.Brush(Ui.FolderPalette[3]);
+            HeaderIcon.Style = Ui.S("IconAccentStyle");
             HeaderIcon.FontSize = 22;
             CurrentHeaderText.Text = "我的一天";
 
@@ -618,9 +649,61 @@ public sealed partial class TasksPage : Page
 
             if (pending.Count == 0 && completed.Count == 0)
             {
-                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE706", "今日无任务"));
+                _lastMyDayPendingCount = 0;
+                TaskListPanel.Children.Add(Ui.BuildEmptyState("\uE706", "今天还没有安排任务"));
                 return;
             }
+
+            if (pending.Count == 0 && completed.Count > 0)
+            {
+                // Restraint milestone celebration: soft glow ring + message + phase.wav
+                bool justCleared = _lastMyDayPendingCount > 0 && _myDayCelebratedDate != today;
+                if (justCleared)
+                {
+                    _myDayCelebratedDate = today;
+                    App.CurrentApp.SoundService.PlayPhase();
+                }
+
+                var ringGrid = new Grid { Width = 44, Height = 44 };
+                var ring = new ProgressRing
+                {
+                    Width = 44,
+                    Height = 44,
+                    IsIndeterminate = false,
+                    Minimum = 0,
+                    Maximum = 100,
+                    Value = 100
+                };
+                ringGrid.Children.Add(ring);
+                ringGrid.Children.Add(Ui.Icon("\uE73E", "IconAccentStyle", 18));
+
+                var celebStack = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 14,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                celebStack.Children.Add(ringGrid);
+                celebStack.Children.Add(new TextBlock
+                {
+                    Text = "今天清空了，休息一下吧",
+                    Style = Ui.S("SubtitleTextStyle"),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+
+                var celebCard = new Border
+                {
+                    Style = Ui.S("CardStyle"),
+                    Padding = new Thickness(16, 14, 16, 14),
+                    Child = celebStack
+                };
+                if (justCleared)
+                {
+                    MotionHelper.PlayGentleSlideFadeIn(celebCard, offsetY: 8);
+                }
+                TaskListPanel.Children.Add(celebCard);
+            }
+            _lastMyDayPendingCount = pending.Count;
 
             foreach (var task in pending)
             {

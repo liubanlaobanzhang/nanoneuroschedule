@@ -24,7 +24,7 @@ public sealed partial class SchedulePage : Page
     private readonly Ui.DoubleBackspaceDetacher _backlogQuickBackspaceDetacher = new();
     private readonly Dictionary<DateOnly, List<TaskItem>> _weekTasksByDay = new();
 
-    private static readonly SolidColorBrush FocusTaskBorderBrush = new(Windows.UI.Color.FromArgb(0xFF, 0xF5, 0x9E, 0x0B));
+    private static readonly SolidColorBrush FocusTaskBorderBrush = new(Windows.UI.Color.FromArgb(0xFF, 0xF2, 0x6B, 0x4F));
 
     private int _lastSelectedDayIndex = -1;
     private Guid? _lastFocusTaskId;

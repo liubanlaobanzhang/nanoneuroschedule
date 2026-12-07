@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    NanoNeuro Design Language · Colors
-    ===================================
-    品牌色「Neuro Indigo」通过覆盖 SystemAccentColor* 注入，所有 Accent 控件（按钮 / 开关 / 复选框 / 进度条）
-    自动跟随品牌色。语义色（专注 Ember、甘特条状态色、星标色等）放在 ThemeDictionaries 中，
-    以便页面根元素切换 RequestedTheme 时所有 {ThemeResource} 引用都能实时刷新。
+    NanoNeuro「Calm」v2 · Colors
+    ============================
+    严格遵循 docs/design/tokens.json：
+    - 品牌色：湖蓝 Lake Blue (#2B6CB0 Light / #7FA8DC Dark)
+    - 专注色：珊瑚 Coral (#F26B4F Light fill, #B3412B Light text / #F47D62 Dark)
+    - 危险色：深红 Crimson (#C4314B Light / #F0707F Dark)
+    - 警告色：琥珀 Warning (text #B26A00 fill #F2A516 Light / #F5B94A Dark)
+    - 已完成：中性灰 Done (#8A94A3 Light / #6B7581 Dark，不使用绿色)
+    - 休息态：柔和青 Break (#1D8A8A Light / #5CC4C4 Dark)
 
-    注意：代码动态构建的元素请通过 Themes/Styles.xaml 中的 Style 取色，
-    不要在 C# 中直接 Application.Current.Resources["xxxBrush"]，否则无法跟随窗口级主题切换。
+    注意：ThemeDictionaries 必须是 ResourceDictionary 的第一个子元素（WinAppSDK 1.6 编译器要求）。
+    代码中请通过 {ThemeResource} 或 Style 取色，不要直接 Application.Current.Resources["xxxBrush"]。
 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -15,81 +19,170 @@
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="BrandSubtleBrush" Color="#FF4F46E5" Opacity="0.08" />
-            <SolidColorBrush x:Key="BrandSoftBrush" Color="#FF4F46E5" Opacity="0.14" />
+            <!-- Brand (Lake Blue) -->
+            <SolidColorBrush x:Key="BrandPrimaryBrush" Color="#FF2B6CB0" />
+            <SolidColorBrush x:Key="BrandOnPrimaryBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="BrandContainerBrush" Color="#FFEEF4FB" />
+            <SolidColorBrush x:Key="BrandOnContainerBrush" Color="#FF143352" />
+            <SolidColorBrush x:Key="BrandSubtleBrush" Color="#FF2B6CB0" Opacity="0.08" />
+            <SolidColorBrush x:Key="BrandSoftBrush" Color="#FF2B6CB0" Opacity="0.14" />
 
-            <SolidColorBrush x:Key="FocusBrush" Color="#FFE5533D" />
-            <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FFE5533D" Opacity="0.10" />
-            <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FF0F7B0F" Opacity="0.10" />
-            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FFC2670A" Opacity="0.12" />
-            <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FFC42B1C" Opacity="0.12" />
-            <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="#FFD13438" />
-            <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="#FFB82B2F" />
-            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#FFA02326" />
-            <SolidColorBrush x:Key="StarBrush" Color="#FFE09B00" />
+            <!-- Focus (Coral) -->
+            <SolidColorBrush x:Key="FocusBrush" Color="#FFF26B4F" />
+            <SolidColorBrush x:Key="FocusTextBrush" Color="#FFB3412B" />
+            <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FFFEF1EE" />
 
-            <SolidColorBrush x:Key="BarActiveBrush" Color="#FF4F46E5" />
-            <SolidColorBrush x:Key="BarSoonBrush" Color="#FFC2670A" />
-            <SolidColorBrush x:Key="BarOverdueBrush" Color="#FFC42B1C" />
-            <SolidColorBrush x:Key="BarDoneBrush" Color="#FF2F8152" />
-            <SolidColorBrush x:Key="BarTrackBrush" Color="#FF000000" Opacity="0.035" />
-            <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF4F46E5" Opacity="0.035" />
-            <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="#FF000000" Opacity="0.05" />
-            <SolidColorBrush x:Key="NowLineBrush" Color="#FFE5533D" />
+            <!-- Semantic -->
+            <SolidColorBrush x:Key="DangerBrush" Color="#FFC4314B" />
+            <SolidColorBrush x:Key="DangerSubtleBrush" Color="#FFFCECEF" />
+            <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="#FFC4314B" />
+            <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="#FFA8263E" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#FF8E1E33" />
 
-            <!-- Mica-like dock surface: low tint opacity lets the window Mica wallpaper read through -->
+            <SolidColorBrush x:Key="WarningTextBrush" Color="#FFB26A00" />
+            <SolidColorBrush x:Key="WarningFillBrush" Color="#FFF2A516" />
+            <SolidColorBrush x:Key="WarningSubtleBrush" Color="#FFFEF6E6" />
+
+            <SolidColorBrush x:Key="DoneBrush" Color="#FF8A94A3" />
+            <SolidColorBrush x:Key="BreakBrush" Color="#FF1D8A8A" />
+            <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FFE8F5F5" />
+            <SolidColorBrush x:Key="StarBrush" Color="#FF2B6CB0" />
+            <SolidColorBrush x:Key="NowLineBrush" Color="#FFF26B4F" />
+
+            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FFFEF6E6" />
+            <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FFFCECEF" />
+
+            <!-- Gantt & Schedule Bars -->
+            <SolidColorBrush x:Key="BarActiveBrush" Color="#FF2B6CB0" />
+            <SolidColorBrush x:Key="BarSoonBrush" Color="#FFF2A516" />
+            <SolidColorBrush x:Key="BarOverdueBrush" Color="#FFC4314B" />
+            <SolidColorBrush x:Key="BarDoneBrush" Color="#FF8A94A3" />
+            <SolidColorBrush x:Key="BarTrackBrush" Color="#FF1A2230" Opacity="0.04" />
+            <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF2B6CB0" Opacity="0.035" />
+            <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="#FF1A2230" Opacity="0.045" />
+
+            <!-- Neutrals & Tonal Layering -->
+            <SolidColorBrush x:Key="NeutralBgBrush" Color="#FFF6F8FA" />
+            <SolidColorBrush x:Key="NeutralSurfaceBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="NeutralSurfaceSubtleBrush" Color="#FFF0F3F7" />
+            <SolidColorBrush x:Key="NeutralSurfaceStrongBrush" Color="#FFE6EBF1" />
+            <SolidColorBrush x:Key="NeutralOutlineBrush" Color="#FFD5DCE4" />
+            <SolidColorBrush x:Key="NeutralOutlineSubtleBrush" Color="#FFE6EBF1" />
+            <SolidColorBrush x:Key="NeutralText1Brush" Color="#FF1A2230" />
+            <SolidColorBrush x:Key="NeutralText2Brush" Color="#FF4F5B6B" />
+            <SolidColorBrush x:Key="NeutralText3Brush" Color="#FF7A8594" />
+
+            <!-- Keyboard 2px Brand Focus Ring -->
+            <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#FF2B6CB0" />
+            <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="#FF2B6CB0" />
+
+            <!-- Translucent Mica surface overlay -->
             <AcrylicBrush
                 x:Key="MicaDockBrush"
-                TintColor="#FFF4F4F8"
-                TintOpacity="0.22"
-                TintLuminosityOpacity="0.72"
-                FallbackColor="#FFF6F6FA" />
+                TintColor="#FFF6F8FA"
+                TintOpacity="0.35"
+                TintLuminosityOpacity="0.78"
+                FallbackColor="#FFF6F8FA" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="BrandSubtleBrush" Color="#FF818CF8" Opacity="0.10" />
-            <SolidColorBrush x:Key="BrandSoftBrush" Color="#FF818CF8" Opacity="0.18" />
+            <!-- Brand (Lake Blue Dark) -->
+            <SolidColorBrush x:Key="BrandPrimaryBrush" Color="#FF7FA8DC" />
+            <SolidColorBrush x:Key="BrandOnPrimaryBrush" Color="#FF0D2236" />
+            <SolidColorBrush x:Key="BrandContainerBrush" Color="#FF143352" />
+            <SolidColorBrush x:Key="BrandOnContainerBrush" Color="#FFD6E4F5" />
+            <SolidColorBrush x:Key="BrandSubtleBrush" Color="#FF7FA8DC" Opacity="0.12" />
+            <SolidColorBrush x:Key="BrandSoftBrush" Color="#FF7FA8DC" Opacity="0.20" />
 
-            <SolidColorBrush x:Key="FocusBrush" Color="#FFFF7A5F" />
-            <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FFFF7A5F" Opacity="0.14" />
-            <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FF6CCB5F" Opacity="0.16" />
-            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FFFFB74D" Opacity="0.18" />
-            <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FFFF6B6B" Opacity="0.18" />
-            <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="#FFD13438" />
-            <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="#FFE04347" />
-            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#FFB5282C" />
-            <SolidColorBrush x:Key="StarBrush" Color="#FFF5C542" />
+            <!-- Focus (Coral Dark) -->
+            <SolidColorBrush x:Key="FocusBrush" Color="#FFF47D62" />
+            <SolidColorBrush x:Key="FocusTextBrush" Color="#FFF47D62" />
+            <SolidColorBrush x:Key="FocusSubtleBrush" Color="#FF3B1D17" />
 
-            <SolidColorBrush x:Key="BarActiveBrush" Color="#FF5B54E8" />
-            <SolidColorBrush x:Key="BarSoonBrush" Color="#FFB2620C" />
-            <SolidColorBrush x:Key="BarOverdueBrush" Color="#FFC93A2E" />
-            <SolidColorBrush x:Key="BarDoneBrush" Color="#FF2E7A4E" />
-            <SolidColorBrush x:Key="BarTrackBrush" Color="#FFFFFFFF" Opacity="0.035" />
-            <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF818CF8" Opacity="0.05" />
+            <!-- Semantic -->
+            <SolidColorBrush x:Key="DangerBrush" Color="#FFF0707F" />
+            <SolidColorBrush x:Key="DangerSubtleBrush" Color="#FF361820" />
+            <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="#FFC4314B" />
+            <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="#FFD9435D" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#FFA8263E" />
+
+            <SolidColorBrush x:Key="WarningTextBrush" Color="#FFF5B94A" />
+            <SolidColorBrush x:Key="WarningFillBrush" Color="#FFF5B94A" />
+            <SolidColorBrush x:Key="WarningSubtleBrush" Color="#FF332611" />
+
+            <SolidColorBrush x:Key="DoneBrush" Color="#FF6B7581" />
+            <SolidColorBrush x:Key="BreakBrush" Color="#FF5CC4C4" />
+            <SolidColorBrush x:Key="BreakSubtleBrush" Color="#FF132E2E" />
+            <SolidColorBrush x:Key="StarBrush" Color="#FF7FA8DC" />
+            <SolidColorBrush x:Key="NowLineBrush" Color="#FFF47D62" />
+
+            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="#FF332611" />
+            <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="#FF361820" />
+
+            <!-- Gantt & Schedule Bars -->
+            <SolidColorBrush x:Key="BarActiveBrush" Color="#FF7FA8DC" />
+            <SolidColorBrush x:Key="BarSoonBrush" Color="#FFF5B94A" />
+            <SolidColorBrush x:Key="BarOverdueBrush" Color="#FFF0707F" />
+            <SolidColorBrush x:Key="BarDoneBrush" Color="#FF6B7581" />
+            <SolidColorBrush x:Key="BarTrackBrush" Color="#FFFFFFFF" Opacity="0.04" />
+            <SolidColorBrush x:Key="WeekendShadeBrush" Color="#FF7FA8DC" Opacity="0.05" />
             <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="#FF000000" Opacity="0.28" />
-            <SolidColorBrush x:Key="NowLineBrush" Color="#FFFF7A5F" />
 
-            <!-- Mica-like dock surface: low tint opacity lets the window Mica wallpaper read through -->
+            <!-- Neutrals & Tonal Layering -->
+            <SolidColorBrush x:Key="NeutralBgBrush" Color="#FF0F1318" />
+            <SolidColorBrush x:Key="NeutralSurfaceBrush" Color="#FF171C23" />
+            <SolidColorBrush x:Key="NeutralSurfaceSubtleBrush" Color="#FF1E242C" />
+            <SolidColorBrush x:Key="NeutralSurfaceStrongBrush" Color="#FF262D37" />
+            <SolidColorBrush x:Key="NeutralOutlineBrush" Color="#FF333C47" />
+            <SolidColorBrush x:Key="NeutralOutlineSubtleBrush" Color="#FF262D37" />
+            <SolidColorBrush x:Key="NeutralText1Brush" Color="#FFE8EDF3" />
+            <SolidColorBrush x:Key="NeutralText2Brush" Color="#FFA9B3BF" />
+            <SolidColorBrush x:Key="NeutralText3Brush" Color="#FF7C8794" />
+
+            <!-- Keyboard 2px Brand Focus Ring -->
+            <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#FF7FA8DC" />
+            <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="#FF7FA8DC" />
+
+            <!-- Translucent Mica surface overlay -->
             <AcrylicBrush
                 x:Key="MicaDockBrush"
-                TintColor="#FF1B1B22"
-                TintOpacity="0.28"
-                TintLuminosityOpacity="0.52"
-                FallbackColor="#FF1E1E25" />
+                TintColor="#FF171C23"
+                TintOpacity="0.38"
+                TintLuminosityOpacity="0.58"
+                FallbackColor="#FF171C23" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="BrandPrimaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BrandOnPrimaryBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="BrandContainerBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="BrandOnContainerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="BrandSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="BrandSoftBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+
             <SolidColorBrush x:Key="FocusBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FocusTextBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="FocusSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="BreakSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+
+            <SolidColorBrush x:Key="DangerBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DangerSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="DangerButtonBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="DangerButtonPointerOverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+
+            <SolidColorBrush x:Key="WarningTextBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="WarningFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="WarningSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
+
+            <SolidColorBrush x:Key="DoneBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="BreakBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="BreakSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="StarBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NowLineBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+
+            <SolidColorBrush x:Key="SoonDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ImminentDdlBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+
             <SolidColorBrush x:Key="BarActiveBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="BarSoonBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="BarOverdueBrush" Color="{ThemeResource SystemColorHighlightColor}" />
@@ -97,24 +190,33 @@
             <SolidColorBrush x:Key="BarTrackBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="WeekendShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="PastDayBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="NowLineBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+
+            <SolidColorBrush x:Key="NeutralBgBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NeutralSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NeutralSurfaceSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NeutralSurfaceStrongBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NeutralOutlineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NeutralOutlineSubtleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NeutralText1Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NeutralText2Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NeutralText3Brush" Color="{ThemeResource SystemColorGrayTextColor}" />
+
+            <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="MicaDockBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
-    <!-- ============ Brand accent (Neuro Indigo) ============ -->
-    <Color x:Key="SystemAccentColorDark3">#FF262083</Color>
-    <Color x:Key="SystemAccentColorDark2">#FF3730A3</Color>
-    <Color x:Key="SystemAccentColorDark1">#FF4338CA</Color>
-    <Color x:Key="SystemAccentColor">#FF4F46E5</Color>
-    <Color x:Key="SystemAccentColorLight1">#FF6366F1</Color>
-    <Color x:Key="SystemAccentColorLight2">#FF818CF8</Color>
-    <Color x:Key="SystemAccentColorLight3">#FFA5B4FC</Color>
+    <!-- ============ Brand Accent Override (Lake Blue) ============ -->
+    <Color x:Key="SystemAccentColorDark3">#FF0D2236</Color>
+    <Color x:Key="SystemAccentColorDark2">#FF1B4570</Color>
+    <Color x:Key="SystemAccentColorDark1">#FF22578F</Color>
+    <Color x:Key="SystemAccentColor">#FF2B6CB0</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF5089CB</Color>
+    <Color x:Key="SystemAccentColorLight2">#FF7FA8DC</Color>
+    <Color x:Key="SystemAccentColorLight3">#FFADC9EB</Color>
 
-    <!-- 沉浸式强制全屏背景：始终使用深色夜空渐变（覆盖层强制 RequestedTheme=Dark） -->
-    <LinearGradientBrush x:Key="ImmersiveNightBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Offset="0" Color="#FF0C0B1D" />
-        <GradientStop Offset="0.55" Color="#FF17153A" />
-        <GradientStop Offset="1" Color="#FF2A1430" />
-    </LinearGradientBrush>
+    <!-- 强制全屏锁定背景：纯夜黑 #07090C（始终深色） -->
+    <SolidColorBrush x:Key="LockScreenBgBrush" Color="#FF07090C" />
+    <SolidColorBrush x:Key="ImmersiveNightBrush" Color="#FF07090C" />
 </ResourceDictionary>

@@ -43,26 +43,50 @@ public static class Ui
 
     public static readonly Color[] FolderPalette =
     [
-        Color.FromArgb(255, 0x5B, 0x5B, 0xD6), // 0 Indigo
-        Color.FromArgb(255, 0x12, 0xA5, 0x94), // 1 Teal
-        Color.FromArgb(255, 0xE5, 0x48, 0x4D), // 2 Coral
-        Color.FromArgb(255, 0xE3, 0x9A, 0x0B), // 3 Amber
-        Color.FromArgb(255, 0x8E, 0x4E, 0xC6), // 4 Violet
-        Color.FromArgb(255, 0x00, 0x90, 0xFF), // 5 Sky
-        Color.FromArgb(255, 0x30, 0xA4, 0x6C), // 6 Green
-        Color.FromArgb(255, 0xD6, 0x40, 0x9F), // 7 Pink
+        Color.FromArgb(255, 0x2B, 0x6C, 0xB0), // 0 Blue
+        Color.FromArgb(255, 0x1D, 0x8A, 0x8A), // 1 Teal
+        Color.FromArgb(255, 0x3F, 0x8F, 0x4F), // 2 Green
+        Color.FromArgb(255, 0xA0, 0x7D, 0x00), // 3 Gold
+        Color.FromArgb(255, 0xC8, 0x64, 0x1E), // 4 Orange
+        Color.FromArgb(255, 0xC2, 0x41, 0x6B), // 5 Rose
+        Color.FromArgb(255, 0x7A, 0x4F, 0xC0), // 6 Purple
+        Color.FromArgb(255, 0x5C, 0x6B, 0x7E), // 7 Slate
+    ];
+
+    public static readonly Color[] FolderPaletteDark =
+    [
+        Color.FromArgb(255, 0x7F, 0xA8, 0xDC), // 0 Blue
+        Color.FromArgb(255, 0x5C, 0xC4, 0xC4), // 1 Teal
+        Color.FromArgb(255, 0x7C, 0xC4, 0x8A), // 2 Green
+        Color.FromArgb(255, 0xE0, 0xBE, 0x4A), // 3 Gold
+        Color.FromArgb(255, 0xF0, 0xA0, 0x60), // 4 Orange
+        Color.FromArgb(255, 0xEE, 0x85, 0xA6), // 5 Rose
+        Color.FromArgb(255, 0xB3, 0x94, 0xEC), // 6 Purple
+        Color.FromArgb(255, 0xA3, 0xB0, 0xC0), // 7 Slate
     ];
 
     public static readonly string[] FolderPaletteNames =
     [
-        "靛蓝", "青碧", "珊瑚", "琥珀", "紫罗兰", "晴空", "森绿", "玫红"
+        "湖蓝", "青碧", "森绿", "琥珀金", "暖橙", "玫瑰", "紫罗兰", "石板灰"
     ];
 
-    public static readonly Color UnassignedDotColor = Color.FromArgb(255, 0x8E, 0x8E, 0x98);
+    public static readonly Color UnassignedDotColor = Color.FromArgb(255, 0x8A, 0x94, 0xA3);
+
+    public static bool IsCurrentThemeDark()
+    {
+        if (App.CurrentApp?.MainWindow?.Content is FrameworkElement fe)
+        {
+            return fe.ActualTheme == ElementTheme.Dark;
+        }
+        return Application.Current.RequestedTheme == ApplicationTheme.Dark;
+    }
 
     public static Style S(string key) => (Style)Application.Current.Resources[key];
 
-    public static Color FolderColor(FolderItem? folder)
+    public static Color FolderColor(FolderItem? folder) =>
+        FolderColor(folder, IsCurrentThemeDark());
+
+    public static Color FolderColor(FolderItem? folder, bool isDark)
     {
         if (folder is null) return UnassignedDotColor;
         if (!string.IsNullOrWhiteSpace(folder.CustomColorHex) &&
@@ -74,7 +98,7 @@ public static class Ui
         int idx = folder.ColorIndex >= 0
             ? folder.ColorIndex % FolderPalette.Length
             : Math.Abs(folder.SortOrder) % FolderPalette.Length;
-        return FolderPalette[idx];
+        return isDark ? FolderPaletteDark[idx] : FolderPalette[idx];
     }
 
     public static string ColorToHex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
@@ -221,8 +245,9 @@ public static class Ui
             Content = Icon(glyph, iconStyleKey, iconSize)
         };
         ToolTipService.SetToolTip(btn, tooltip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, tooltip);
         btn.Click += (_, _) => onClick();
-        MotionHelper.AttachPressFeedback(btn, 0.94f);
+        MotionHelper.AttachPressFeedback(btn, 0.97f);
         return btn;
     }
 
@@ -362,30 +387,20 @@ public static class Ui
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 8,
+            Spacing = 12,
             Margin = new Thickness(16, 48, 16, 48),
-            MaxWidth = 340
+            MaxWidth = 320
         };
-        panel.Children.Add(Icon(glyph, "IconTertiaryStyle", 44));
+        panel.Children.Add(Icon(glyph, "IconTertiaryStyle", 36));
         panel.Children.Add(new TextBlock
         {
             Text = title,
-            Style = S("EmptyStateTextStyle"),
-            FontSize = 15,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            Style = S("EmptyStateTextStyle")
         });
-        if (!string.IsNullOrWhiteSpace(subtitle))
-        {
-            panel.Children.Add(new TextBlock
-            {
-                Text = subtitle,
-                Style = S("EmptyStateTextStyle")
-            });
-        }
         if (actionButton is not null)
         {
             actionButton.HorizontalAlignment = HorizontalAlignment.Center;
-            actionButton.Margin = new Thickness(0, 6, 0, 0);
+            actionButton.Margin = new Thickness(0, 4, 0, 0);
             panel.Children.Add(actionButton);
         }
         return panel;

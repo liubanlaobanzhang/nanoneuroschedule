@@ -881,6 +881,27 @@ public sealed class DataService
         return true;
     }
 
+    /// <summary>
+    /// Restores a previously deleted task snapshot for 5s Undo.
+    /// Removes the local tombstone and refreshes UpdatedAtUtc so LWW sync keeps it.
+    /// </summary>
+    public bool RestoreTaskSnapshot(TaskItem snapshot)
+    {
+        if (snapshot is null || snapshot.Id == Guid.Empty) return false;
+        Store.DeletedEntities?.RemoveAll(d =>
+            string.Equals(d.EntityType, "task", StringComparison.OrdinalIgnoreCase) &&
+            d.EntityId == snapshot.Id);
+
+        snapshot.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        if (!_tasksById.ContainsKey(snapshot.Id))
+        {
+            Store.Tasks.Insert(0, snapshot);
+            _tasksById[snapshot.Id] = snapshot;
+        }
+        Save();
+        return true;
+    }
+
     public string GetFolderName(Guid? folderId) =>
         GetFolderById(folderId)?.Name ?? string.Empty;
 

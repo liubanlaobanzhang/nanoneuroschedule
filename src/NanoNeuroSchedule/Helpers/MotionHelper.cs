@@ -1,8 +1,11 @@
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -11,14 +14,387 @@ using Windows.Foundation;
 namespace NanoNeuroSchedule.Helpers;
 
 /// <summary>
-/// Centralized Fluent Calm motion helpers using CompositeTransform + Storyboard animations
-/// and safe WinUI 3 property transitions (BrushTransition / OpacityTransition).
-/// Uses AddHandler(..., handledEventsToo: true) for ButtonBase/NavigationViewItem press feedback
-/// and defers entrance animations until elements are loaded/laid out so newly navigated pages
-/// and dynamically added visual items animate reliably without Visual/Transition conflicts.
+/// Centralized NanoNeuro「Calm」v2 motion helpers:
+/// - Springs: gentle (dampingRatio 0.9, period 0.32s), responsive (0.8, 0.24s), soft (1.0, 0.44s)
+/// - Easing: standard (0.2,0,0,1), decelerate (0,0,0,1), accelerate (0.3,0,1,1)
+/// - Reduced motion: respects UISettings.AnimationsEnabled (<=120ms opacity only when disabled)
 /// </summary>
 public static class MotionHelper
 {
+    public const int FastMs = 120;
+    public const int NormalMs = 200;
+    public const int FadeThroughOutMs = 90;
+    public const int FadeThroughInMs = 210;
+    public const int ShakeMs = 360;
+    public const int BreathingHalfCycleMs = 3000;
+    public const float PressScale = 0.97f;
+    public const float DragLiftScale = 1.03f;
+
+    public static SpringVector3NaturalMotionAnimation CreateGentleSpring(Compositor compositor)
+    {
+        var spring = compositor.CreateSpringVector3Animation();
+        spring.DampingRatio = 0.9f;
+        spring.Period = TimeSpan.FromSeconds(0.32);
+        return spring;
+    }
+
+    public static SpringVector3NaturalMotionAnimation CreateResponsiveSpring(Compositor compositor)
+    {
+        var spring = compositor.CreateSpringVector3Animation();
+        spring.DampingRatio = 0.8f;
+        spring.Period = TimeSpan.FromSeconds(0.24);
+        return spring;
+    }
+
+    public static SpringVector3NaturalMotionAnimation CreateSoftSpring(Compositor compositor)
+    {
+        var spring = compositor.CreateSpringVector3Animation();
+        spring.DampingRatio = 1.0f;
+        spring.Period = TimeSpan.FromSeconds(0.44);
+        return spring;
+    }
+
+    public static CubicBezierEasingFunction CreateStandardEase(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.0f), new Vector2(0.0f, 1.0f));
+
+    public static CubicBezierEasingFunction CreateDecelerateEase(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new Vector2(0.0f, 0.0f), new Vector2(0.0f, 1.0f));
+
+    public static CubicBezierEasingFunction CreateAccelerateEase(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0.0f), new Vector2(1.0f, 1.0f));
+
+    /// <summary>
+    /// Tab switch fade-through: 90ms fade out (accelerate) -> swap -> 210ms fade in (decelerate).
+    /// Pure opacity, no translation. Reduced motion: <=120ms opacity only.
+    /// </summary>
+    public static void PlayFadeThrough(FrameworkElement element, Action swapContent)
+    {
+        var state = GetState(element);
+        int token = ++state.SlideToken;
+        state.SlideStoryboard?.Stop();
+        state.SlideStoryboard = null;
+
+        if (!Ui.AnimationsEnabled)
+        {
+            swapContent();
+            element.Opacity = 0.0;
+            var quickIn = new DoubleAnimation
+            {
+                From = 0.0,
+                To = 1.0,
+                Duration = TimeSpan.FromMilliseconds(100)
+            };
+            Storyboard.SetTarget(quickIn, element);
+            Storyboard.SetTargetProperty(quickIn, "Opacity");
+            var quickSb = new Storyboard();
+            quickSb.Children.Add(quickIn);
+            quickSb.Completed += (_, _) =>
+            {
+                if (token != state.SlideToken) return;
+                element.Opacity = 1.0;
+                state.SlideStoryboard = null;
+            };
+            state.SlideStoryboard = quickSb;
+            quickSb.Begin();
+            return;
+        }
+
+        var fadeOut = new DoubleAnimation
+        {
+            From = element.Opacity,
+            To = 0.0,
+            Duration = TimeSpan.FromMilliseconds(FadeThroughOutMs),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        Storyboard.SetTarget(fadeOut, element);
+        Storyboard.SetTargetProperty(fadeOut, "Opacity");
+
+        var outSb = new Storyboard();
+        outSb.Children.Add(fadeOut);
+        outSb.Completed += (_, _) =>
+        {
+            if (token != state.SlideToken) return;
+            swapContent();
+            element.Opacity = 0.0;
+
+            var fadeIn = new DoubleAnimation
+            {
+                From = 0.0,
+                To = 1.0,
+                Duration = TimeSpan.FromMilliseconds(FadeThroughInMs),
+                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.0 }
+            };
+            Storyboard.SetTarget(fadeIn, element);
+            Storyboard.SetTargetProperty(fadeIn, "Opacity");
+
+            var inSb = new Storyboard();
+            inSb.Children.Add(fadeIn);
+            inSb.Completed += (_, _) =>
+            {
+                if (token != state.SlideToken) return;
+                element.Opacity = 1.0;
+                state.SlideStoryboard = null;
+            };
+            state.SlideStoryboard = inSb;
+            inSb.Begin();
+        };
+        state.SlideStoryboard = outSb;
+        outSb.Begin();
+    }
+
+    /// <summary>
+    /// Soft spring entrance (440ms critically damped) for drawers, overlays, and unlock cards.
+    /// Reduced motion: <=120ms opacity fade only.
+    /// </summary>
+    public static void PlaySoftSlideFadeIn(FrameworkElement element, double offsetX = 0, double offsetY = 0, Action? onCompleted = null)
+    {
+        if (!Ui.AnimationsEnabled)
+        {
+            PlayOpacityFadeIn(element, 110, onCompleted);
+            return;
+        }
+        PlaySlideFadeIn(element, offsetX: offsetX, offsetY: offsetY, durationMs: 360, fromOpacity: 0.0, onCompleted: onCompleted);
+    }
+
+    /// <summary>
+    /// Gentle spring entrance (320ms) for Toast, week paging, and layout transitions.
+    /// Reduced motion: <=120ms opacity fade only.
+    /// </summary>
+    public static void PlayGentleSlideFadeIn(FrameworkElement element, double offsetX = 0, double offsetY = 0, Action? onCompleted = null)
+    {
+        if (!Ui.AnimationsEnabled)
+        {
+            PlayOpacityFadeIn(element, 110, onCompleted);
+            return;
+        }
+        PlaySlideFadeIn(element, offsetX: offsetX, offsetY: offsetY, durationMs: 280, fromOpacity: 0.0, onCompleted: onCompleted);
+    }
+
+    public static void PlayOpacityFadeIn(FrameworkElement element, int durationMs = 110, Action? onCompleted = null)
+    {
+        var state = GetState(element);
+        int token = ++state.SlideToken;
+        state.SlideStoryboard?.Stop();
+        state.SlideStoryboard = null;
+
+        element.Opacity = 0.0;
+        var anim = new DoubleAnimation
+        {
+            From = 0.0,
+            To = 1.0,
+            Duration = TimeSpan.FromMilliseconds(Math.Min(durationMs, FastMs))
+        };
+        Storyboard.SetTarget(anim, element);
+        Storyboard.SetTargetProperty(anim, "Opacity");
+
+        var sb = new Storyboard();
+        sb.Children.Add(anim);
+        sb.Completed += (_, _) =>
+        {
+            if (token != state.SlideToken) return;
+            element.Opacity = 1.0;
+            state.SlideStoryboard = null;
+            onCompleted?.Invoke();
+        };
+        state.SlideStoryboard = sb;
+        RunWhenReady(element, () => token == state.SlideToken, () => sb.Begin());
+    }
+
+    /// <summary>
+    /// Error shake: translateX [0, -8, 8, -6, 6, -3, 0] over 360ms.
+    /// Disabled under reduced motion.
+    /// </summary>
+    public static void PlayErrorShake(FrameworkElement element)
+    {
+        if (!Ui.AnimationsEnabled) return;
+
+        var state = GetState(element);
+        int token = ++state.TranslateToken;
+        state.TranslateStoryboard?.Stop();
+        state.TranslateStoryboard = null;
+
+        var anim = new DoubleAnimationUsingKeyFrames();
+        double[] keyframes = [0, -8, 8, -6, 6, -3, 0];
+        double stepMs = ShakeMs / (double)(keyframes.Length - 1);
+        anim.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 });
+        for (int i = 1; i < keyframes.Length; i++)
+        {
+            anim.KeyFrames.Add(new EasingDoubleKeyFrame
+            {
+                KeyTime = TimeSpan.FromMilliseconds(Math.Round(i * stepMs)),
+                Value = keyframes[i],
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            });
+        }
+
+        if (element.RenderTransform is TranslateTransform existingTt)
+        {
+            existingTt.X = 0;
+            Storyboard.SetTarget(anim, element);
+            Storyboard.SetTargetProperty(anim, "(UIElement.RenderTransform).(TranslateTransform.X)");
+        }
+        else
+        {
+            var ct = EnsureCompositeTransform(element, new Point(0.5, 0.5));
+            if (ct is null) return;
+            ct.TranslateX = 0;
+            Storyboard.SetTarget(anim, element);
+            Storyboard.SetTargetProperty(anim, "(UIElement.RenderTransform).(CompositeTransform.TranslateX)");
+        }
+
+        var sb = new Storyboard();
+        sb.Children.Add(anim);
+        sb.Completed += (_, _) =>
+        {
+            if (token != state.TranslateToken) return;
+            if (element.RenderTransform is TranslateTransform tt) tt.X = 0;
+            else if (element.RenderTransform is CompositeTransform ct2) ct2.TranslateX = 0;
+            state.TranslateStoryboard = null;
+        };
+        state.TranslateStoryboard = sb;
+        sb.Begin();
+    }
+
+    /// <summary>
+    /// Calm v2 Focus Breathing Ring: 6s sine cycle, opacity 0.85 <-> 1.0, scale 1.0 <-> 1.015.
+    /// Disabled under reduced motion.
+    /// </summary>
+    public static Storyboard StartBreathingRing(FrameworkElement target)
+    {
+        if (!Ui.AnimationsEnabled)
+        {
+            target.Opacity = 1.0;
+            if (target.RenderTransform is CompositeTransform resetCt)
+            {
+                resetCt.ScaleX = 1.0;
+                resetCt.ScaleY = 1.0;
+            }
+            return new Storyboard();
+        }
+
+        var ct = EnsureCompositeTransform(target, new Point(0.5, 0.5));
+        var halfCycle = TimeSpan.FromMilliseconds(BreathingHalfCycleMs);
+        var sine = new SineEase { EasingMode = EasingMode.EaseInOut };
+
+        var sb = new Storyboard();
+
+        var opacityAnim = new DoubleAnimation
+        {
+            From = 1.0,
+            To = 0.85,
+            Duration = halfCycle,
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = sine
+        };
+        Storyboard.SetTarget(opacityAnim, target);
+        Storyboard.SetTargetProperty(opacityAnim, "Opacity");
+        sb.Children.Add(opacityAnim);
+
+        if (ct is not null)
+        {
+            var sx = new DoubleAnimation
+            {
+                From = 1.0,
+                To = 1.015,
+                Duration = halfCycle,
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = sine
+            };
+            Storyboard.SetTarget(sx, target);
+            Storyboard.SetTargetProperty(sx, "(UIElement.RenderTransform).(CompositeTransform.ScaleX)");
+            sb.Children.Add(sx);
+
+            var sy = new DoubleAnimation
+            {
+                From = 1.0,
+                To = 1.015,
+                Duration = halfCycle,
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = sine
+            };
+            Storyboard.SetTarget(sy, target);
+            Storyboard.SetTargetProperty(sy, "(UIElement.RenderTransform).(CompositeTransform.ScaleY)");
+            sb.Children.Add(sy);
+        }
+
+        if (!target.IsLoaded)
+        {
+            void OnLoaded(object _, RoutedEventArgs __)
+            {
+                target.Loaded -= OnLoaded;
+                if (target.IsLoaded) sb.Begin();
+            }
+            target.Loaded += OnLoaded;
+        }
+        else
+        {
+            sb.Begin();
+        }
+
+        return sb;
+    }
+
+    /// <summary>
+    /// Stops a breathing ring storyboard and resets opacity/scale cleanly.
+    /// </summary>
+    public static void StopBreathingRing(FrameworkElement target, Storyboard? sb)
+    {
+        sb?.Stop();
+        target.Opacity = 1.0;
+        if (target.RenderTransform is CompositeTransform ct)
+        {
+            ct.ScaleX = 1.0;
+            ct.ScaleY = 1.0;
+        }
+    }
+
+    /// <summary>
+    /// Collapses a completed task row smoothly before committing to DataService.
+    /// </summary>
+    public static void PlayRowCollapse(FrameworkElement element, Action? onCompleted = null)
+    {
+        if (!Ui.AnimationsEnabled)
+        {
+            onCompleted?.Invoke();
+            return;
+        }
+
+        var ct = EnsureCompositeTransform(element, new Point(0.5, 0.0));
+        var duration = TimeSpan.FromMilliseconds(220);
+        var ease = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 3.5 };
+        var sb = new Storyboard();
+
+        var fade = new DoubleAnimation
+        {
+            From = element.Opacity,
+            To = 0.0,
+            Duration = duration,
+            EasingFunction = ease
+        };
+        Storyboard.SetTarget(fade, element);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        sb.Children.Add(fade);
+
+        if (ct is not null)
+        {
+            var sy = new DoubleAnimation
+            {
+                From = ct.ScaleY,
+                To = 0.72,
+                Duration = duration,
+                EasingFunction = ease
+            };
+            Storyboard.SetTarget(sy, element);
+            Storyboard.SetTargetProperty(sy, "(UIElement.RenderTransform).(CompositeTransform.ScaleY)");
+            sb.Children.Add(sy);
+        }
+
+        sb.Completed += (_, _) => onCompleted?.Invoke();
+        sb.Begin();
+    }
     private sealed class ElementMotionState
     {
         public bool PressAttached;

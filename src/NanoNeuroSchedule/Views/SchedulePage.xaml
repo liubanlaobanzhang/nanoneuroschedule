@@ -61,6 +61,7 @@
                 <Button
                     Style="{StaticResource IconButtonStyle}"
                     Click="PrevWeekButton_Click"
+                    AutomationProperties.Name="上一周"
                     ToolTipService.ToolTip="上一周">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE76B;" FontSize="13" />
                 </Button>
@@ -71,6 +72,7 @@
                 <Button
                     Style="{StaticResource IconButtonStyle}"
                     Click="NextWeekButton_Click"
+                    AutomationProperties.Name="下一周"
                     ToolTipService.ToolTip="下一周">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE76C;" FontSize="13" />
                 </Button>
@@ -102,7 +104,7 @@
                 VerticalAlignment="Stretch"
                 CornerRadius="12"
                 BorderThickness="2"
-                BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource BrandPrimaryBrush}"
                 Background="Transparent"
                 IsHitTestVisible="False"
                 Visibility="Collapsed">

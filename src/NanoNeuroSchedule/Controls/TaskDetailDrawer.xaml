@@ -6,9 +6,10 @@
 
     <Border
         Width="360"
-        Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+        Background="{ThemeResource NeutralSurfaceBrush}"
+        BorderBrush="{ThemeResource NeutralOutlineSubtleBrush}"
         BorderThickness="1,0,0,0"
+        CornerRadius="16,0,0,16"
         Translation="0,0,32">
         <Border.Shadow>
             <ThemeShadow />
@@ -23,11 +24,12 @@
 
             <!-- Drawer Header -->
             <Grid Grid.Row="0" Padding="16,14,12,10">
-                <TextBlock Text="任务详情" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <TextBlock Text="任务详情" Style="{StaticResource TitleTextStyle}" FontSize="16" VerticalAlignment="Center" />
                 <Button
                     Style="{StaticResource IconButtonStyle}"
                     HorizontalAlignment="Right"
                     Click="CloseButton_Click"
+                    AutomationProperties.Name="关闭任务详情"
                     ToolTipService.ToolTip="关闭">
                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="12" />
                 </Button>
@@ -75,6 +77,7 @@
                                 VerticalAlignment="Top"
                                 Style="{StaticResource IconButtonStyle}"
                                 Click="DetailStarButton_Click"
+                                AutomationProperties.Name="标记为重要"
                                 ToolTipService.ToolTip="重要">
                                 <FontIcon x:Name="DetailStarIcon" Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE734;" FontSize="15" />
                             </Button>
@@ -119,6 +122,7 @@
                                     Width="26"
                                     Height="26"
                                     Click="DetailAddStepButton_Click"
+                                    AutomationProperties.Name="添加步骤"
                                     ToolTipService.ToolTip="添加步骤">
                                     <FontIcon Style="{StaticResource IconAccentStyle}" Glyph="&#xE73E;" FontSize="12" />
                                 </Button>
@@ -136,7 +140,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE706;" FontSize="15" Foreground="#E39A0B" VerticalAlignment="Center" />
+                                <FontIcon Grid.Column="0" Style="{StaticResource IconAccentStyle}" Glyph="&#xE706;" FontSize="15" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="我的一天" VerticalAlignment="Center" />
                                 <ToggleSwitch
                                     x:Name="DetailMyDayToggle"
@@ -188,6 +192,7 @@
                                         Grid.Column="3"
                                         Style="{StaticResource IconButtonStyle}"
                                         Click="DetailClearStart_Click"
+                                        AutomationProperties.Name="清除开始日期"
                                         ToolTipService.ToolTip="清除">
                                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
                                     </Button>
@@ -222,6 +227,7 @@
                                     Grid.Column="3"
                                     Style="{StaticResource IconButtonStyle}"
                                     Click="DetailClearPlanned_Click"
+                                    AutomationProperties.Name="清除排期日期"
                                     ToolTipService.ToolTip="清除">
                                     <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
                                 </Button>
@@ -250,6 +256,7 @@
                                         Grid.Column="3"
                                         Style="{StaticResource IconButtonStyle}"
                                         Click="DetailClearDdl_Click"
+                                        AutomationProperties.Name="清除截止日期"
                                         ToolTipService.ToolTip="清除">
                                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
                                     </Button>
@@ -288,6 +295,7 @@
                                         Grid.Column="3"
                                         Style="{StaticResource IconButtonStyle}"
                                         Click="DetailClearEstimate_Click"
+                                        AutomationProperties.Name="清除预期时长"
                                         ToolTipService.ToolTip="清除">
                                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE894;" FontSize="12" />
                                     </Button>
@@ -347,20 +355,10 @@
                     <Button
                         Style="{StaticResource IconButtonStyle}"
                         HorizontalAlignment="Right"
+                        Click="DetailDeleteDirect_Click"
+                        AutomationProperties.Name="删除任务"
                         ToolTipService.ToolTip="删除">
                         <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE74D;" FontSize="14" />
-                        <Button.Flyout>
-                            <Flyout x:Name="DeleteTaskConfirmFlyout">
-                                <StackPanel Spacing="10" Width="180">
-                                    <TextBlock Text="删除这项任务？" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                    <Button
-                                        Content="删除"
-                                        Style="{StaticResource FocusActionButtonStyle}"
-                                        HorizontalAlignment="Stretch"
-                                        Click="DetailDeleteConfirm_Click" />
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
                     </Button>
                 </Grid>
             </Grid>

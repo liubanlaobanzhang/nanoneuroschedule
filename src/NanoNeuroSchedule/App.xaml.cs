@@ -42,9 +42,14 @@ public partial class App : Application
         _uiDispatcher = DispatcherQueue.GetForCurrentThread();
         DataService = new DataService();
         SoundService = new SoundService(DataService);
-        DataService.TaskCompleted += (_, _) => SoundService.PlayTaskCompleted();
+        DataService.TaskCompleted += (_, _) => SoundService.PlayComplete();
         SecurityAuthService = new SecurityAuthService(DataService);
         FocusTimerService = new FocusTimerService(DataService, _uiDispatcher);
+        FocusTimerService.PhaseCompleted += (_, _) => SoundService.PlayPhase();
+        FocusTimerService.SegmentWarningReached += (_, _) => SoundService.PlayPhase();
+        FocusTimerService.PlanSegmentTransitioned += (_, _) => SoundService.PlayPhase();
+        FocusTimerService.PlanCompleted += (_, _) => SoundService.PlayPhase();
+        FocusTimerService.TaskOvertimeReached += (_, _) => SoundService.PlayPhase();
         TrayIconService = new TrayIconService();
         SyncService = new WorkCenterSyncService(DataService, FocusTimerService, SecurityAuthService, _uiDispatcher);
 
@@ -58,10 +63,11 @@ public partial class App : Application
         {
             _uiDispatcher?.TryEnqueue(() =>
             {
-                MainWindow?.ShowBanner(
-                    info.Title,
-                    info.Message,
-                    info.IsError ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+                if (info.IsError)
+                {
+                    SoundService.PlayError();
+                }
+                MainWindow?.HandleRemoteNotification(info.Title, info.Message, info.IsError);
             });
         };
         SyncService.StartIfEnabled();
@@ -195,6 +201,7 @@ public partial class App : Application
 
     public void SyncMiniTimerFont()
     {
+        FontHelper.NotifyFontChanged();
         _miniTimerWindow?.ApplyFont(DataService.Store.CustomFontFamily);
         _trayMenuWindow?.ApplyFont(DataService.Store.CustomFontFamily);
         _breakEndPromptWindow?.ApplyFont(DataService.Store.CustomFontFamily);

@@ -33,12 +33,16 @@ public sealed partial class MainWindow : Window
     private bool _firstPageEntrancePending;
     private Storyboard? _toastStoryboard;
     private int _toastAnimToken;
-    private bool _isHidingToastProgrammatically;
+    private Action? _toastUndoAction;
     private bool _overdueCapsuleShown;
     private bool _imminentCapsuleShown;
     private bool _timerCapsuleShown;
     private Storyboard? _timerIconBreathSb;
     private bool _isTimerIconBreathing;
+    private Storyboard? _lockRingBreathSb;
+    private bool _isLockRingBreathing;
+    private int _lockPinFailedAttempts;
+    private const int MaxPinAttemptsBeforeHint = 5;
     private Storyboard? _lockOverlayStoryboard;
     private int _lockOverlayToken;
     private bool? _lastLockIsRunning;
@@ -47,6 +51,12 @@ public sealed partial class MainWindow : Window
     private Guid? _lastLockPresetId;
     private readonly Dictionary<Type, long> _pageFontGen = new();
     private long _fontGeneration = 1;
+    private bool _navRailExpanded;
+    private string _currentNavTag = "tasks";
+    private sealed record SearchSuggestion(Guid TaskId, string Title, string Subtitle)
+    {
+        public override string ToString() => Title;
+    }
 
     public Guid? ActiveDetailTaskId => GlobalDetailOverlay.Visibility == Visibility.Visible
         ? GlobalDetailDrawer.CurrentTaskId
@@ -99,6 +109,8 @@ public sealed partial class MainWindow : Window
             ApplyFont(App.CurrentApp.DataService.Store.CustomFontFamily);
             MotionHelper.AttachButtonPressFeedbackToTree(RootContainer);
             UpdateTitleBarMetrics();
+            UpdateNavRailLayout();
+            UpdatePresenceIndicator();
             UpdateTimerCapsule();
             UpdateDeadlineCapsules();
             _imminentDdlTimer.Start();
@@ -108,10 +120,11 @@ public sealed partial class MainWindow : Window
                 _firstPageEntrancePending = false;
                 if (ContentFrame.Content is FrameworkElement firstPage)
                 {
-                    MotionHelper.PlaySlideFadeIn(firstPage, offsetY: 14, durationMs: 240, fromOpacity: 0.0);
+                    MotionHelper.PlayOpacityFadeIn(firstPage, 120);
                 }
             }
         };
+        RootContainer.SizeChanged += (_, _) => UpdateNavRailLayout();
         ContentFrame.Navigated += (_, _) =>
         {
             ApplyCurrentFontToFrame();
@@ -121,10 +134,15 @@ public sealed partial class MainWindow : Window
             WindowHelper.ApplyTitleBarColors(this, RootContainer.ActualTheme);
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarMetrics();
+        TitleSearchBox.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        TitlePresenceButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         TitleTimerCapsuleButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         TitleOverdueDdlButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         TitleImminentDdlButton.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
         App.CurrentApp.DataService.DataChanged += OnDataServiceChangedForTitleBar;
+
+        TaskCompletionAnimator.TaskCompletedForUndo += OnTaskCompletedForUndo;
+        TaskRowFactory.TaskDeletedForUndo += OnTaskDeletedForUndo;
 
         var timer = App.CurrentApp.FocusTimerService;
         timer.StateChanged += OnFocusTimerStateChanged;
@@ -136,7 +154,7 @@ public sealed partial class MainWindow : Window
         timer.PlanCompleted += OnPlanCompleted;
         App.CurrentApp.SyncService.StatusChanged += OnSyncStatusChangedForLock;
 
-        RootNavView.SelectedItem = RootNavView.MenuItems[0];
+        NavigateToTag("tasks");
     }
 
     private Storyboard? _detailDrawerStoryboard;
@@ -303,7 +321,6 @@ public sealed partial class MainWindow : Window
         Application.Current.Resources["ContentControlThemeFontFamily"] = uiFont;
         Application.Current.Resources["DisplayFontFamily"] = displayFont;
 
-        RootNavView.FontFamily = uiFont;
         GlobalDetailDrawer.FontFamily = uiFont;
         if (ContentFrame.Content is Control pageCtrl)
         {
@@ -311,6 +328,7 @@ public sealed partial class MainWindow : Window
         }
 
         FontHelper.ApplyFontToTree(RootContainer, uiFont, displayFont);
+        FontHelper.NotifyFontChanged();
         if (ContentFrame.Content is FrameworkElement curFe)
         {
             _pageFontGen[curFe.GetType()] = _fontGeneration;
@@ -367,11 +385,11 @@ public sealed partial class MainWindow : Window
             var scale = RootContainer.XamlRoot.RasterizationScale;
             var rects = new List<RectInt32>();
 
-            void AddButtonRect(Button btn)
+            void AddElementRect(FrameworkElement el)
             {
-                if (btn.Visibility != Visibility.Visible || btn.ActualWidth <= 0) return;
-                var transform = btn.TransformToVisual(null);
-                var bounds = transform.TransformBounds(new Rect(0, 0, btn.ActualWidth, btn.ActualHeight));
+                if (el.Visibility != Visibility.Visible || el.ActualWidth <= 0) return;
+                var transform = el.TransformToVisual(null);
+                var bounds = transform.TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
                 rects.Add(new RectInt32(
                     (int)Math.Floor(bounds.X * scale),
                     (int)Math.Floor(bounds.Y * scale),
@@ -379,9 +397,11 @@ public sealed partial class MainWindow : Window
                     (int)Math.Ceiling(bounds.Height * scale)));
             }
 
-            AddButtonRect(TitleOverdueDdlButton);
-            AddButtonRect(TitleImminentDdlButton);
-            AddButtonRect(TitleTimerCapsuleButton);
+            AddElementRect(TitleSearchBox);
+            AddElementRect(TitleOverdueDdlButton);
+            AddElementRect(TitleImminentDdlButton);
+            AddElementRect(TitleTimerCapsuleButton);
+            AddElementRect(TitlePresenceButton);
 
             if (rects.Count == 0)
             {
@@ -411,10 +431,13 @@ public sealed partial class MainWindow : Window
         _lockClockTimer.Stop();
         _imminentDdlTimer.Stop();
         StopTimerIconBreathing();
+        StopLockRingBreathing();
         _toastStoryboard?.Stop();
         _lockOverlayStoryboard?.Stop();
 
         App.CurrentApp.DataService.DataChanged -= OnDataServiceChangedForTitleBar;
+        TaskCompletionAnimator.TaskCompletedForUndo -= OnTaskCompletedForUndo;
+        TaskRowFactory.TaskDeletedForUndo -= OnTaskDeletedForUndo;
 
         var timer = App.CurrentApp.FocusTimerService;
         timer.StateChanged -= OnFocusTimerStateChanged;
@@ -457,74 +480,137 @@ public sealed partial class MainWindow : Window
         MotionHelper.AttachButtonPressFeedbackToTree(RootContainer, forceRefreshTransitions: true);
     }
 
+    public void HandleRemoteNotification(string title, string message, bool isError)
+    {
+        if (isError)
+        {
+            ShowPersistentBanner(title, message, InfoBarSeverity.Error);
+        }
+        else
+        {
+            var text = string.IsNullOrWhiteSpace(message) ? "来自手机的操作" : $"来自手机：{message}";
+            ShowToast(text, durationMs: 3000);
+        }
+    }
+
+    public void ShowPersistentBanner(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Warning)
+    {
+        PersistentBanner.Title = title;
+        PersistentBanner.Message = message;
+        PersistentBanner.Severity = severity;
+        PersistentBanner.IsOpen = true;
+    }
+
+    public void HidePersistentBanner()
+    {
+        PersistentBanner.IsOpen = false;
+    }
+
     public void ShowBanner(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
+    {
+        if (severity == InfoBarSeverity.Error)
+        {
+            ShowPersistentBanner(title, message, InfoBarSeverity.Error);
+            return;
+        }
+        var combined = string.IsNullOrWhiteSpace(message)
+            ? title
+            : (string.IsNullOrWhiteSpace(title) ? message : $"{title}：{message}");
+        ShowToast(combined, durationMs: 3000);
+    }
+
+    public void ShowUndoToast(string message, Action undoAction, int durationMs = 5000) =>
+        ShowToast(message, undoAction, durationMs);
+
+    public void ShowToast(string message, Action? undoAction = null, int durationMs = 3000)
     {
         _toastTimer.Stop();
         int token = ++_toastAnimToken;
         _toastStoryboard?.Stop();
 
-        bool wasVisible = ToastContainer.Visibility == Visibility.Visible && ToastContainer.Opacity > 0.1;
+        bool wasVisible = ToastContainer.Visibility == Visibility.Visible && ToastContainer.Opacity > 0.05;
 
-        GlobalInfoBar.Title = title;
-        GlobalInfoBar.Message = message;
-        GlobalInfoBar.Severity = severity;
-        GlobalInfoBar.IsOpen = true;
-        ToastContainer.Visibility = Visibility.Visible;
-
-        if (!Ui.AnimationsEnabled)
+        void PresentNewToast()
         {
-            ToastSlideTransform.Y = 0;
-            ToastContainer.Opacity = 1.0;
-        }
-        else if (!wasVisible)
-        {
-            ToastSlideTransform.Y = 20;
-            ToastContainer.Opacity = 0.0;
+            if (token != _toastAnimToken) return;
+            _toastUndoAction = undoAction;
+            ToastMessageText.Text = message;
+            ToastUndoButton.Visibility = undoAction is not null ? Visibility.Visible : Visibility.Collapsed;
+            ToastIcon.Glyph = undoAction is not null ? "\uE73E" : "\uE946";
+            ToastContainer.Visibility = Visibility.Visible;
 
-            var slide = new DoubleAnimation
+            if (!Ui.AnimationsEnabled)
             {
-                From = 20,
-                To = 0,
-                Duration = TimeSpan.FromMilliseconds(200),
-                EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.5 }
-            };
-            Storyboard.SetTarget(slide, ToastSlideTransform);
-            Storyboard.SetTargetProperty(slide, "Y");
-
-            var fade = new DoubleAnimation
-            {
-                From = 0.0,
-                To = 1.0,
-                Duration = TimeSpan.FromMilliseconds(160),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(fade, ToastContainer);
-            Storyboard.SetTargetProperty(fade, "Opacity");
-
-            var sb = new Storyboard();
-            sb.Children.Add(slide);
-            sb.Children.Add(fade);
-            sb.Completed += (_, _) =>
-            {
-                if (token != _toastAnimToken) return;
                 ToastSlideTransform.Y = 0;
                 ToastContainer.Opacity = 1.0;
-            };
-            _toastStoryboard = sb;
-            DispatcherQueue.TryEnqueue(() =>
+            }
+            else
             {
-                if (token == _toastAnimToken) sb.Begin();
-            });
+                ToastSlideTransform.Y = 16;
+                ToastContainer.Opacity = 0.0;
+
+                var slide = new DoubleAnimation
+                {
+                    From = 16,
+                    To = 0,
+                    Duration = TimeSpan.FromMilliseconds(260),
+                    EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4.2 }
+                };
+                Storyboard.SetTarget(slide, ToastSlideTransform);
+                Storyboard.SetTargetProperty(slide, "Y");
+
+                var fade = new DoubleAnimation
+                {
+                    From = 0.0,
+                    To = 1.0,
+                    Duration = TimeSpan.FromMilliseconds(200),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                Storyboard.SetTarget(fade, ToastContainer);
+                Storyboard.SetTargetProperty(fade, "Opacity");
+
+                var sb = new Storyboard();
+                sb.Children.Add(slide);
+                sb.Children.Add(fade);
+                sb.Completed += (_, _) =>
+                {
+                    if (token != _toastAnimToken) return;
+                    ToastSlideTransform.Y = 0;
+                    ToastContainer.Opacity = 1.0;
+                };
+                _toastStoryboard = sb;
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (token == _toastAnimToken) sb.Begin();
+                });
+            }
+
+            _toastTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1000, durationMs));
+            _toastTimer.Start();
+        }
+
+        // Single-instance rule: new replaces old with 120ms exit
+        if (wasVisible && Ui.AnimationsEnabled)
+        {
+            var outAnim = new DoubleAnimation
+            {
+                From = ToastContainer.Opacity,
+                To = 0.0,
+                Duration = TimeSpan.FromMilliseconds(120),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+            };
+            Storyboard.SetTarget(outAnim, ToastContainer);
+            Storyboard.SetTargetProperty(outAnim, "Opacity");
+
+            var outSb = new Storyboard();
+            outSb.Children.Add(outAnim);
+            outSb.Completed += (_, _) => PresentNewToast();
+            _toastStoryboard = outSb;
+            outSb.Begin();
         }
         else
         {
-            ToastSlideTransform.Y = 0;
-            ToastContainer.Opacity = 1.0;
-        }
-
-        if (severity != InfoBarSeverity.Error)
-        {
-            _toastTimer.Start();
+            PresentNewToast();
         }
     }
 
@@ -533,35 +619,23 @@ public sealed partial class MainWindow : Window
         _toastTimer.Stop();
         if (ToastContainer.Visibility != Visibility.Visible) return;
 
+        int token = ++_toastAnimToken;
+        _toastStoryboard?.Stop();
+        _toastUndoAction = null;
+
         if (!Ui.AnimationsEnabled)
         {
-            _toastStoryboard?.Stop();
             ToastSlideTransform.Y = 0;
             ToastContainer.Opacity = 1.0;
-            _isHidingToastProgrammatically = true;
-            try
-            {
-                GlobalInfoBar.IsOpen = false;
-            }
-            finally
-            {
-                _isHidingToastProgrammatically = false;
-            }
             ToastContainer.Visibility = Visibility.Collapsed;
             return;
         }
 
-        int token = ++_toastAnimToken;
-        _toastStoryboard?.Stop();
-
-        double startY = ToastSlideTransform.Y;
-        double startOpacity = ToastContainer.Opacity;
-
         var slide = new DoubleAnimation
         {
-            From = startY,
-            To = 20,
-            Duration = TimeSpan.FromMilliseconds(160),
+            From = ToastSlideTransform.Y,
+            To = 12,
+            Duration = TimeSpan.FromMilliseconds(120),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
         };
         Storyboard.SetTarget(slide, ToastSlideTransform);
@@ -569,10 +643,10 @@ public sealed partial class MainWindow : Window
 
         var fade = new DoubleAnimation
         {
-            From = startOpacity,
+            From = ToastContainer.Opacity,
             To = 0.0,
-            Duration = TimeSpan.FromMilliseconds(150),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            Duration = TimeSpan.FromMilliseconds(120),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
         };
         Storyboard.SetTarget(fade, ToastContainer);
         Storyboard.SetTargetProperty(fade, "Opacity");
@@ -583,15 +657,6 @@ public sealed partial class MainWindow : Window
         sb.Completed += (_, _) =>
         {
             if (token != _toastAnimToken) return;
-            _isHidingToastProgrammatically = true;
-            try
-            {
-                GlobalInfoBar.IsOpen = false;
-            }
-            finally
-            {
-                _isHidingToastProgrammatically = false;
-            }
             ToastContainer.Visibility = Visibility.Collapsed;
             ToastSlideTransform.Y = 0;
             ToastContainer.Opacity = 1.0;
@@ -600,29 +665,36 @@ public sealed partial class MainWindow : Window
         sb.Begin();
     }
 
-    private void GlobalInfoBar_Closing(InfoBar sender, InfoBarClosingEventArgs args)
+    private void ToastUndoButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_isHidingToastProgrammatically &&
-            Ui.AnimationsEnabled &&
-            ToastContainer.Visibility == Visibility.Visible)
+        var action = _toastUndoAction;
+        HideToast();
+        action?.Invoke();
+    }
+
+    private void ToastCloseButton_Click(object sender, RoutedEventArgs e) => HideToast();
+
+    private void OnTaskCompletedForUndo(Guid taskId, string taskTitle)
+    {
+        DispatcherQueue.TryEnqueue(() =>
         {
-            args.Cancel = true;
-            HideToast();
-        }
+            ShowUndoToast(
+                $"已完成「{taskTitle}」",
+                () => App.CurrentApp.DataService.ToggleTaskCompleted(taskId, forceValue: false),
+                durationMs: 5000);
+        });
     }
 
-    private void GlobalInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    private void OnTaskDeletedForUndo(TaskItem snapshot)
     {
-        if (_isHidingToastProgrammatically) return;
-        _toastTimer.Stop();
-        _toastAnimToken++;
-        _toastStoryboard?.Stop();
-        ToastSlideTransform.Y = 0;
-        ToastContainer.Opacity = 1.0;
-        ToastContainer.Visibility = Visibility.Collapsed;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            ShowUndoToast(
+                $"已删除「{snapshot.Title}」",
+                () => App.CurrentApp.DataService.RestoreTaskSnapshot(snapshot),
+                durationMs: 5000);
+        });
     }
-
-    private bool _suppressNavSelectionNavigation;
 
     private static int GetNavIndex(string tag) => tag switch
     {
@@ -643,32 +715,28 @@ public sealed partial class MainWindow : Window
 
         int nextIdx = GetNavIndex(tag);
         bool isFirstNavigation = !_hasNavigatedPage;
-        int dir = ContentFrame.Content is null ? 0 : Math.Sign(nextIdx - _currentNavIndex);
         _currentNavIndex = nextIdx;
         _hasNavigatedPage = true;
+
+        if (isFirstNavigation || ContentFrame.Content is null)
+        {
+            ContentFrame.Navigate(targetType, parameter, new SuppressNavigationTransitionInfo());
+            ContentFrame.BackStack.Clear();
+            _firstPageEntrancePending = true;
+            return;
+        }
 
         if (ContentFrame.Content is FrameworkElement prevFe)
         {
             MotionHelper.StopAnimations(prevFe);
         }
 
-        ContentFrame.Navigate(targetType, parameter, new SuppressNavigationTransitionInfo());
-        ContentFrame.BackStack.Clear();
-
-        if (ContentFrame.Content is FrameworkElement fe)
+        // Calm v2 tab switch: fade-through (90ms fade out + 210ms fade in, pure opacity)
+        MotionHelper.PlayFadeThrough(ContentFrame, () =>
         {
-            if (dir != 0)
-            {
-                MotionHelper.PlaySlideFadeIn(fe, offsetY: dir * 18, durationMs: 180, fromOpacity: 0.35);
-            }
-            else if (isFirstNavigation)
-            {
-                // Cold start: the shell has no previous page to slide away from. Defer the rise
-                // to RootContainer.Loaded so the very first page is guaranteed to be realized
-                // before we lower its opacity (a never-loaded page would stay invisible).
-                _firstPageEntrancePending = true;
-            }
-        }
+            ContentFrame.Navigate(targetType, parameter, new SuppressNavigationTransitionInfo());
+            ContentFrame.BackStack.Clear();
+        });
     }
 
     public void NavigateToTag(string tag, object? parameter = null)
@@ -686,40 +754,232 @@ public sealed partial class MainWindow : Window
         if (targetType is null) return;
 
         CloseTaskDetail();
+        _currentNavTag = tag.ToLowerInvariant();
+        UpdateNavRailSelection();
+        NavigateFrameTo(targetType, _currentNavTag, parameter);
+    }
 
-        _suppressNavSelectionNavigation = true;
-        try
+    private void NavRailToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        _navRailExpanded = !_navRailExpanded;
+        UpdateNavRailLayout();
+    }
+
+    private void NavRailItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string tag)
         {
-            if (tag == "settings")
+            NavigateToTag(tag);
+        }
+    }
+
+    private void UpdateNavRailSelection()
+    {
+        void Apply(Button btn, Border indicator, bool selected)
+        {
+            btn.Style = Ui.S(selected ? "NavRailSelectedButtonStyle" : "NavRailButtonStyle");
+            indicator.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        Apply(NavTasksBtn, NavTasksIndicator, _currentNavTag == "tasks");
+        Apply(NavScheduleBtn, NavScheduleIndicator, _currentNavTag == "schedule");
+        Apply(NavFocusBtn, NavFocusIndicator, _currentNavTag == "focus");
+        Apply(NavDeadlineBtn, NavDeadlineIndicator, _currentNavTag == "deadline");
+        Apply(NavSettingsBtn, NavSettingsIndicator, _currentNavTag == "settings");
+    }
+
+    private void UpdateNavRailLayout()
+    {
+        double winW = RootContainer.ActualWidth;
+        bool autoCompact = winW > 0 && winW < 720;
+        bool expanded = !autoCompact && _navRailExpanded;
+
+        NavRailColumn.Width = new GridLength(autoCompact ? 48 : (expanded ? 220 : 72));
+        NavRailToggleButton.HorizontalAlignment = expanded ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        ToolTipService.SetToolTip(NavRailToggleButton, expanded ? "收起导航栏" : "展开导航栏");
+
+        void ConfigureItem(StackPanel content, TextBlock label, string shortText, string fullText)
+        {
+            if (autoCompact)
             {
-                RootNavView.SelectedItem = RootNavView.SettingsItem;
+                content.Orientation = Orientation.Vertical;
+                content.HorizontalAlignment = HorizontalAlignment.Center;
+                content.Margin = new Thickness(0);
+                label.Visibility = Visibility.Collapsed;
+            }
+            else if (expanded)
+            {
+                content.Orientation = Orientation.Horizontal;
+                content.Spacing = 12;
+                content.HorizontalAlignment = HorizontalAlignment.Left;
+                content.Margin = new Thickness(12, 0, 0, 0);
+                label.Text = fullText;
+                label.FontSize = 14;
+                label.Visibility = Visibility.Visible;
             }
             else
             {
-                foreach (var item in RootNavView.MenuItems.OfType<NavigationViewItem>())
-                {
-                    if (string.Equals(item.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (!Equals(RootNavView.SelectedItem, item))
-                        {
-                            RootNavView.SelectedItem = item;
-                        }
-                        break;
-                    }
-                }
+                content.Orientation = Orientation.Vertical;
+                content.Spacing = 3;
+                content.HorizontalAlignment = HorizontalAlignment.Center;
+                content.Margin = new Thickness(0);
+                label.Text = shortText;
+                label.FontSize = 11;
+                label.Visibility = Visibility.Visible;
             }
         }
-        finally
+
+        ConfigureItem(NavTasksContent, NavTasksLabel, "清单", "项目清单");
+        ConfigureItem(NavScheduleContent, NavScheduleLabel, "日程", "时间安排");
+        ConfigureItem(NavFocusContent, NavFocusLabel, "专注", "专注模式");
+        ConfigureItem(NavDeadlineContent, NavDeadlineLabel, "截止", "Deadline");
+        ConfigureItem(NavSettingsContent, NavSettingsLabel, "设置", "设置");
+    }
+
+    // ---- Title Bar Search ----
+    private void TitleSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        var q = sender.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(q))
         {
-            _suppressNavSelectionNavigation = false;
+            sender.ItemsSource = null;
+            return;
         }
 
-        if (RootNavView.IsPaneOpen)
+        var data = App.CurrentApp.DataService;
+        var matches = data.Store.Tasks
+            .Where(t =>
+                t.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(t.Notes) && t.Notes.Contains(q, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(t => t.IsCompleted)
+            .ThenByDescending(t => t.UpdatedAtUtc)
+            .Take(8)
+            .Select(t =>
+            {
+                var folderName = data.GetFolderName(t.FolderId);
+                var sub = string.IsNullOrEmpty(folderName) ? (t.IsCompleted ? "已完成" : "任务") : folderName;
+                return new SearchSuggestion(t.Id, t.Title, sub);
+            })
+            .ToList();
+
+        sender.ItemsSource = matches;
+    }
+
+    private void TitleSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is SearchSuggestion s)
         {
-            RootNavView.IsPaneOpen = false;
+            sender.Text = string.Empty;
+            sender.ItemsSource = null;
+            OpenTaskDetail(s.TaskId);
+        }
+    }
+
+    private void TitleSearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is SearchSuggestion s)
+        {
+            sender.Text = string.Empty;
+            sender.ItemsSource = null;
+            OpenTaskDetail(s.TaskId);
+            return;
         }
 
-        NavigateFrameTo(targetType, tag, parameter);
+        var q = args.QueryText?.Trim();
+        if (string.IsNullOrWhiteSpace(q)) return;
+        var first = App.CurrentApp.DataService.Store.Tasks
+            .FirstOrDefault(t => t.Title.Contains(q, StringComparison.OrdinalIgnoreCase));
+        if (first is not null)
+        {
+            sender.Text = string.Empty;
+            sender.ItemsSource = null;
+            OpenTaskDetail(first.Id);
+        }
+    }
+
+    // ---- Title Bar Device Presence Dot ----
+    private void UpdatePresenceIndicator()
+    {
+        var sync = App.CurrentApp.SyncService;
+        string styleKey;
+        string tip;
+        if (sync.ConnectionState == SyncConnectionState.Error)
+        {
+            styleKey = "StatusDotErrorStyle";
+            tip = string.IsNullOrWhiteSpace(sync.StatusMessage) ? "同步出错" : $"同步出错：{sync.StatusMessage}";
+            ShowPersistentBanner("同步异常", sync.StatusMessage, InfoBarSeverity.Error);
+        }
+        else if (sync.ConnectionState == SyncConnectionState.Connected)
+        {
+            styleKey = "StatusDotOnlineStyle";
+            int peerCount = sync.OnlinePeers.Count;
+            tip = peerCount > 0 ? $"同步在线（{peerCount} 台设备）" : "同步已连接";
+            if (PersistentBanner.IsOpen && PersistentBanner.Title == "同步异常")
+            {
+                HidePersistentBanner();
+            }
+        }
+        else
+        {
+            styleKey = "StatusDotOfflineStyle";
+            tip = !sync.IsConfigured ? "同步未启用" : "同步离线";
+        }
+
+        TitlePresenceDot.Style = Ui.S(styleKey);
+        ToolTipService.SetToolTip(TitlePresenceButton, tip);
+    }
+
+    private void PresenceFlyout_Opening(object? sender, object e)
+    {
+        var sync = App.CurrentApp.SyncService;
+        string styleKey = sync.ConnectionState switch
+        {
+            SyncConnectionState.Connected => "StatusDotOnlineStyle",
+            SyncConnectionState.Error => "StatusDotErrorStyle",
+            _ => "StatusDotOfflineStyle"
+        };
+        PresenceFlyoutDot.Style = Ui.S(styleKey);
+        PresenceFlyoutStatusText.Text = sync.ConnectionState switch
+        {
+            SyncConnectionState.Connected => "已连接同步",
+            SyncConnectionState.Connecting => "连接中...",
+            SyncConnectionState.Error => "同步出错",
+            _ => sync.IsConfigured ? "未连接" : "同步未启用"
+        };
+        PresenceFlyoutDetailText.Text = string.IsNullOrWhiteSpace(sync.StatusMessage) ? "静默同步中" : sync.StatusMessage;
+
+        PresencePeersPanel.Children.Clear();
+        if (sync.OnlinePeers.Count > 0)
+        {
+            foreach (var peer in sync.OnlinePeers)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(new Border { Style = Ui.S("StatusDotOnlineStyle") });
+                row.Children.Add(new TextBlock { Text = $"{peer.DeviceName} ({peer.Platform})", Style = Ui.S("MetaTextStyle") });
+                PresencePeersPanel.Children.Add(row);
+            }
+            PresencePeersPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            PresencePeersPanel.Visibility = Visibility.Collapsed;
+        }
+
+        PresenceSyncNowButton.IsEnabled = sync.IsConfigured;
+    }
+
+    private async void PresenceSyncNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        PresenceFlyout.Hide();
+        await App.CurrentApp.SyncService.SyncNowAsync();
+        UpdatePresenceIndicator();
+    }
+
+    private void PresenceOpenSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        PresenceFlyout.Hide();
+        NavigateToTag("settings");
     }
 
     public void NavigateToFocusWithTask(Guid taskId)
@@ -1994,40 +2254,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void RootNavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
-    {
-        if (_suppressNavSelectionNavigation) return;
-
-        CloseTaskDetail();
-        if (RootNavView.IsPaneOpen)
-        {
-            RootNavView.IsPaneOpen = false;
-        }
-
-        if (args.IsSettingsSelected)
-        {
-            NavigateFrameTo(typeof(SettingsUriPage), "settings", null);
-            return;
-        }
-
-        if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
-        {
-            Type? expected = tag switch
-            {
-                "tasks" => typeof(TasksPage),
-                "schedule" => typeof(SchedulePage),
-                "focus" => typeof(FocusPage),
-                "deadline" => typeof(DeadlinePage),
-                _ => null
-            };
-
-            if (expected is not null)
-            {
-                NavigateFrameTo(expected, tag, null);
-            }
-        }
-    }
-
     private void TitleTimerCapsuleButton_Click(object sender, RoutedEventArgs e)
     {
         NavigateToTag("focus");
@@ -2384,10 +2610,14 @@ public sealed partial class MainWindow : Window
 
     private void OnSyncStatusChangedForLock(object? sender, EventArgs e)
     {
-        if (ForcedFullscreenOverlay.Visibility == Visibility.Visible)
+        DispatcherQueue.TryEnqueue(() =>
         {
-            UpdateLockMobileHint();
-        }
+            UpdatePresenceIndicator();
+            if (ForcedFullscreenOverlay.Visibility == Visibility.Visible)
+            {
+                UpdateLockMobileHint();
+            }
+        });
     }
 
     private void OnFocusTimerStateChanged(object? sender, EventArgs e)
@@ -2418,6 +2648,8 @@ public sealed partial class MainWindow : Window
             _keyboardBlocker.Enable();
             UpdateLockClock();
             _lockClockTimer.Start();
+            _lockPinFailedAttempts = 0;
+            LockUnlockCardHost.Visibility = Visibility.Collapsed;
             UnlockPinInput.Clear();
             SetUnlockFeedback(string.Empty, isError: false);
             UpdateLockMobileHint();
@@ -2426,6 +2658,7 @@ public sealed partial class MainWindow : Window
             _lastLockShowTotalRemaining = null;
             _lastLockPresetId = null;
             RefreshLockOverlayUi();
+            SyncLockRingBreathing();
             DispatcherQueue.TryEnqueue(() =>
             {
                 FontHelper.ApplyCurrentFontTo(ForcedFullscreenOverlay);
@@ -2458,9 +2691,11 @@ public sealed partial class MainWindow : Window
             _lastLockSegmentIndex = null;
             _lastLockShowTotalRemaining = null;
             _lastLockPresetId = null;
+            StopLockRingBreathing();
+            LockUnlockCardHost.Visibility = Visibility.Collapsed;
             MotionHelper.StopAnimations(LockTogglePauseIcon);
             MotionHelper.StopAnimations(LockPlanTogglePauseIcon);
-            MotionHelper.StopAnimations(LockPlanCountdownText);
+            MotionHelper.StopAnimations(LockPlanCountdownDigits);
             MotionHelper.StopAnimations(LockPlanSegmentText);
 
             _lockClockTimer.Stop();
@@ -2505,41 +2740,83 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void SyncLockRingBreathing()
+    {
+        var timer = App.CurrentApp.FocusTimerService;
+        bool shouldBreathe = ForcedFullscreenOverlay.Visibility == Visibility.Visible &&
+                             timer.Mode != TimerMode.CustomPlan &&
+                             timer.IsRunning &&
+                             Ui.AnimationsEnabled;
+        if (shouldBreathe == _isLockRingBreathing) return;
+        _isLockRingBreathing = shouldBreathe;
+
+        if (shouldBreathe)
+        {
+            _lockRingBreathSb?.Stop();
+            _lockRingBreathSb = MotionHelper.StartBreathingRing(LockRingContainer);
+        }
+        else
+        {
+            StopLockRingBreathing();
+        }
+    }
+
+    private void StopLockRingBreathing()
+    {
+        _isLockRingBreathing = false;
+        MotionHelper.StopBreathingRing(LockRingContainer, _lockRingBreathSb);
+        _lockRingBreathSb = null;
+    }
+
+    private void LockShowUnlockButton_Click(object sender, RoutedEventArgs e)
+    {
+        LockUnlockCardHost.Visibility = Visibility.Visible;
+        UnlockPinInput.Clear();
+        MotionHelper.PlaySoftSlideFadeIn(LockUnlockCard, offsetY: 24);
+        DispatcherQueue.TryEnqueue(() => UnlockPinInput.FocusInput());
+    }
+
+    private void LockCloseUnlockCard_Click(object sender, RoutedEventArgs e)
+    {
+        LockUnlockCardHost.Visibility = Visibility.Collapsed;
+    }
+
+    private void LockUnlockScrim_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        LockUnlockCardHost.Visibility = Visibility.Collapsed;
+    }
+
     private void UpdateLockClock()
     {
         var now = DateTime.Now;
-        LockClockTimeText.Text = now.ToString("HH:mm:ss");
-        LockClockDateText.Text = $"{now:yyyy年M月d日} {Ui.FullWeekdayCn(now.DayOfWeek)}";
+        LockClockTimeText.Text = now.ToString("HH:mm");
+        LockClockDateText.Text = $"{now:M月d日} {Ui.FullWeekdayCn(now.DayOfWeek)}";
     }
 
     private void OnFocusPhaseCompleted(object? sender, EventArgs e)
     {
-        App.CurrentApp.SoundService.PlayTaskCompleted();
-
         var timer = App.CurrentApp.FocusTimerService;
         var (title, message) = timer.LastCompletedPhase switch
         {
             PomodoroPhase.Work => ("专注完成", timer.Phase == PomodoroPhase.LongBreak ? "已自动开始长休息" : "已自动开始短休息"),
             _ => timer.IsPendingBreakEndPrompt
-                ? ("休息结束", "5 秒后将自动进入强制专注，可在悬浮窗中取消")
+                ? ("休息结束", "5 秒后将自动进入强制专注")
                 : ("休息结束", "已自动开始专注")
         };
         if (timer.IsForcedFullscreenLocked)
         {
             SetUnlockFeedback($"{title}，{message}", isError: false);
         }
-        ShowBanner(title, message, InfoBarSeverity.Success);
+        ShowToast($"{title} · {message}", durationMs: 3000);
     }
 
     private void OnTaskOvertimeReached(object? sender, FocusOvertimeEventArgs e)
     {
-        App.CurrentApp.SoundService.PlayTaskCompleted();
-
         var actualText = Ui.FormatFocusedSeconds(e.FocusedSeconds);
         var expectedText = Ui.FormatDurationMinutes(e.EstimatedMinutes);
-        var msg = $"「{e.TaskTitle}」累计专注 {actualText}，已超过预期用时（{expectedText}）的 25%。";
+        var msg = $"「{e.TaskTitle}」已专注 {actualText}（预期 {expectedText}）";
 
-        ShowBanner("专注超时提醒", msg, InfoBarSeverity.Warning);
+        ShowPersistentBanner("专注超时提醒", msg, InfoBarSeverity.Warning);
         if (App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
         {
             SetUnlockFeedback(msg, isError: true);
@@ -2549,28 +2826,25 @@ public sealed partial class MainWindow : Window
 
     private void OnSegmentWarningReached(object? sender, string message)
     {
-        App.CurrentApp.SoundService.PlayTaskCompleted();
         if (App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
         {
             SetUnlockFeedback($"临近切换：{message}", isError: true);
         }
-        ShowBanner("板块临近结束", message, InfoBarSeverity.Warning);
+        ShowToast($"临近切换：{message}", durationMs: 3000);
     }
 
     private void OnPlanSegmentTransitioned(object? sender, string nextSubtitle)
     {
-        App.CurrentApp.SoundService.PlayTaskCompleted();
         if (App.CurrentApp.FocusTimerService.IsForcedFullscreenLocked)
         {
             SetUnlockFeedback($"已进入：{nextSubtitle}", isError: false);
         }
-        ShowBanner("板块切换", $"已进入 {nextSubtitle}", InfoBarSeverity.Informational);
+        ShowToast($"已进入 {nextSubtitle}", durationMs: 3000);
     }
 
     private async void OnPlanCompleted(object? sender, PlanCompletedEventArgs e)
     {
-        App.CurrentApp.SoundService.PlayTaskCompleted();
-        ShowBanner("方案计时完成", $"已完成「{e.PresetName}」全部 {e.Records.Count} 个板块。", InfoBarSeverity.Success);
+        ShowToast($"已完成「{e.PresetName}」", durationMs: 3000);
 
         var root = Content?.XamlRoot;
         if (root is null || e.Records.Count == 0) return;
@@ -2679,7 +2953,7 @@ public sealed partial class MainWindow : Window
             bool showTotalChanged = _lastLockShowTotalRemaining != timer.ShowTotalRemaining;
 
             LockPlanPresetNameText.Text = preset?.Name ?? "方案计时";
-            LockPlanCountdownText.Text = timer.FormattedPrimaryCountdown;
+            LockPlanCountdownDigits.Text = timer.FormattedPrimaryCountdown;
             LockPlanSegmentText.Text = timer.CurrentPlanSubtitle;
             LockPlanProgressBar.UpdateState(
                 preset?.Segments,
@@ -2698,12 +2972,12 @@ public sealed partial class MainWindow : Window
                     int dir = (curIdx == 0 && prevIdx == segCount - 1 && segCount > 1)
                         ? 1
                         : (curIdx > prevIdx ? 1 : -1);
-                    MotionHelper.PlaySlideFadeIn(LockPlanCountdownText, offsetX: dir * 18, durationMs: 160, fromOpacity: 0.2);
+                    MotionHelper.PlaySlideFadeIn(LockPlanCountdownDigits, offsetX: dir * 18, durationMs: 160, fromOpacity: 0.2);
                     MotionHelper.PlaySlideFadeIn(LockPlanSegmentText, offsetX: dir * 18, durationMs: 160, fromOpacity: 0.2);
                 }
                 else if (showTotalChanged && _lastLockShowTotalRemaining.HasValue)
                 {
-                    MotionHelper.PlaySlideFadeIn(LockPlanCountdownText, offsetY: 6, durationMs: 140, fromOpacity: 0.25);
+                    MotionHelper.PlaySlideFadeIn(LockPlanCountdownDigits, offsetY: 6, durationMs: 140, fromOpacity: 0.25);
                     MotionHelper.PlaySlideFadeIn(LockPlanSegmentText, offsetY: 6, durationMs: 140, fromOpacity: 0.25);
                 }
             }
@@ -2728,8 +3002,9 @@ public sealed partial class MainWindow : Window
         _lastLockSegmentIndex = null;
         _lastLockShowTotalRemaining = null;
 
-        LockCountdownText.Text = timer.FormattedRemaining;
+        LockCountdownDigits.Text = timer.FormattedRemaining;
         LockProgressRing.Value = timer.ProgressPercent;
+        SyncLockRingBreathing();
         LockPhaseText.Text = timer.Phase switch
         {
             PomodoroPhase.Work => timer.IsRunning ? "专注中" : "已暂停",
@@ -2903,16 +3178,24 @@ public sealed partial class MainWindow : Window
         var pin = UnlockPinInput.Pin;
         if (App.CurrentApp.SecurityAuthService.VerifyPin(pin))
         {
+            _lockPinFailedAttempts = 0;
             UnlockPinInput.Clear();
+            LockUnlockCardHost.Visibility = Visibility.Collapsed;
             App.CurrentApp.FocusTimerService.UnlockForcedFullscreen();
-            ShowBanner("已解锁", "密码验证通过", InfoBarSeverity.Success);
+            ShowToast("已解锁", durationMs: 3000);
         }
         else
         {
-            UnlockPinInput.PlayErrorShake();
+            _lockPinFailedAttempts++;
+            App.CurrentApp.SoundService.PlayError();
+            MotionHelper.PlayErrorShake(LockUnlockCard);
             UnlockPinInput.Clear();
             UnlockPinInput.FocusInput();
-            SetUnlockFeedback("密码不正确", isError: true);
+            int remaining = Math.Max(0, MaxPinAttemptsBeforeHint - _lockPinFailedAttempts);
+            var msg = remaining > 0
+                ? $"密码不正确，还可尝试 {remaining} 次"
+                : "密码不正确，请检查 PIN 或使用 Windows Hello";
+            SetUnlockFeedback(msg, isError: true);
         }
     }
 }

@@ -44,7 +44,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border x:Name="IndMyDay" Grid.Column="0" Style="{StaticResource NavIndicatorStyle}" Visibility="Collapsed" />
-                            <FontIcon Grid.Column="1" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE706;" FontSize="15" Foreground="#E39A0B" />
+                            <FontIcon Grid.Column="1" Style="{StaticResource IconAccentStyle}" Glyph="&#xE706;" FontSize="15" />
                             <TextBlock Grid.Column="2" Text="我的一天" VerticalAlignment="Center" />
                             <TextBlock x:Name="CountMyDayText" Grid.Column="3" Text="" Style="{StaticResource CountTextStyle}" />
                         </Grid>
@@ -89,7 +89,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Border x:Name="IndCompleted" Grid.Column="0" Style="{StaticResource NavIndicatorStyle}" Visibility="Collapsed" />
-                            <FontIcon Grid.Column="1" Style="{StaticResource IconSuccessStyle}" Glyph="&#xE73E;" FontSize="15" />
+                            <FontIcon Grid.Column="1" Style="{StaticResource IconDoneStyle}" Glyph="&#xE73E;" FontSize="15" />
                             <TextBlock Grid.Column="2" Text="已完成" VerticalAlignment="Center" />
                             <TextBlock x:Name="CountCompletedText" Grid.Column="3" Text="" Style="{StaticResource CountTextStyle}" />
                         </Grid>
@@ -178,6 +178,7 @@
                         x:Name="FolderMoreButton"
                         Style="{StaticResource IconButtonStyle}"
                         Visibility="Collapsed"
+                        AutomationProperties.Name="列表选项"
                         ToolTipService.ToolTip="列表选项">
                         <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE712;" FontSize="15" />
                         <Button.Flyout>
@@ -198,10 +199,10 @@
                     <Border
                         x:Name="QuickAddBar"
                         Margin="8,32,8,24"
-                        CornerRadius="14"
+                        CornerRadius="12"
                         Padding="14,9"
                         Background="{ThemeResource MicaDockBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderBrush="{ThemeResource NeutralOutlineSubtleBrush}"
                         BorderThickness="1"
                         Translation="0,0,16">
                         <Border.Shadow>

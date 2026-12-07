@@ -2,8 +2,8 @@
 
 基于 **C# (.NET 10) + WinUI 3** 构建的 Windows 原生任务计划与专注力管理工具（类 Microsoft To-Do 体验 + 日历时间轴 + 番茄钟强制专注 + Deadline 大事件周）。
 
-> **当前阶段：Stage 2 — NanoNeuro Calm UI（master）**  
-> 已在 `master` 分支独立落地 **NanoNeuro Calm** 视觉设计体系：Neuro Indigo 品牌色 + Ember 专注色、Mica / DesktopAcrylic 窗口材质、一体化自定义标题栏、实时明暗主题切换、全 Segoe Fluent Icons 图标系统、自动保存任务详情抽屉、甘特大事件周视图与沉浸式深色全屏锁屏体验，同时完整保留所有 UX 功能、数据持久化、系统托盘、置顶悬浮窗、WebAuthn Passkey / 6 位密码锁定及 `nanoneuro://` 自定义 URI 协议。
+> **当前阶段：Calm v2 设计语言重构（`ClaudeDesign`）**
+> 已基于 UX 地基重塑跨端 **NanoNeuro「Calm」v2** 设计交互语言（Windows WinUI 3 + Android Jetpack Compose）：湖蓝 Lake Blue 品牌色 + 珊瑚 Coral 专注色 + 双编码语义色、HarmonyOS Sans SC 共享品牌字体与防抖等宽计时数字、低回弹弹簧动效体系、四级反馈与 5 秒撤销、三套统一内置提示音、左侧响应式紧凑导航栏、专注退场模式、方案分弧计时环及 Android 3 底栏重组与三态远程控制反馈。完整规范、机器可读 Token 与交互预览见 [docs/design/NanoNeuro-Design-Language.md](docs/design/NanoNeuro-Design-Language.md)、[docs/design/tokens.json](docs/design/tokens.json) 与 [docs/design/preview.html](docs/design/preview.html)。
 
 ---
 

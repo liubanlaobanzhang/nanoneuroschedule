@@ -447,13 +447,18 @@ public sealed partial class TaskDetailDrawer : UserControl
         DetailAddStepBox.Focus(FocusState.Programmatic);
     }
 
-    private void DetailDeleteConfirm_Click(object sender, RoutedEventArgs e)
+    private void DetailDeleteDirect_Click(object sender, RoutedEventArgs e)
     {
-        DeleteTaskConfirmFlyout.Hide();
         if (!_taskId.HasValue) return;
         var id = _taskId.Value;
+        var data = App.CurrentApp.DataService;
+        var snapshot = data.GetTaskById(id);
         _taskId = null;
         CloseRequested?.Invoke(this, EventArgs.Empty);
-        App.CurrentApp.DataService.DeleteTask(id);
+        if (snapshot is not null)
+        {
+            data.DeleteTask(id);
+            TaskRowFactory.NotifyTaskDeletedForUndo(snapshot);
+        }
     }
 }

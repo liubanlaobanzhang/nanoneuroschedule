@@ -30,22 +30,39 @@
                 Grid.Column="0"
                 Orientation="Horizontal"
                 Spacing="10"
-                Margin="14,0,0,0"
+                Margin="14,0,12,0"
                 VerticalAlignment="Center">
                 <Image
                     Source="ms-appx:///Assets/AppIcon.png"
-                    Width="22"
-                    Height="22"
+                    Width="20"
+                    Height="20"
                     VerticalAlignment="Center" />
                 <TextBlock
-                    Text="NanoNeuro WorkBench"
+                    Text="NanoNeuro"
                     FontFamily="{StaticResource DisplayFontFamily}"
                     FontSize="13"
-                    FontWeight="SemiBold"
+                    FontWeight="Medium"
+                    Foreground="{ThemeResource NeutralText1Brush}"
                     VerticalAlignment="Center" />
             </StackPanel>
 
-            <!-- Title Bar Status Capsules -->
+            <!-- Global Search -->
+            <AutoSuggestBox
+                x:Name="TitleSearchBox"
+                Grid.Column="1"
+                PlaceholderText="搜索任务..."
+                QueryIcon="Find"
+                Width="260"
+                MaxWidth="320"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                Margin="8,0,8,0"
+                AutomationProperties.Name="全局搜索任务"
+                TextChanged="TitleSearchBox_TextChanged"
+                SuggestionChosen="TitleSearchBox_SuggestionChosen"
+                QuerySubmitted="TitleSearchBox_QuerySubmitted" />
+
+            <!-- Title Bar Status Capsules + Device Presence Dot -->
             <StackPanel
                 Grid.Column="2"
                 Orientation="Horizontal"
@@ -56,9 +73,10 @@
                     x:Name="TitleOverdueDdlButton"
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="0"
-                    CornerRadius="8"
+                    CornerRadius="6"
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
+                    AutomationProperties.Name="已逾期任务"
                     ToolTipService.ToolTip="查看已逾期的任务">
                     <Border Style="{StaticResource ImminentDdlCapsuleStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -67,17 +85,15 @@
                                 x:Name="TitleOverdueDdlText"
                                 Text=""
                                 FontSize="12"
-                                FontWeight="SemiBold"
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                FontWeight="Medium"
+                                Foreground="{ThemeResource DangerBrush}"
                                 VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                     <Button.Flyout>
                         <Flyout x:Name="OverdueDdlFlyout" Opening="OverdueDdlFlyout_Opening">
                             <StackPanel MinWidth="280" MaxWidth="360" Spacing="8">
-                                <TextBlock
-                                    Text="已逾期的任务"
-                                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="已逾期" Style="{StaticResource SubtitleTextStyle}" FontSize="14" />
                                 <Border Style="{StaticResource DividerStyle}" />
                                 <ScrollViewer MaxHeight="300" Padding="0,0,10,0">
                                     <StackPanel x:Name="OverdueDdlListPanel" Spacing="6" />
@@ -91,9 +107,10 @@
                     x:Name="TitleImminentDdlButton"
                     Style="{StaticResource GhostButtonStyle}"
                     Padding="0"
-                    CornerRadius="8"
+                    CornerRadius="6"
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
+                    AutomationProperties.Name="即将截止任务"
                     ToolTipService.ToolTip="查看即将截止的任务">
                     <Border Style="{StaticResource SoonDdlCapsuleStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -102,17 +119,15 @@
                                 x:Name="TitleImminentDdlText"
                                 Text=""
                                 FontSize="12"
-                                FontWeight="SemiBold"
-                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                FontWeight="Medium"
+                                Foreground="{ThemeResource WarningTextBrush}"
                                 VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                     <Button.Flyout>
                         <Flyout x:Name="ImminentDdlFlyout" Opening="ImminentDdlFlyout_Opening">
                             <StackPanel MinWidth="280" MaxWidth="360" Spacing="8">
-                                <TextBlock
-                                    Text="即将截止的任务"
-                                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="即将截止" Style="{StaticResource SubtitleTextStyle}" FontSize="14" />
                                 <Border Style="{StaticResource DividerStyle}" />
                                 <ScrollViewer MaxHeight="300" Padding="0,0,10,0">
                                     <StackPanel x:Name="ImminentDdlListPanel" Spacing="6" />
@@ -130,63 +145,214 @@
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
                     Click="TitleTimerCapsuleButton_Click"
+                    AutomationProperties.Name="返回专注计时"
                     ToolTipService.ToolTip="专注模式">
-                <Border x:Name="TitleTimerCapsuleBorder" Style="{StaticResource FocusCapsuleStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <FontIcon x:Name="TitleTimerIcon" Style="{StaticResource IconFocusStyle}" Glyph="&#xE916;" FontSize="12" />
-                        <TextBlock
-                            x:Name="TitleTimerText"
-                            Text="25:00"
-                            Style="{StaticResource TitleTimerFocusTextStyle}" />
-                        <TextBlock
-                            x:Name="TitleTimerStateText"
-                            Text=""
-                            FontSize="11"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            VerticalAlignment="Center"
-                            Visibility="Collapsed" />
-                    </StackPanel>
-                </Border>
+                    <Border x:Name="TitleTimerCapsuleBorder" Style="{StaticResource FocusCapsuleStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon x:Name="TitleTimerIcon" Style="{StaticResource IconFocusStyle}" Glyph="&#xE916;" FontSize="12" />
+                            <TextBlock
+                                x:Name="TitleTimerText"
+                                Text="25:00"
+                                Style="{StaticResource TitleTimerFocusTextStyle}" />
+                            <TextBlock
+                                x:Name="TitleTimerStateText"
+                                Text=""
+                                FontSize="11"
+                                Foreground="{ThemeResource NeutralText2Brush}"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+                </Button>
+
+                <!-- Device Presence Dot (Filled Brand=Online, Hollow Grey=Offline, Danger=Sync Error) -->
+                <Button
+                    x:Name="TitlePresenceButton"
+                    Style="{StaticResource IconButtonStyle}"
+                    Width="32"
+                    Height="32"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="设备同步状态"
+                    ToolTipService.ToolTip="设备同步状态">
+                    <Border x:Name="TitlePresenceDot" Style="{StaticResource StatusDotOfflineStyle}" />
+                    <Button.Flyout>
+                        <Flyout x:Name="PresenceFlyout" Opening="PresenceFlyout_Opening">
+                            <StackPanel Width="260" Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border x:Name="PresenceFlyoutDot" Style="{StaticResource StatusDotOfflineStyle}" />
+                                    <TextBlock x:Name="PresenceFlyoutStatusText" Text="未连接同步" Style="{StaticResource LabelTextStyle}" />
+                                </StackPanel>
+                                <TextBlock
+                                    x:Name="PresenceFlyoutDetailText"
+                                    Text=""
+                                    Style="{StaticResource CaptionTextStyle}"
+                                    TextWrapping="Wrap" />
+                                <StackPanel x:Name="PresencePeersPanel" Spacing="6" Visibility="Collapsed" />
+                                <Border Style="{StaticResource DividerStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button
+                                        x:Name="PresenceSyncNowButton"
+                                        Grid.Column="0"
+                                        Content="立即同步"
+                                        HorizontalAlignment="Stretch"
+                                        Click="PresenceSyncNowButton_Click" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="同步设置"
+                                        HorizontalAlignment="Stretch"
+                                        Click="PresenceOpenSettingsButton_Click" />
+                                </Grid>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
                 </Button>
             </StackPanel>
         </Grid>
 
         <!-- Main Navigation Shell -->
         <Grid x:Name="MainShellGrid" Grid.Row="1">
-            <NavigationView
-                x:Name="RootNavView"
-                PaneDisplayMode="LeftCompact"
-                OpenPaneLength="196"
-                CompactPaneLength="48"
-                IsPaneToggleButtonVisible="True"
-                IsBackButtonVisible="Collapsed"
-                IsTitleBarAutoPaddingEnabled="False"
-                IsSettingsVisible="True"
-                SelectionChanged="RootNavView_SelectionChanged">
-                <NavigationView.MenuItems>
-                    <NavigationViewItem Content="项目清单" Tag="tasks">
-                        <NavigationViewItem.Icon>
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE8FD;" />
-                        </NavigationViewItem.Icon>
-                    </NavigationViewItem>
-                    <NavigationViewItem Content="时间安排" Tag="schedule">
-                        <NavigationViewItem.Icon>
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE787;" />
-                        </NavigationViewItem.Icon>
-                    </NavigationViewItem>
-                    <NavigationViewItem Content="专注模式" Tag="focus">
-                        <NavigationViewItem.Icon>
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE916;" />
-                        </NavigationViewItem.Icon>
-                    </NavigationViewItem>
-                    <NavigationViewItem Content="Deadline" Tag="deadline">
-                        <NavigationViewItem.Icon>
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE7C1;" />
-                        </NavigationViewItem.Icon>
-                    </NavigationViewItem>
-                </NavigationView.MenuItems>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="NavRailColumn" Width="72" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-                <Grid>
+            <!-- Left Navigation Rail (72px default, 220px expanded, 48px auto-compact <720px) -->
+            <Border
+                x:Name="NavRailBorder"
+                Grid.Column="0"
+                Background="{ThemeResource MicaDockBrush}"
+                BorderBrush="{ThemeResource NeutralOutlineSubtleBrush}"
+                BorderThickness="0,0,1,0">
+                <Grid Padding="6,8,6,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Expand/Collapse Toggle -->
+                    <Button
+                        x:Name="NavRailToggleButton"
+                        Grid.Row="0"
+                        Style="{StaticResource IconButtonStyle}"
+                        Width="36"
+                        Height="36"
+                        HorizontalAlignment="Center"
+                        Margin="0,0,0,8"
+                        Click="NavRailToggleButton_Click"
+                        AutomationProperties.Name="展开或收起导航栏"
+                        ToolTipService.ToolTip="展开导航栏">
+                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE700;" FontSize="15" />
+                    </Button>
+
+                    <!-- Primary 4 Tabs -->
+                    <StackPanel Grid.Row="1" Spacing="4">
+                        <Button
+                            x:Name="NavTasksBtn"
+                            Tag="tasks"
+                            Style="{StaticResource NavRailSelectedButtonStyle}"
+                            Click="NavRailItem_Click"
+                            AutomationProperties.Name="项目清单"
+                            ToolTipService.ToolTip="项目清单">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Border x:Name="NavTasksIndicator" Style="{StaticResource NavIndicatorStyle}" HorizontalAlignment="Left" />
+                                <StackPanel x:Name="NavTasksContent" Orientation="Vertical" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <FontIcon x:Name="NavTasksIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE8FD;" FontSize="17" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="NavTasksLabel" Text="清单" FontSize="11" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NavScheduleBtn"
+                            Tag="schedule"
+                            Style="{StaticResource NavRailButtonStyle}"
+                            Click="NavRailItem_Click"
+                            AutomationProperties.Name="时间安排"
+                            ToolTipService.ToolTip="时间安排">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Border x:Name="NavScheduleIndicator" Style="{StaticResource NavIndicatorStyle}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                                <StackPanel x:Name="NavScheduleContent" Orientation="Vertical" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <FontIcon x:Name="NavScheduleIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE787;" FontSize="17" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="NavScheduleLabel" Text="日程" FontSize="11" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NavFocusBtn"
+                            Tag="focus"
+                            Style="{StaticResource NavRailButtonStyle}"
+                            Click="NavRailItem_Click"
+                            AutomationProperties.Name="专注模式"
+                            ToolTipService.ToolTip="专注模式">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Border x:Name="NavFocusIndicator" Style="{StaticResource NavIndicatorStyle}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                                <StackPanel x:Name="NavFocusContent" Orientation="Vertical" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <FontIcon x:Name="NavFocusIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE916;" FontSize="17" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="NavFocusLabel" Text="专注" FontSize="11" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NavDeadlineBtn"
+                            Tag="deadline"
+                            Style="{StaticResource NavRailButtonStyle}"
+                            Click="NavRailItem_Click"
+                            AutomationProperties.Name="截止日期"
+                            ToolTipService.ToolTip="Deadline">
+                            <Grid HorizontalAlignment="Stretch">
+                                <Border x:Name="NavDeadlineIndicator" Style="{StaticResource NavIndicatorStyle}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                                <StackPanel x:Name="NavDeadlineContent" Orientation="Vertical" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <FontIcon x:Name="NavDeadlineIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE7C1;" FontSize="17" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="NavDeadlineLabel" Text="截止" FontSize="11" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Bottom Settings -->
+                    <Button
+                        x:Name="NavSettingsBtn"
+                        Grid.Row="2"
+                        Tag="settings"
+                        Style="{StaticResource NavRailButtonStyle}"
+                        Click="NavRailItem_Click"
+                        AutomationProperties.Name="设置"
+                        ToolTipService.ToolTip="设置">
+                        <Grid HorizontalAlignment="Stretch">
+                            <Border x:Name="NavSettingsIndicator" Style="{StaticResource NavIndicatorStyle}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                            <StackPanel x:Name="NavSettingsContent" Orientation="Vertical" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <FontIcon x:Name="NavSettingsIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE713;" FontSize="17" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="NavSettingsLabel" Text="设置" FontSize="11" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Content Area -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Level 3 Persistent Banner (Sync error / Overtime warning) -->
+                <InfoBar
+                    x:Name="PersistentBanner"
+                    Grid.Row="0"
+                    IsOpen="False"
+                    IsClosable="True"
+                    Margin="16,8,16,0"
+                    CornerRadius="8" />
+
+                <Grid Grid.Row="1">
                     <Frame x:Name="ContentFrame" Padding="0" CacheSize="5" />
 
                     <!-- Global Task Detail Drawer Overlay (available on every tab) -->
@@ -195,7 +361,7 @@
                         Visibility="Collapsed">
                         <Border
                             x:Name="GlobalDetailScrim"
-                            Background="#22000000"
+                            Background="#28000000"
                             Opacity="0"
                             Tapped="GlobalDetailScrim_Tapped" />
                         <controls:TaskDetailDrawer
@@ -208,355 +374,404 @@
                         </controls:TaskDetailDrawer>
                     </Grid>
                 </Grid>
-            </NavigationView>
 
-            <!-- Floating Toast Notification (outer container holds RenderTransform, inner Border holds Translation for ThemeShadow) -->
-            <Grid
-                x:Name="ToastContainer"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Bottom"
-                Margin="0,0,20,20"
-                Visibility="Collapsed">
-                <Grid.RenderTransform>
-                    <TranslateTransform x:Name="ToastSlideTransform" />
-                </Grid.RenderTransform>
-                <Border
-                    x:Name="ToastHost"
-                    Style="{StaticResource ToastStyle}"
-                    MaxWidth="380"
-                    Translation="0,0,24">
-                    <Border.Shadow>
-                        <ThemeShadow />
-                    </Border.Shadow>
-                    <InfoBar
-                        x:Name="GlobalInfoBar"
-                        IsOpen="False"
-                        IsClosable="True"
-                        BorderThickness="0"
-                        Background="Transparent"
-                        Closing="GlobalInfoBar_Closing"
-                        Closed="GlobalInfoBar_Closed" />
-                </Border>
+                <!-- Level 2 Global Bottom-Centre Single-Instance Toast Host -->
+                <Grid
+                    x:Name="ToastContainer"
+                    Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="16,0,16,20"
+                    Visibility="Collapsed">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="ToastSlideTransform" />
+                    </Grid.RenderTransform>
+                    <Border
+                        x:Name="ToastHost"
+                        Style="{StaticResource ToastStyle}"
+                        MinWidth="220"
+                        MaxWidth="480"
+                        Padding="14,10"
+                        Translation="0,0,24">
+                        <Border.Shadow>
+                            <ThemeShadow />
+                        </Border.Shadow>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                x:Name="ToastIcon"
+                                Grid.Column="0"
+                                Style="{StaticResource IconAccentStyle}"
+                                Glyph="&#xE946;"
+                                FontSize="14"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                x:Name="ToastMessageText"
+                                Grid.Column="1"
+                                Text=""
+                                Style="{StaticResource BodyWindowsTextStyle}"
+                                FontSize="13"
+                                VerticalAlignment="Center"
+                                TextWrapping="Wrap" />
+                            <Button
+                                x:Name="ToastUndoButton"
+                                Grid.Column="2"
+                                Content="撤销"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Foreground="{ThemeResource BrandPrimaryBrush}"
+                                FontWeight="Medium"
+                                Padding="8,4"
+                                CornerRadius="6"
+                                Visibility="Collapsed"
+                                Click="ToastUndoButton_Click" />
+                            <Button
+                                x:Name="ToastCloseButton"
+                                Grid.Column="3"
+                                Style="{StaticResource IconButtonStyle}"
+                                Width="24"
+                                Height="24"
+                                Click="ToastCloseButton_Click"
+                                AutomationProperties.Name="关闭提示"
+                                ToolTipService.ToolTip="关闭">
+                                <FontIcon Style="{StaticResource IconTertiaryStyle}" Glyph="&#xE711;" FontSize="10" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Grid>
             </Grid>
         </Grid>
 
-        <!-- Forced Fullscreen Focus Lock Overlay (Immersive Dark) -->
+        <!-- Forced Fullscreen Focus Lock Overlay (Solid Night Black #07090C) -->
         <Grid
             x:Name="ForcedFullscreenOverlay"
             Grid.Row="0"
             Grid.RowSpan="2"
             Visibility="Collapsed"
-            Background="{StaticResource ImmersiveNightBrush}"
+            Background="{StaticResource LockScreenBgBrush}"
             RequestedTheme="Dark"
             Padding="40">
-            <Grid
+
+            <!-- Top-Center Subtle Clock -->
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,12,0,0"
+                Spacing="2"
+                IsHitTestVisible="False">
+                <TextBlock
+                    x:Name="LockClockTimeText"
+                    Text="00:00"
+                    FontFamily="{StaticResource DisplayFontFamily}"
+                    FontSize="20"
+                    FontWeight="Medium"
+                    Foreground="#AAFFFFFF"
+                    HorizontalAlignment="Center" />
+                <TextBlock
+                    x:Name="LockClockDateText"
+                    Text=""
+                    Style="{StaticResource CaptionTextStyle}"
+                    Foreground="#66FFFFFF"
+                    HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <!-- Center Focus Stage -->
+            <StackPanel
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                MaxWidth="960"
-                ColumnSpacing="48">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="360" />
-                </Grid.ColumnDefinitions>
+                Spacing="24">
 
-                <!-- Left: Focus Stage -->
-                <StackPanel Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="24">
-                    <Border
-                        HorizontalAlignment="Center"
-                        Background="{ThemeResource FocusSubtleBrush}"
-                        CornerRadius="14"
-                        Padding="12,5">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Style="{StaticResource IconFocusStyle}" Glyph="&#xE72E;" FontSize="12" />
+                <!-- Pomodoro Lock Stage -->
+                <StackPanel x:Name="LockPomodoroStagePanel" Spacing="24" HorizontalAlignment="Center">
+                    <Grid x:Name="LockRingContainer" Width="280" Height="280" HorizontalAlignment="Center">
+                        <ProgressRing
+                            x:Name="LockProgressRing"
+                            Width="280"
+                            Height="280"
+                            IsIndeterminate="False"
+                            Minimum="0"
+                            Maximum="100"
+                            Value="0"
+                            Foreground="{ThemeResource FocusBrush}"
+                            Background="#1EFFFFFF" />
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+                            <controls:TimerDigitsDisplay
+                                x:Name="LockCountdownDigits"
+                                Text="25:00"
+                                DigitFontSize="56"
+                                DigitForeground="White" />
                             <TextBlock
-                                Text="强制专注"
-                                FontSize="12"
-                                FontWeight="SemiBold"
-                                Foreground="{ThemeResource FocusBrush}" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Pomodoro Lock Stage -->
-                    <StackPanel x:Name="LockPomodoroStagePanel" Spacing="24" HorizontalAlignment="Center">
-                        <Grid Width="280" Height="280" HorizontalAlignment="Center">
-                            <ProgressRing
-                                x:Name="LockProgressRing"
-                                Width="280"
-                                Height="280"
-                                IsIndeterminate="False"
-                                Minimum="0"
-                                Maximum="100"
-                                Value="0"
-                                Foreground="{ThemeResource FocusBrush}"
-                                Background="#24FFFFFF" />
-                            <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <TextBlock
-                                    x:Name="LockCountdownText"
-                                    Grid.Row="1"
-                                    Text="25:00"
-                                    FontFamily="{StaticResource DisplayFontFamily}"
-                                    FontSize="60"
-                                    FontWeight="SemiBold"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    TextAlignment="Center"
-                                    TextLineBounds="Tight" />
-                                <TextBlock
-                                    x:Name="LockPhaseText"
-                                    Grid.Row="2"
-                                    Text="专注"
-                                    Style="{StaticResource MetaTextStyle}"
-                                    FontSize="14"
-                                    Margin="0,14,0,0"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Top" />
-                            </Grid>
-                        </Grid>
-
-                        <!-- Focus Task Card (with switcher in forced fullscreen) -->
-                        <Border Style="{StaticResource CardStyle}" MinWidth="340" MaxWidth="440">
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Border
-                                            x:Name="LockFocusTaskDot"
-                                            Width="10"
-                                            Height="10"
-                                            CornerRadius="5"
-                                            VerticalAlignment="Center"
-                                            Visibility="Collapsed" />
-                                        <TextBlock
-                                            x:Name="LockFocusTaskTitleText"
-                                            Text="未选择任务"
-                                            Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        x:Name="LockFocusTaskMetaText"
-                                        Text=""
-                                        Style="{StaticResource MetaTextStyle}"
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-
-                                <Button
-                                    x:Name="LockSwitchTaskButton"
-                                    Grid.Column="1"
-                                    Style="{StaticResource IconButtonStyle}"
-                                    VerticalAlignment="Center"
-                                    ToolTipService.ToolTip="切换专注任务">
-                                    <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE70D;" FontSize="12" />
-                                    <Button.Flyout>
-                                        <Flyout
-                                            x:Name="LockFocusTaskFlyout"
-                                            Opening="LockFocusTaskFlyout_Opening"
-                                            Opened="LockFocusTaskFlyout_Opened">
-                                            <controls:FocusTaskPickerContent
-                                                x:Name="LockFocusTaskPicker"
-                                                TaskSelected="LockFocusTaskPicker_TaskSelected"
-                                                CloseRequested="LockFocusTaskPicker_CloseRequested" />
-                                        </Flyout>
-                                    </Button.Flyout>
-                                </Button>
-                            </Grid>
-                        </Border>
-
-                        <!-- Stage Controls -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
-                            <Button
-                                x:Name="LockTogglePauseButton"
-                                Style="{StaticResource RoundSubtleButtonStyle}"
-                                Click="LockTogglePauseButton_Click"
-                                ToolTipService.ToolTip="暂停">
-                                <FontIcon
-                                    x:Name="LockTogglePauseIcon"
-                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                    Glyph="&#xE769;"
-                                    FontSize="16" />
-                            </Button>
-                            <Button
-                                x:Name="LockCompleteTaskButton"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Height="44"
-                                CornerRadius="22"
-                                Padding="20,0"
-                                Click="LockCompleteTaskButton_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <FontIcon Style="{StaticResource IconOnAccentStyle}" Glyph="&#xE73E;" FontSize="14" />
-                                    <TextBlock Text="完成当前任务" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <!-- Custom Plan Lock Stage -->
-                    <StackPanel x:Name="LockCustomPlanStagePanel" Spacing="24" HorizontalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock
-                            x:Name="LockPlanPresetNameText"
-                            Text="标准考试（120 分钟）"
-                            Style="{ThemeResource SubtitleTextBlockStyle}"
-                            FontWeight="SemiBold"
-                            HorizontalAlignment="Center" />
-
-                        <StackPanel HorizontalAlignment="Center" Spacing="8">
-                            <Button
-                                x:Name="LockPlanCountdownButton"
-                                Style="{StaticResource GhostButtonStyle}"
-                                HorizontalAlignment="Center"
-                                Padding="16,6"
-                                CornerRadius="12"
-                                Click="LockPlanCountdownButton_Click"
-                                ToolTipService.ToolTip="点击切换：本段剩余 / 总剩余">
-                                <TextBlock
-                                    x:Name="LockPlanCountdownText"
-                                    Text="30:00"
-                                    Typography.NumeralAlignment="Tabular"
-                                    FontFamily="{StaticResource DisplayFontFamily}"
-                                    FontSize="64"
-                                    FontWeight="SemiBold"
-                                    TextLineBounds="Tight" />
-                            </Button>
-                            <TextBlock
-                                x:Name="LockPlanSegmentText"
-                                Text="1/4 选择题"
-                                Style="{StaticResource MetaTextStyle}"
-                                FontSize="15"
+                                x:Name="LockPhaseText"
+                                Text="专注中"
+                                Style="{StaticResource CaptionTextStyle}"
+                                FontSize="14"
+                                Foreground="#99FFFFFF"
                                 HorizontalAlignment="Center" />
                         </StackPanel>
+                    </Grid>
 
-                        <controls:SegmentedPlanProgressBar
-                            x:Name="LockPlanProgressBar"
-                            ShowLegend="True"
-                            BarHeight="14"
-                            Width="460" />
-
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                    <!-- Current Task Title + Switcher -->
+                    <StackPanel Spacing="6" HorizontalAlignment="Center" MaxWidth="460">
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border
+                                x:Name="LockFocusTaskDot"
+                                Width="9"
+                                Height="9"
+                                CornerRadius="4.5"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed" />
+                            <TextBlock
+                                x:Name="LockFocusTaskTitleText"
+                                Text="未选择任务"
+                                FontSize="18"
+                                FontWeight="Medium"
+                                Foreground="#EEFFFFFF"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center" />
                             <Button
-                                x:Name="LockPlanPrevButton"
-                                Style="{StaticResource RoundSubtleButtonStyle}"
-                                Click="LockPlanPrevButton_Click"
-                                ToolTipService.ToolTip="上一板块">
-                                <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE892;" FontSize="15" />
-                            </Button>
-                            <Button
-                                x:Name="LockPlanTogglePauseButton"
-                                Style="{StaticResource RoundSubtleButtonStyle}"
-                                Click="LockTogglePauseButton_Click"
-                                ToolTipService.ToolTip="暂停">
-                                <FontIcon
-                                    x:Name="LockPlanTogglePauseIcon"
-                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                    Glyph="&#xE769;"
-                                    FontSize="16" />
-                            </Button>
-                            <Button
-                                x:Name="LockPlanNextButton"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Height="44"
-                                CornerRadius="22"
-                                Padding="18,0"
-                                Click="LockPlanNextButton_Click"
-                                ToolTipService.ToolTip="跳至下一板块">
-                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <FontIcon Style="{StaticResource IconOnAccentStyle}" Glyph="&#xE893;" FontSize="14" />
-                                    <TextBlock Text="下一板块" VerticalAlignment="Center" />
-                                </StackPanel>
+                                x:Name="LockSwitchTaskButton"
+                                Style="{StaticResource IconButtonStyle}"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="切换专注任务"
+                                ToolTipService.ToolTip="切换专注任务">
+                                <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE70D;" FontSize="12" />
+                                <Button.Flyout>
+                                    <Flyout
+                                        x:Name="LockFocusTaskFlyout"
+                                        Opening="LockFocusTaskFlyout_Opening"
+                                        Opened="LockFocusTaskFlyout_Opened">
+                                        <controls:FocusTaskPickerContent
+                                            x:Name="LockFocusTaskPicker"
+                                            TaskSelected="LockFocusTaskPicker_TaskSelected"
+                                            CloseRequested="LockFocusTaskPicker_CloseRequested" />
+                                    </Flyout>
+                                </Button.Flyout>
                             </Button>
                         </StackPanel>
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- Right: Current Clock + Unlock Card -->
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="16">
-                    <StackPanel HorizontalAlignment="Center" Spacing="6" IsHitTestVisible="False">
                         <TextBlock
-                            x:Name="LockClockTimeText"
-                            Text="00:00:00"
-                            FontFamily="{StaticResource DisplayFontFamily}"
-                            FontSize="32"
-                            FontWeight="SemiBold"
-                            LineHeight="40"
-                            Foreground="#EEFFFFFF"
-                            HorizontalAlignment="Center" />
-                        <TextBlock
-                            x:Name="LockClockDateText"
+                            x:Name="LockFocusTaskMetaText"
                             Text=""
                             Style="{StaticResource MetaTextStyle}"
-                            FontSize="13"
-                            LineHeight="20"
-                            Foreground="#99FFFFFF"
+                            HorizontalAlignment="Center"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+
+                    <!-- Minimal Stage Controls -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                        <Button
+                            x:Name="LockTogglePauseButton"
+                            Style="{StaticResource RoundSubtleButtonStyle}"
+                            Click="LockTogglePauseButton_Click"
+                            AutomationProperties.Name="暂停或继续"
+                            ToolTipService.ToolTip="暂停">
+                            <FontIcon
+                                x:Name="LockTogglePauseIcon"
+                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                Glyph="&#xE769;"
+                                FontSize="16" />
+                        </Button>
+                        <Button
+                            x:Name="LockCompleteTaskButton"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Height="44"
+                            CornerRadius="22"
+                            Padding="18,0"
+                            BorderBrush="#33FFFFFF"
+                            BorderThickness="1"
+                            Click="LockCompleteTaskButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE73E;" FontSize="14" />
+                                <TextBlock Text="完成当前任务" Foreground="#DDFFFFFF" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Custom Plan Lock Stage -->
+                <StackPanel x:Name="LockCustomPlanStagePanel" Spacing="24" HorizontalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock
+                        x:Name="LockPlanPresetNameText"
+                        Text="方案计时"
+                        Style="{StaticResource SubtitleTextStyle}"
+                        Foreground="#DDFFFFFF"
+                        HorizontalAlignment="Center" />
+
+                    <StackPanel HorizontalAlignment="Center" Spacing="8">
+                        <Button
+                            x:Name="LockPlanCountdownButton"
+                            Style="{StaticResource GhostButtonStyle}"
+                            HorizontalAlignment="Center"
+                            Padding="16,6"
+                            CornerRadius="12"
+                            Click="LockPlanCountdownButton_Click"
+                            AutomationProperties.Name="切换本段剩余或总剩余"
+                            ToolTipService.ToolTip="点击切换：本段剩余 / 总剩余">
+                            <controls:TimerDigitsDisplay
+                                x:Name="LockPlanCountdownDigits"
+                                Text="30:00"
+                                DigitFontSize="60"
+                                DigitForeground="White" />
+                        </Button>
+                        <TextBlock
+                            x:Name="LockPlanSegmentText"
+                            Text="1/4"
+                            Style="{StaticResource MetaTextStyle}"
+                            FontSize="15"
                             HorizontalAlignment="Center" />
                     </StackPanel>
 
-                    <Border
-                        Style="{StaticResource CardStyle}"
-                        Padding="24">
-                        <StackPanel Spacing="16">
-                            <TextBlock
-                                Text="验证解锁"
-                                Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <controls:SegmentedPlanProgressBar
+                        x:Name="LockPlanProgressBar"
+                        ShowLegend="True"
+                        BarHeight="14"
+                        Width="460" />
 
-                            <Button
-                                x:Name="UnlockWithPasskeyButton"
-                                Style="{StaticResource AccentButtonStyle}"
-                                HorizontalAlignment="Stretch"
-                                Height="40"
-                                Click="UnlockWithPasskeyButton_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <FontIcon Style="{StaticResource IconOnAccentStyle}" Glyph="&#xE928;" FontSize="15" />
-                                    <TextBlock Text="Windows Hello / Passkey" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Style="{StaticResource DividerStyle}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="或" Style="{StaticResource MetaTextStyle}" />
-                                <Border Grid.Column="2" Style="{StaticResource DividerStyle}" VerticalAlignment="Center" />
-                            </Grid>
-
-                            <StackPanel Spacing="12">
-                                <controls:PinCodeInput
-                                    x:Name="UnlockPinInput"
-                                    PinCompleted="UnlockPinInput_PinCompleted"
-                                    EnterPressed="UnlockPinInput_EnterPressed" />
-                                <Button
-                                    HorizontalAlignment="Stretch"
-                                    Content="使用密码解锁"
-                                    Click="UnlockWithPinButton_Click" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12">
+                        <Button
+                            x:Name="LockPlanPrevButton"
+                            Style="{StaticResource RoundSubtleButtonStyle}"
+                            Click="LockPlanPrevButton_Click"
+                            AutomationProperties.Name="上一板块"
+                            ToolTipService.ToolTip="上一板块">
+                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE892;" FontSize="15" />
+                        </Button>
+                        <Button
+                            x:Name="LockPlanTogglePauseButton"
+                            Style="{StaticResource RoundSubtleButtonStyle}"
+                            Click="LockTogglePauseButton_Click"
+                            AutomationProperties.Name="暂停或继续"
+                            ToolTipService.ToolTip="暂停">
+                            <FontIcon
+                                x:Name="LockPlanTogglePauseIcon"
+                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                Glyph="&#xE769;"
+                                FontSize="16" />
+                        </Button>
+                        <Button
+                            x:Name="LockPlanNextButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Height="44"
+                            CornerRadius="22"
+                            Padding="18,0"
+                            Click="LockPlanNextButton_Click"
+                            ToolTipService.ToolTip="跳至下一板块">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon Style="{StaticResource IconOnAccentStyle}" Glyph="&#xE893;" FontSize="14" />
+                                <TextBlock Text="下一板块" VerticalAlignment="Center" />
                             </StackPanel>
-
-                            <TextBlock
-                                x:Name="UnlockFeedbackText"
-                                Text=""
-                                TextWrapping="Wrap"
-                                LineHeight="20"
-                                Style="{StaticResource MetaTextStyle}"
-                                Visibility="Collapsed" />
-
-                            <TextBlock
-                                x:Name="UnlockMobileHintText"
-                                Text=""
-                                TextWrapping="Wrap"
-                                LineHeight="18"
-                                Style="{StaticResource MetaTextStyle}"
-                                Visibility="Collapsed" />
-                        </StackPanel>
-                    </Border>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
+            </StackPanel>
+
+            <!-- Low-key Bottom-Right Unlock Trigger -->
+            <Button
+                x:Name="LockShowUnlockButton"
+                Style="{StaticResource GhostButtonStyle}"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Padding="14,8"
+                CornerRadius="8"
+                Foreground="#88FFFFFF"
+                Click="LockShowUnlockButton_Click"
+                AutomationProperties.Name="解锁强制专注">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE785;" FontSize="13" Foreground="#88FFFFFF" />
+                    <TextBlock Text="解锁" FontSize="13" Foreground="#88FFFFFF" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+
+            <!-- Rising Unlock Card Overlay -->
+            <Grid
+                x:Name="LockUnlockCardHost"
+                Margin="-40"
+                Visibility="Collapsed">
+                <Border
+                    x:Name="LockUnlockScrim"
+                    Background="#99000000"
+                    Tapped="LockUnlockScrim_Tapped" />
+                <Border
+                    x:Name="LockUnlockCard"
+                    Style="{StaticResource CardStyle}"
+                    CornerRadius="16"
+                    Width="360"
+                    Padding="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Translation="0,0,32">
+                    <Border.Shadow>
+                        <ThemeShadow />
+                    </Border.Shadow>
+                    <StackPanel Spacing="16">
+                        <Grid>
+                            <TextBlock Text="验证解锁" Style="{StaticResource TitleTextStyle}" FontSize="18" VerticalAlignment="Center" />
+                            <Button
+                                Style="{StaticResource IconButtonStyle}"
+                                HorizontalAlignment="Right"
+                                Click="LockCloseUnlockCard_Click"
+                                AutomationProperties.Name="关闭解锁弹窗"
+                                ToolTipService.ToolTip="取消">
+                                <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE711;" FontSize="12" />
+                            </Button>
+                        </Grid>
+
+                        <Button
+                            x:Name="UnlockWithPasskeyButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            Height="40"
+                            CornerRadius="8"
+                            Click="UnlockWithPasskeyButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon Style="{StaticResource IconOnAccentStyle}" Glyph="&#xE928;" FontSize="15" />
+                                <TextBlock Text="Windows Hello / Passkey" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource DividerStyle}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="或" Style="{StaticResource MetaTextStyle}" />
+                            <Border Grid.Column="2" Style="{StaticResource DividerStyle}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <StackPanel Spacing="12">
+                            <controls:PinCodeInput
+                                x:Name="UnlockPinInput"
+                                PinCompleted="UnlockPinInput_PinCompleted"
+                                EnterPressed="UnlockPinInput_EnterPressed" />
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                CornerRadius="8"
+                                Content="使用密码解锁"
+                                Click="UnlockWithPinButton_Click" />
+                        </StackPanel>
+
+                        <TextBlock
+                            x:Name="UnlockFeedbackText"
+                            Text=""
+                            TextWrapping="Wrap"
+                            LineHeight="20"
+                            Style="{StaticResource MetaTextStyle}"
+                            Visibility="Collapsed" />
+
+                        <TextBlock
+                            x:Name="UnlockMobileHintText"
+                            Text=""
+                            TextWrapping="Wrap"
+                            LineHeight="18"
+                            Style="{StaticResource MetaTextStyle}"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
             </Grid>
         </Grid>
     </Grid>

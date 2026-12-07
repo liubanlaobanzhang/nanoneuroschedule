@@ -8,73 +8,57 @@
     <Grid
         x:Name="PromptRootGrid"
         Background="Transparent"
-        Padding="18,16,18,16"
-        RowSpacing="12">
+        Padding="20,16,20,16"
+        RowSpacing="16">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" ColumnSpacing="10">
+        <!-- Circular 5s Countdown Ring + Message -->
+        <Grid Grid.Row="0" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border
-                Grid.Column="0"
-                Width="28"
-                Height="28"
-                CornerRadius="14"
-                Background="{ThemeResource FocusSubtleBrush}"
-                VerticalAlignment="Center">
-                <FontIcon Style="{StaticResource IconFocusStyle}" Glyph="&#xE916;" FontSize="14" />
-            </Border>
-            <TextBlock
-                Grid.Column="1"
-                Text="休息时间结束"
-                Style="{ThemeResource BodyStrongTextBlockStyle}"
-                FontSize="15"
-                VerticalAlignment="Center" />
-            <Border
-                Grid.Column="2"
-                CornerRadius="10"
-                Padding="8,3"
-                Background="{ThemeResource FocusSubtleBrush}"
-                VerticalAlignment="Center">
+
+            <Grid Grid.Column="0" Width="56" Height="56" VerticalAlignment="Center">
+                <ProgressRing
+                    x:Name="CountdownRing"
+                    Width="56"
+                    Height="56"
+                    IsIndeterminate="False"
+                    Minimum="0"
+                    Maximum="100"
+                    Value="100"
+                    Foreground="{ThemeResource FocusBrush}"
+                    Background="{ThemeResource FocusSubtleBrush}" />
                 <TextBlock
-                    x:Name="CountdownBadgeText"
-                    Text="5s"
-                    Style="{StaticResource TitleTimerFocusTextStyle}"
-                    FontSize="12" />
-            </Border>
+                    x:Name="CountdownSecondsText"
+                    Text="5"
+                    FontFamily="{StaticResource DisplayFontFamily}"
+                    FontSize="20"
+                    FontWeight="Medium"
+                    Foreground="{ThemeResource FocusTextBrush}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center" />
+            </Grid>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                <TextBlock
+                    Text="休息结束，即将进入专注"
+                    Style="{StaticResource SubtitleTextStyle}"
+                    FontSize="15" />
+                <TextBlock
+                    x:Name="PromptTaskText"
+                    Text=""
+                    Style="{StaticResource MetaTextStyle}"
+                    TextTrimming="CharacterEllipsis"
+                    Visibility="Collapsed" />
+            </StackPanel>
         </Grid>
 
-        <StackPanel Grid.Row="1" Spacing="4">
-            <TextBlock
-                x:Name="PromptMessageText"
-                Text="5 秒后将自动进入强制专注模式"
-                Style="{ThemeResource BodyTextBlockStyle}"
-                TextWrapping="Wrap" />
-            <TextBlock
-                x:Name="PromptTaskText"
-                Text=""
-                Style="{StaticResource MetaTextStyle}"
-                TextTrimming="CharacterEllipsis"
-                Visibility="Collapsed" />
-        </StackPanel>
-
-        <ProgressBar
-            x:Name="CountdownProgressBar"
-            Grid.Row="2"
-            Minimum="0"
-            Maximum="100"
-            Value="100"
-            Foreground="{ThemeResource FocusBrush}" />
-
-        <Grid Grid.Row="3" ColumnSpacing="10">
+        <Grid Grid.Row="1" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
@@ -82,6 +66,7 @@
             <Button
                 x:Name="CancelButton"
                 Grid.Column="0"
+                CornerRadius="8"
                 HorizontalAlignment="Stretch"
                 Content="取消"
                 Click="CancelButton_Click" />

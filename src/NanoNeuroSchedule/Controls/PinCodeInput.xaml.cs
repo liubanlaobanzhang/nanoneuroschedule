@@ -24,6 +24,7 @@ public sealed partial class PinCodeInput : UserControl
         _cells = [Cell0, Cell1, Cell2, Cell3, Cell4, Cell5];
         _glyphs = [Glyph0, Glyph1, Glyph2, Glyph3, Glyph4, Glyph5];
         Loaded += (_, _) => UpdateCells();
+        ActualThemeChanged += (_, _) => UpdateCells();
     }
 
     public string Pin
@@ -47,31 +48,9 @@ public sealed partial class PinCodeInput : UserControl
         }
     }
 
-    private Storyboard? _shakeStoryboard;
-
     public void PlayErrorShake()
     {
-        if (!Ui.AnimationsEnabled) return;
-
-        _shakeStoryboard?.Stop();
-        PinShakeTransform.X = 0;
-
-        var anim = new DoubleAnimationUsingKeyFrames();
-        anim.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 });
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(45), Value = -9 });
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(95), Value = 9 });
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(145), Value = -6 });
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(195), Value = 6 });
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(240), Value = -3 });
-        anim.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(280), Value = 0 });
-
-        Storyboard.SetTarget(anim, PinShakeTransform);
-        Storyboard.SetTargetProperty(anim, "X");
-
-        var sb = new Storyboard();
-        sb.Children.Add(anim);
-        _shakeStoryboard = sb;
-        sb.Begin();
+        MotionHelper.PlayErrorShake(CellsPanel);
     }
 
     public void Clear() => Pin = string.Empty;
@@ -95,8 +74,13 @@ public sealed partial class PinCodeInput : UserControl
         bool isFocused = HiddenPinBox.FocusState != FocusState.Unfocused;
         int activeIdx = Math.Min(text.Length, _cells.Length - 1);
 
-        var defaultBrush = Application.Current.Resources["ControlStrokeColorDefaultBrush"] as Brush;
-        var accentBrush = Application.Current.Resources["AccentFillColorDefaultBrush"] as Brush;
+        bool isDark = ActualTheme == ElementTheme.Dark;
+        var defaultBrush = Ui.Brush(isDark
+            ? Windows.UI.Color.FromArgb(255, 0x33, 0x3C, 0x47)
+            : Windows.UI.Color.FromArgb(255, 0xD5, 0xDC, 0xE4));
+        var accentBrush = Ui.Brush(isDark
+            ? Windows.UI.Color.FromArgb(255, 0x7F, 0xA8, 0xDC)
+            : Windows.UI.Color.FromArgb(255, 0x2B, 0x6C, 0xB0));
 
         for (int i = 0; i < _cells.Length; i++)
         {

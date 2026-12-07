@@ -13,12 +13,21 @@ public sealed record FontOption(string DisplayName, string FamilyName)
 
 public static class FontHelper
 {
-    public const string DefaultUiFontSource = "Segoe UI Variable Text, Segoe UI";
-    public const string DefaultDisplayFontSource = "Segoe UI Variable Display, Segoe UI";
+    public const string DefaultUiFontSource = "ms-appx:///Assets/Fonts/#HarmonyOS Sans SC, Segoe UI Variable Text, Microsoft YaHei UI";
+    public const string DefaultDisplayFontSource = "ms-appx:///Assets/Fonts/#HarmonyOS Sans SC, Segoe UI Variable Display, Microsoft YaHei UI";
 
     private static readonly Dictionary<string, FontFamily> _fontFamilyCache = new(StringComparer.OrdinalIgnoreCase);
     private static List<string>? _cachedFonts;
-    private static bool _hasAppliedCustomFont;
+
+    public static event EventHandler? FontChanged;
+
+    public static FontFamily CurrentUiFont =>
+        CreateSafeFontFamily(App.CurrentApp?.DataService?.Store?.CustomFontFamily, DefaultUiFontSource);
+
+    public static FontFamily CurrentDisplayFont =>
+        CreateSafeFontFamily(App.CurrentApp?.DataService?.Store?.CustomFontFamily, DefaultDisplayFontSource);
+
+    public static void NotifyFontChanged() => FontChanged?.Invoke(null, EventArgs.Empty);
 
     public static FontFamily CreateSafeFontFamily(string? fontSource, string fallbackSource = DefaultUiFontSource)
     {
@@ -110,7 +119,7 @@ public static class FontHelper
 
         if (string.IsNullOrEmpty(q))
         {
-            results.Add(new FontOption("默认字体 (Segoe UI Variable)", string.Empty));
+            results.Add(new FontOption("默认字体 (HarmonyOS Sans SC)", string.Empty));
             foreach (var name in all)
             {
                 results.Add(new FontOption(name, name));
@@ -120,9 +129,9 @@ public static class FontHelper
 
         if ("默认字体".Contains(q, StringComparison.OrdinalIgnoreCase) ||
             "default".Contains(q, StringComparison.OrdinalIgnoreCase) ||
-            "segoe".Contains(q, StringComparison.OrdinalIgnoreCase))
+            "harmony".Contains(q, StringComparison.OrdinalIgnoreCase))
         {
-            results.Add(new FontOption("默认字体 (Segoe UI Variable)", string.Empty));
+            results.Add(new FontOption("默认字体 (HarmonyOS Sans SC)", string.Empty));
         }
 
         var prefixMatches = all.Where(n => n.StartsWith(q, StringComparison.OrdinalIgnoreCase));
@@ -140,12 +149,7 @@ public static class FontHelper
 
     public static void ApplyCurrentFontTo(DependencyObject root)
     {
-        var fontName = App.CurrentApp.DataService.Store.CustomFontFamily;
-        if (string.IsNullOrWhiteSpace(fontName) && !_hasAppliedCustomFont)
-        {
-            return;
-        }
-
+        var fontName = App.CurrentApp?.DataService?.Store?.CustomFontFamily;
         var uiFont = CreateSafeFontFamily(fontName, DefaultUiFontSource);
         var displayFont = CreateSafeFontFamily(fontName, DefaultDisplayFontSource);
         if (root is Control ctrl)
@@ -162,15 +166,6 @@ public static class FontHelper
     public static void ApplyFontToTree(DependencyObject root, FontFamily uiFont, FontFamily displayFont, bool isCustomFont = true)
     {
         if (root is null) return;
-        if (isCustomFont)
-        {
-            _hasAppliedCustomFont = true;
-        }
-        else if (!_hasAppliedCustomFont)
-        {
-            return;
-        }
-
         ApplyFontRecursive(root, uiFont, displayFont, new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance));
     }
 
