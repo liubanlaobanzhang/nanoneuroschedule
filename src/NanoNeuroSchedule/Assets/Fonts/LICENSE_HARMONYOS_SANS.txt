@@ -1,0 +1,6 @@
+HarmonyOS Sans SC
+Source: Huawei Developer Official Design Resources
+https://developer.huawei.com/consumer/cn/design/resource/
+https://developer.huawei.com/Enexport/sites/default/images/download/next/HarmonyOS-Sans.rar
+
+Distributed under Huawei's HarmonyOS Sans Font License (free for personal and commercial use).
