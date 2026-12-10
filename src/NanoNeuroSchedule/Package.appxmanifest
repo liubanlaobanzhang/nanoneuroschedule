@@ -9,7 +9,7 @@
   <Identity
     Name="NanoNeuroSchedule.App"
     Publisher="CN=NanoNeuroSchedule"
-    Version="0.7.0.0" />
+    Version="0.8.7.0" />
 
   <Properties>
     <DisplayName>NanoNeuro WorkBench</DisplayName>

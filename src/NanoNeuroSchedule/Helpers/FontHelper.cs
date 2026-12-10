@@ -204,6 +204,18 @@ public static class FontHelper
                 }
             }
         }
+        else if (root is RichTextBlock rtb)
+        {
+            var currentSrc = rtb.FontFamily?.Source ?? string.Empty;
+            if (!IsMonoOrIconFont(currentSrc))
+            {
+                var targetFont = rtb.FontSize >= 24 ? displayFont : uiFont;
+                if (!ReferenceEquals(rtb.FontFamily, targetFont))
+                {
+                    rtb.FontFamily = targetFont;
+                }
+            }
+        }
         else if (root is Control ctrl)
         {
             var currentSrc = ctrl.FontFamily?.Source ?? string.Empty;

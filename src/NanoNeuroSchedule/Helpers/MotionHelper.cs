@@ -690,6 +690,110 @@ public static class MotionHelper
         RunWhenReady(element, () => token == state.ScaleToken, () => sb.Begin());
     }
 
+    /// <summary>
+    /// Plays a subtle shrink-and-fade-in reveal (scale slightly down to 1.0 while fading opacity
+    /// from 0 to 1). Keeps pre-animation rasterization scale at 1.0 so WinUI 3 caches text/glyph
+    /// surfaces at native crispness.
+    /// </summary>
+    public static void PlayShrinkFadeIn(
+        FrameworkElement element,
+        float fromScale = 1.06f,
+        int durationMs = 400,
+        int delayMs = 0,
+        Action? onCompleted = null)
+    {
+        var state = GetState(element);
+        int token = ++state.ScaleToken;
+        state.ScaleStoryboard?.Stop();
+        state.ScaleStoryboard = null;
+
+        if (!Ui.AnimationsEnabled || durationMs <= 0)
+        {
+            if (element.RenderTransform is CompositeTransform resetCt)
+            {
+                resetCt.ScaleX = 1.0;
+                resetCt.ScaleY = 1.0;
+            }
+            element.Opacity = 1.0;
+            onCompleted?.Invoke();
+            return;
+        }
+
+        var ct = EnsureCompositeTransform(element, new Point(0.5, 0.5));
+        if (ct is null)
+        {
+            element.Opacity = 1.0;
+            onCompleted?.Invoke();
+            return;
+        }
+
+        double initialScale = Math.Max(1.01, fromScale);
+        ct.ScaleX = 1.0;
+        ct.ScaleY = 1.0;
+        element.Opacity = 0.0;
+
+        int clampedDelay = Math.Max(0, delayMs);
+        int totalMs = clampedDelay + durationMs;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        DoubleAnimationUsingKeyFrames BuildScaleKeyFrames()
+        {
+            var kf = new DoubleAnimationUsingKeyFrames();
+            kf.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = initialScale });
+            if (clampedDelay > 0)
+            {
+                kf.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(clampedDelay), Value = initialScale });
+            }
+            kf.KeyFrames.Add(new EasingDoubleKeyFrame
+            {
+                KeyTime = TimeSpan.FromMilliseconds(totalMs),
+                Value = 1.0,
+                EasingFunction = ease
+            });
+            return kf;
+        }
+
+        var scaleXKf = BuildScaleKeyFrames();
+        Storyboard.SetTarget(scaleXKf, element);
+        Storyboard.SetTargetProperty(scaleXKf, "(UIElement.RenderTransform).(CompositeTransform.ScaleX)");
+
+        var scaleYKf = BuildScaleKeyFrames();
+        Storyboard.SetTarget(scaleYKf, element);
+        Storyboard.SetTargetProperty(scaleYKf, "(UIElement.RenderTransform).(CompositeTransform.ScaleY)");
+
+        var fadeKf = new DoubleAnimationUsingKeyFrames();
+        fadeKf.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0.0 });
+        if (clampedDelay > 0)
+        {
+            fadeKf.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(clampedDelay), Value = 0.0 });
+        }
+        fadeKf.KeyFrames.Add(new EasingDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.FromMilliseconds(totalMs),
+            Value = 1.0,
+            EasingFunction = ease
+        });
+        Storyboard.SetTarget(fadeKf, element);
+        Storyboard.SetTargetProperty(fadeKf, "Opacity");
+
+        var sb = new Storyboard();
+        sb.Children.Add(scaleXKf);
+        sb.Children.Add(scaleYKf);
+        sb.Children.Add(fadeKf);
+        sb.Completed += (_, _) =>
+        {
+            if (token != state.ScaleToken) return;
+            ct.ScaleX = 1.0;
+            ct.ScaleY = 1.0;
+            element.Opacity = 1.0;
+            state.ScaleStoryboard = null;
+            onCompleted?.Invoke();
+        };
+        state.ScaleStoryboard = sb;
+
+        RunWhenLoaded(element, () => token == state.ScaleToken, () => sb.Begin());
+    }
+
     public static void PlaySlideFadeIn(
         FrameworkElement element,
         double offsetX = 0,

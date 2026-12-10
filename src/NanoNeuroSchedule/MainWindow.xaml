@@ -318,56 +318,105 @@
                             </Grid>
                         </Grid>
 
-                        <!-- Focus Task Card (with switcher in forced fullscreen) -->
+                        <!-- Focus Task Card (with switcher, detail popup & inline details in forced fullscreen) -->
                         <Border Style="{StaticResource CardStyle}" MinWidth="340" MaxWidth="440">
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="10">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Border
-                                            x:Name="LockFocusTaskDot"
-                                            Width="10"
-                                            Height="10"
-                                            CornerRadius="5"
+                                    <Button
+                                        x:Name="LockTaskDetailTriggerButton"
+                                        Grid.Column="0"
+                                        Style="{StaticResource GhostButtonStyle}"
+                                        Padding="4,2"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        Click="LockViewTaskDetailButton_Click"
+                                        ToolTipService.ToolTip="点击查看任务详情">
+                                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Border
+                                                    x:Name="LockFocusTaskDot"
+                                                    Width="10"
+                                                    Height="10"
+                                                    CornerRadius="5"
+                                                    VerticalAlignment="Center"
+                                                    Visibility="Collapsed" />
+                                                <TextBlock
+                                                    x:Name="LockFocusTaskTitleText"
+                                                    Text="未选择任务"
+                                                    Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                x:Name="LockFocusTaskMetaText"
+                                                Text=""
+                                                Style="{StaticResource MetaTextStyle}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                        <Button
+                                            x:Name="LockViewTaskDetailButton"
+                                            Style="{StaticResource IconButtonStyle}"
+                                            Visibility="Collapsed"
+                                            Click="LockViewTaskDetailButton_Click"
+                                            ToolTipService.ToolTip="查看任务详情">
+                                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE946;" FontSize="13" />
+                                        </Button>
+
+                                        <Button
+                                            x:Name="LockSwitchTaskButton"
+                                            Style="{StaticResource IconButtonStyle}"
                                             VerticalAlignment="Center"
-                                            Visibility="Collapsed" />
-                                        <TextBlock
-                                            x:Name="LockFocusTaskTitleText"
-                                            Text="未选择任务"
-                                            Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                            TextWrapping="Wrap" />
+                                            ToolTipService.ToolTip="切换专注任务">
+                                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE70D;" FontSize="12" />
+                                            <Button.Flyout>
+                                                <Flyout
+                                                    x:Name="LockFocusTaskFlyout"
+                                                    Opening="LockFocusTaskFlyout_Opening"
+                                                    Opened="LockFocusTaskFlyout_Opened">
+                                                    <controls:FocusTaskPickerContent
+                                                        x:Name="LockFocusTaskPicker"
+                                                        TaskSelected="LockFocusTaskPicker_TaskSelected"
+                                                        CloseRequested="LockFocusTaskPicker_CloseRequested" />
+                                                </Flyout>
+                                            </Button.Flyout>
+                                        </Button>
                                     </StackPanel>
-                                    <TextBlock
-                                        x:Name="LockFocusTaskMetaText"
-                                        Text=""
-                                        Style="{StaticResource MetaTextStyle}"
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
+                                </Grid>
 
-                                <Button
-                                    x:Name="LockSwitchTaskButton"
-                                    Grid.Column="1"
-                                    Style="{StaticResource IconButtonStyle}"
-                                    VerticalAlignment="Center"
-                                    ToolTipService.ToolTip="切换专注任务">
-                                    <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE70D;" FontSize="12" />
-                                    <Button.Flyout>
-                                        <Flyout
-                                            x:Name="LockFocusTaskFlyout"
-                                            Opening="LockFocusTaskFlyout_Opening"
-                                            Opened="LockFocusTaskFlyout_Opened">
-                                            <controls:FocusTaskPickerContent
-                                                x:Name="LockFocusTaskPicker"
-                                                TaskSelected="LockFocusTaskPicker_TaskSelected"
-                                                CloseRequested="LockFocusTaskPicker_CloseRequested" />
-                                        </Flyout>
-                                    </Button.Flyout>
-                                </Button>
-                            </Grid>
+                                <StackPanel
+                                    x:Name="LockFocusTaskDetailsSection"
+                                    Spacing="8"
+                                    Visibility="Collapsed">
+                                    <Border Style="{StaticResource DividerStyle}" />
+                                    <ScrollViewer MaxHeight="156" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+                                        <StackPanel Spacing="8">
+                                            <StackPanel x:Name="LockFocusTaskStepsContainer" Spacing="4" Visibility="Collapsed">
+                                                <TextBlock
+                                                    x:Name="LockFocusTaskStepsHeader"
+                                                    Style="{StaticResource MetaTextStyle}"
+                                                    FontSize="11.5" />
+                                                <StackPanel x:Name="LockFocusTaskStepsPanel" Spacing="4" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                x:Name="LockFocusTaskNotesText"
+                                                Style="{StaticResource MetaTextStyle}"
+                                                FontSize="12.5"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                TextWrapping="Wrap"
+                                                LineHeight="19"
+                                                IsTextSelectionEnabled="True"
+                                                Visibility="Collapsed" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </StackPanel>
                         </Border>
 
                         <!-- Stage Controls -->

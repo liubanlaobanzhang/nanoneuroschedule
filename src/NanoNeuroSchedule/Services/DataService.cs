@@ -740,7 +740,7 @@ public sealed class DataService
         var task = new TaskItem
         {
             Title = title.Trim(),
-            Notes = notes?.Trim() ?? string.Empty,
+            Notes = Helpers.Ui.NormalizeLineEndingsForStorage(notes),
             FolderId = targetFolderId,
             IsImportant = isImportant,
             StartDate = startDate ?? DateTimeOffset.Now,
@@ -763,7 +763,7 @@ public sealed class DataService
         if (existing is null) return;
 
         existing.Title = task.Title.Trim();
-        existing.Notes = task.Notes?.Trim() ?? string.Empty;
+        existing.Notes = Helpers.Ui.NormalizeLineEndingsForStorage(task.Notes);
         existing.FolderId = task.FolderId;
         existing.StartDate = task.StartDate;
         existing.PlannedDate = task.PlannedDate;

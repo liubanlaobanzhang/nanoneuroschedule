@@ -67,6 +67,7 @@ public partial class App : Application
         SyncService.StartIfEnabled();
         _lastTrayTooltip = BuildTrayTooltip();
         TrayIconService.Show(_lastTrayTooltip);
+        UpdateTrayIconBadge();
 
         if (DataService.Store.FocusSettings.AlwaysOnTopMini)
         {
@@ -110,51 +111,40 @@ public partial class App : Application
     {
         if (_isExiting) return;
 
+        if (FocusTimerService.IsForcedFullscreenLocked)
+        {
+            _trayMenuWindow?.HideMenu();
+            RestoreFromTray();
+            return;
+        }
+
+        if (_trayMenuWindow is not null &&
+            (_trayMenuWindow.IsMenuVisible || _trayMenuWindow.WasDeactivatedWithin(220)))
+        {
+            _trayMenuWindow.HideMenu();
+            return;
+        }
+
         if (_trayMenuWindow is null)
         {
             _trayMenuWindow = new TrayMenuWindow();
             _trayMenuWindow.RestoreRequested += (_, _) => RestoreFromTray();
-            _trayMenuWindow.ToggleFocusRequested += (_, _) =>
+            _trayMenuWindow.NavigateRequested += (_, tag) =>
             {
-                if (FocusTimerService.IsForcedFullscreenLocked)
-                {
-                    RestoreFromTray();
-                    return;
-                }
-                FocusTimerService.ToggleStartPause();
+                RestoreFromTray();
+                MainWindow?.NavigateToTag(tag);
             };
             _trayMenuWindow.ToggleMiniRequested += (_, _) => ToggleMiniTimerWindow();
             _trayMenuWindow.ExitRequested += (_, _) => ExitApplication();
             _trayMenuWindow.Closed += (_, _) => _trayMenuWindow = null;
         }
 
-        var timer = FocusTimerService;
-        bool isPausedMidSession = !timer.IsRunning &&
-                                  timer.Remaining < timer.TotalDuration &&
-                                  timer.Remaining > TimeSpan.Zero;
-        bool isWorkPhase = !timer.IsCurrentSegmentBreak;
-        string phaseLabel = timer.Mode == Models.TimerMode.CustomPlan
-            ? timer.CurrentPlanSubtitle
-            : timer.Phase switch
-            {
-                PomodoroPhase.Work => timer.IsRunning ? "专注中" : "已暂停",
-                PomodoroPhase.ShortBreak => timer.IsRunning ? "短休息" : "短休息 · 暂停",
-                PomodoroPhase.LongBreak => timer.IsRunning ? "长休息" : "长休息 · 暂停",
-                _ => "专注"
-            };
-        string summary = $"{timer.FormattedPrimaryCountdown} · {phaseLabel}";
-        string? taskTitle = timer.Mode == Models.TimerMode.CustomPlan
-            ? timer.ActivePreset?.Name
-            : timer.CurrentFocusTask?.Title;
-
+        var (overdueCount, imminentCount) = MainWindow.GetDeadlineAlertCounts();
         _trayMenuWindow.ShowAt(
             cursorPhysX,
             cursorPhysY,
-            isFocusing: timer.IsRunning,
-            isPausedMidSession: isPausedMidSession,
-            isWorkPhase: isWorkPhase,
-            statusSummary: summary,
-            taskTitle: taskTitle,
+            overdueCount: overdueCount,
+            imminentCount: imminentCount,
             isMiniVisible: IsMiniTimerVisible);
     }
 
@@ -168,7 +158,16 @@ public partial class App : Application
                 _lastTrayTooltip = tip;
                 TrayIconService.UpdateTooltip(tip);
             }
+            UpdateTrayIconBadge();
         }
+    }
+
+    private void UpdateTrayIconBadge()
+    {
+        var state = FocusTimerService.IsRunning
+            ? (FocusTimerService.IsCurrentSegmentBreak ? TrayBadgeState.Break : TrayBadgeState.Focus)
+            : (FocusTimerService.IsFocusSessionInProgress ? TrayBadgeState.Paused : TrayBadgeState.None);
+        TrayIconService.SetBadgeState(state);
     }
 
     private string BuildTrayTooltip()

@@ -45,6 +45,8 @@ public sealed partial class MainWindow : Window
     private int? _lastLockSegmentIndex;
     private bool? _lastLockShowTotalRemaining;
     private Guid? _lastLockPresetId;
+    private string _lastLockTaskDetailsKey = string.Empty;
+    private bool _isLockTaskDetailDialogOpen;
     private readonly Dictionary<Type, long> _pageFontGen = new();
     private long _fontGeneration = 1;
 
@@ -1086,6 +1088,47 @@ public sealed partial class MainWindow : Window
         public string Notes { get; init; } = string.Empty;
     }
 
+    private static string FormatStepsAsNotesBlock(IReadOnlyList<string> steps)
+    {
+        var items = steps
+            .Select(s => s?.Trim() ?? string.Empty)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .ToList();
+        if (items.Count == 0) return string.Empty;
+        if (items.Count == 1) return items[0];
+        return string.Join("\n", items.Select((s, i) => $"{i + 1}. {s}"));
+    }
+
+    private static string RemoveInsertedBlockFromNotes(string currentNotes, string block)
+    {
+        if (string.IsNullOrEmpty(currentNotes) || string.IsNullOrEmpty(block)) return currentNotes;
+        var normalized = currentNotes.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+        if (string.Equals(normalized, block, StringComparison.Ordinal)) return string.Empty;
+        if (normalized.StartsWith(block + "\n\n", StringComparison.Ordinal))
+        {
+            return normalized[(block.Length + 2)..].Trim();
+        }
+        if (normalized.StartsWith(block + "\n", StringComparison.Ordinal))
+        {
+            return normalized[(block.Length + 1)..].Trim();
+        }
+        if (normalized.EndsWith("\n\n" + block, StringComparison.Ordinal))
+        {
+            return normalized[..^(block.Length + 2)].Trim();
+        }
+        var idx = normalized.IndexOf(block, StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            var removed = (normalized[..idx] + normalized[(idx + block.Length)..]).Trim();
+            while (removed.Contains("\n\n\n", StringComparison.Ordinal))
+            {
+                removed = removed.Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
+            }
+            return removed;
+        }
+        return normalized;
+    }
+
     private async Task<UriCreateTaskDraft?> ShowUriCreateTaskDialogAsync(UriRouteCommand cmd)
     {
         if (RootContainer.XamlRoot is null) return null;
@@ -1104,15 +1147,16 @@ public sealed partial class MainWindow : Window
 
         const string createNewTagSentinel = "__create_new__";
 
-        static TextBox MakeBorderlessBox(string text, string placeholder, double fontSize = 14)
+        static TextBox MakeBorderlessBox(string text, string placeholder, double fontSize = 14, bool acceptsReturn = false)
         {
             var box = new TextBox
             {
                 Style = Ui.S("BorderlessTextBoxStyle"),
-                Text = text,
+                AcceptsReturn = acceptsReturn,
                 PlaceholderText = placeholder,
                 FontSize = fontSize
             };
+            box.Text = acceptsReturn ? Ui.NormalizeLineEndingsForTextBox(text) : text;
             box.Resources["TextControlBackground"] = Ui.TransparentBrush;
             box.Resources["TextControlBackgroundPointerOver"] = Ui.TransparentBrush;
             box.Resources["TextControlBackgroundFocused"] = Ui.TransparentBrush;
@@ -1539,15 +1583,38 @@ public sealed partial class MainWindow : Window
             }
         };
 
-        // --- Section 4: Steps ---
+        // --- Section 4: Steps & Section 5: Notes ---
         var stepList = cmd.GetStepsParam("steps");
+        bool hasImportedSteps = stepList.Count > 0;
+        bool stepsInNotesMode = false;
+        var savedStepsSnapshot = new List<string>(stepList);
+        string? insertedStepsBlock = null;
+
+        var notesBox = MakeBorderlessBox(
+            cmd.GetParam("notes")?.Trim() ?? string.Empty,
+            "备注",
+            13.5,
+            acceptsReturn: true);
+        notesBox.TextWrapping = TextWrapping.Wrap;
+        notesBox.MinHeight = 84;
+        notesBox.MaxHeight = 160;
+        ScrollViewer.SetVerticalScrollBarVisibility(notesBox, ScrollBarVisibility.Auto);
+        var notesCard = new Border
+        {
+            Style = Ui.S("CardStyle"),
+            Padding = new Thickness(10),
+            Child = notesBox
+        };
+
         var stepsPanel = new StackPanel { Spacing = 4 };
         var stepsCountText = new TextBlock { Style = Ui.S("CountTextStyle") };
 
         void RebuildStepsUi()
         {
             stepsPanel.Children.Clear();
-            stepsCountText.Text = stepList.Count > 0 ? $"{stepList.Count} 项" : string.Empty;
+            stepsCountText.Text = stepsInNotesMode
+                ? "已转入备注"
+                : (stepList.Count > 0 ? $"{stepList.Count} 项" : string.Empty);
 
             for (int i = 0; i < stepList.Count; i++)
             {
@@ -1643,28 +1710,121 @@ public sealed partial class MainWindow : Window
         stepsCountText.VerticalAlignment = VerticalAlignment.Center;
         stepsHeader.Children.Add(stepsCountText);
 
+        var stepsCardChildren = new StackPanel { Spacing = 8 };
+        stepsCardChildren.Children.Add(stepsHeader);
+
+        if (hasImportedSteps)
+        {
+            var modeHintText = new TextBlock
+            {
+                Text = "关闭：导入为上方任务步骤；开启：合并至下方备注",
+                Style = Ui.S("MetaTextStyle"),
+                TextWrapping = TextWrapping.Wrap
+            };
+            var stepsMovedHintText = new TextBlock
+            {
+                Text = "步骤内容已移至下方备注，关闭开关可恢复为步骤",
+                Style = Ui.S("MetaTextStyle"),
+                TextWrapping = TextWrapping.Wrap,
+                Visibility = Visibility.Collapsed
+            };
+            var stepsAsNotesToggle = new ToggleSwitch
+            {
+                MinWidth = 0,
+                OnContent = string.Empty,
+                OffContent = string.Empty,
+                IsOn = false,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            stepsAsNotesToggle.Toggled += (_, _) =>
+            {
+                if (stepsAsNotesToggle.IsOn)
+                {
+                    var pending = addStepBox.Text?.Trim();
+                    if (!string.IsNullOrWhiteSpace(pending))
+                    {
+                        stepList.Add(pending);
+                        addStepBox.Text = string.Empty;
+                    }
+
+                    var snapshot = stepList
+                        .Select(s => s?.Trim() ?? string.Empty)
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .ToList();
+                    if (snapshot.Count > 0)
+                    {
+                        savedStepsSnapshot = snapshot;
+                    }
+
+                    stepsInNotesMode = true;
+                    stepList.Clear();
+                    stepsPanel.Visibility = Visibility.Collapsed;
+                    addStepRow.Visibility = Visibility.Collapsed;
+                    stepsMovedHintText.Visibility = Visibility.Visible;
+                    stepsCountText.Text = "已转入备注";
+                    modeHintText.Text = "当前：已转为下方备注内容";
+
+                    insertedStepsBlock = FormatStepsAsNotesBlock(savedStepsSnapshot);
+                    if (!string.IsNullOrEmpty(insertedStepsBlock))
+                    {
+                        var existing = Ui.NormalizeLineEndingsForStorage(notesBox.Text);
+                        var merged = string.IsNullOrEmpty(existing)
+                            ? insertedStepsBlock
+                            : $"{insertedStepsBlock}\n\n{existing}";
+                        notesBox.Text = Ui.NormalizeLineEndingsForTextBox(merged);
+                    }
+                }
+                else
+                {
+                    stepsInNotesMode = false;
+                    if (!string.IsNullOrEmpty(insertedStepsBlock))
+                    {
+                        var existing = Ui.NormalizeLineEndingsForStorage(notesBox.Text);
+                        var restored = RemoveInsertedBlockFromNotes(existing, insertedStepsBlock);
+                        notesBox.Text = Ui.NormalizeLineEndingsForTextBox(restored);
+                        insertedStepsBlock = null;
+                    }
+
+                    stepList.Clear();
+                    stepList.AddRange(savedStepsSnapshot);
+                    stepsPanel.Visibility = Visibility.Visible;
+                    addStepRow.Visibility = Visibility.Visible;
+                    stepsMovedHintText.Visibility = Visibility.Collapsed;
+                    modeHintText.Text = "关闭：导入为上方任务步骤；开启：合并至下方备注";
+                    RebuildStepsUi();
+                }
+            };
+
+            var modeGrid = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 2, 0, 2) };
+            modeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            modeGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var modeTextStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            modeTextStack.Children.Add(new TextBlock { Text = "步骤以文段显示在备注", FontSize = 12.5 });
+            modeTextStack.Children.Add(modeHintText);
+            Grid.SetColumn(modeTextStack, 0);
+            Grid.SetColumn(stepsAsNotesToggle, 1);
+            modeGrid.Children.Add(modeTextStack);
+            modeGrid.Children.Add(stepsAsNotesToggle);
+
+            stepsCardChildren.Children.Add(modeGrid);
+            stepsCardChildren.Children.Add(new Border { Style = Ui.S("DividerStyle") });
+            stepsCardChildren.Children.Add(stepsPanel);
+            stepsCardChildren.Children.Add(addStepRow);
+            stepsCardChildren.Children.Add(stepsMovedHintText);
+        }
+        else
+        {
+            stepsCardChildren.Children.Add(stepsPanel);
+            stepsCardChildren.Children.Add(addStepRow);
+        }
+
         var stepsCard = new Border
         {
             Style = Ui.S("CardStyle"),
             Padding = new Thickness(12, 10, 12, 10),
-            Child = new StackPanel
-            {
-                Spacing = 8,
-                Children = { stepsHeader, stepsPanel, addStepRow }
-            }
-        };
-
-        // --- Section 5: Notes ---
-        var notesBox = MakeBorderlessBox(cmd.GetParam("notes")?.Trim() ?? string.Empty, "备注", 13.5);
-        notesBox.AcceptsReturn = true;
-        notesBox.TextWrapping = TextWrapping.Wrap;
-        notesBox.MinHeight = 84;
-        notesBox.MaxHeight = 160;
-        var notesCard = new Border
-        {
-            Style = Ui.S("CardStyle"),
-            Padding = new Thickness(10),
-            Child = notesBox
+            Child = stepsCardChildren
         };
 
         // --- Section 6: Collapsible Raw URI ---
@@ -1726,11 +1886,14 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            // Include any pending step typed in the input box
-            var pendingStep = addStepBox.Text?.Trim();
-            if (!string.IsNullOrWhiteSpace(pendingStep))
+            // Include any pending step typed in the input box when not in notes mode
+            if (!stepsInNotesMode)
             {
-                stepList.Add(pendingStep);
+                var pendingStep = addStepBox.Text?.Trim();
+                if (!string.IsNullOrWhiteSpace(pendingStep))
+                {
+                    stepList.Add(pendingStep);
+                }
             }
 
             Guid? selectedFolderId = null;
@@ -1770,11 +1933,13 @@ public sealed partial class MainWindow : Window
                 StartDate = finalStart,
                 PlannedDate = finalPlanned,
                 Deadline = finalDdl,
-                Steps = stepList
-                    .Select(s => s?.Trim() ?? string.Empty)
-                    .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .ToList(),
-                Notes = notesBox.Text?.Trim() ?? string.Empty
+                Steps = stepsInNotesMode
+                    ? []
+                    : stepList
+                        .Select(s => s?.Trim() ?? string.Empty)
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .ToList(),
+                Notes = Ui.NormalizeLineEndingsForStorage(notesBox.Text)
             };
         };
 
@@ -2144,10 +2309,17 @@ public sealed partial class MainWindow : Window
 
     private void OnDataServiceChangedForTitleBar(object? sender, EventArgs e)
     {
-        DispatcherQueue.TryEnqueue(UpdateDeadlineCapsules);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            UpdateDeadlineCapsules();
+            if (ForcedFullscreenOverlay.Visibility == Visibility.Visible)
+            {
+                RefreshLockOverlayUi();
+            }
+        });
     }
 
-    private static (List<TaskItem> Overdue, List<TaskItem> Imminent) GetDeadlineAlertTasks()
+    internal static (List<TaskItem> Overdue, List<TaskItem> Imminent) GetDeadlineAlertTasks()
     {
         var now = DateTimeOffset.Now;
         var threshold = TimeSpan.FromHours(2.5);
@@ -2171,6 +2343,12 @@ public sealed partial class MainWindow : Window
         overdue.Sort((a, b) => a.Deadline!.Value.CompareTo(b.Deadline!.Value));
         imminent.Sort((a, b) => a.Deadline!.Value.CompareTo(b.Deadline!.Value));
         return (overdue, imminent);
+    }
+
+    internal static (int OverdueCount, int ImminentCount) GetDeadlineAlertCounts()
+    {
+        var (overdue, imminent) = GetDeadlineAlertTasks();
+        return (overdue.Count, imminent.Count);
     }
 
     private void UpdateDeadlineCapsules()
@@ -2425,6 +2603,7 @@ public sealed partial class MainWindow : Window
             _lastLockSegmentIndex = null;
             _lastLockShowTotalRemaining = null;
             _lastLockPresetId = null;
+            _lastLockTaskDetailsKey = string.Empty;
             RefreshLockOverlayUi();
             DispatcherQueue.TryEnqueue(() =>
             {
@@ -2458,6 +2637,7 @@ public sealed partial class MainWindow : Window
             _lastLockSegmentIndex = null;
             _lastLockShowTotalRemaining = null;
             _lastLockPresetId = null;
+            _lastLockTaskDetailsKey = string.Empty;
             MotionHelper.StopAnimations(LockTogglePauseIcon);
             MotionHelper.StopAnimations(LockPlanTogglePauseIcon);
             MotionHelper.StopAnimations(LockPlanCountdownText);
@@ -2804,6 +2984,9 @@ public sealed partial class MainWindow : Window
                 LockFocusTaskMetaText.Visibility = Visibility.Collapsed;
             }
             LockCompleteTaskButton.IsEnabled = !task.IsCompleted;
+            LockViewTaskDetailButton.Visibility = Visibility.Visible;
+            LockTaskDetailTriggerButton.IsHitTestVisible = true;
+            RefreshLockFocusTaskInlineDetails(task);
         }
         else
         {
@@ -2811,6 +2994,339 @@ public sealed partial class MainWindow : Window
             LockFocusTaskTitleText.Text = "未选择任务";
             LockFocusTaskMetaText.Visibility = Visibility.Collapsed;
             LockCompleteTaskButton.IsEnabled = false;
+            LockViewTaskDetailButton.Visibility = Visibility.Collapsed;
+            LockTaskDetailTriggerButton.IsHitTestVisible = false;
+            RefreshLockFocusTaskInlineDetails(null);
+        }
+    }
+
+    private void RefreshLockFocusTaskInlineDetails(TaskItem? task)
+    {
+        string detailsKey;
+        if (task is null)
+        {
+            detailsKey = "__none__";
+        }
+        else
+        {
+            var stepsSig = string.Join("|", (task.Steps ?? []).Select(s => $"{s.Id}:{(s.IsCompleted ? 1 : 0)}:{s.Title}"));
+            detailsKey = $"{task.Id}\u001F{task.Notes}\u001F{stepsSig}";
+        }
+
+        if (string.Equals(_lastLockTaskDetailsKey, detailsKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _lastLockTaskDetailsKey = detailsKey;
+
+        LockFocusTaskStepsPanel.Children.Clear();
+        if (task is null)
+        {
+            LockFocusTaskStepsContainer.Visibility = Visibility.Collapsed;
+            LockFocusTaskNotesText.Text = string.Empty;
+            LockFocusTaskNotesText.Visibility = Visibility.Collapsed;
+            LockFocusTaskDetailsSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var steps = task.Steps ?? [];
+        if (steps.Count > 0)
+        {
+            int doneCount = steps.Count(s => s.IsCompleted);
+            LockFocusTaskStepsHeader.Text = $"步骤 ({doneCount}/{steps.Count})";
+            var capturedTaskId = task.Id;
+            foreach (var step in steps)
+            {
+                var capturedStepId = step.Id;
+                var cb = Ui.RoundCheck(step.IsCompleted, isChecked =>
+                    App.CurrentApp.DataService.ToggleTaskStepCompleted(capturedTaskId, capturedStepId, isChecked), small: true);
+                cb.VerticalAlignment = VerticalAlignment.Center;
+
+                var stepText = new TextBlock
+                {
+                    Text = step.Title,
+                    FontSize = 12.5,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Style = Ui.S(step.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle")
+                };
+
+                var row = new Grid { ColumnSpacing = 6 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(cb, 0);
+                Grid.SetColumn(stepText, 1);
+                row.Children.Add(cb);
+                row.Children.Add(stepText);
+                LockFocusTaskStepsPanel.Children.Add(row);
+            }
+            LockFocusTaskStepsContainer.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            LockFocusTaskStepsContainer.Visibility = Visibility.Collapsed;
+        }
+
+        var notesTrimmed = Ui.NormalizeLineEndingsForStorage(task.Notes);
+        if (!string.IsNullOrEmpty(notesTrimmed))
+        {
+            LockFocusTaskNotesText.Text = notesTrimmed;
+            LockFocusTaskNotesText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            LockFocusTaskNotesText.Text = string.Empty;
+            LockFocusTaskNotesText.Visibility = Visibility.Collapsed;
+        }
+
+        LockFocusTaskDetailsSection.Visibility = (steps.Count > 0 || !string.IsNullOrEmpty(notesTrimmed))
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        if (LockFocusTaskDetailsSection.Visibility == Visibility.Visible)
+        {
+            FontHelper.ApplyCurrentFontTo(LockFocusTaskDetailsSection);
+        }
+    }
+
+    private void LockViewTaskDetailButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = ShowLockTaskDetailDialogAsync();
+    }
+
+    private async Task ShowLockTaskDetailDialogAsync()
+    {
+        if (_isLockTaskDetailDialogOpen || RootContainer.XamlRoot is null) return;
+        var task = App.CurrentApp.FocusTimerService.CurrentFocusTask;
+        if (task is null) return;
+
+        _isLockTaskDetailDialogOpen = true;
+        try
+        {
+            var data = App.CurrentApp.DataService;
+            var folder = data.GetFolderById(task.FolderId);
+
+            var rootStack = new StackPanel
+            {
+                Spacing = 12,
+                MinWidth = 380,
+                MaxWidth = 460
+            };
+
+            // Header Card: Folder dot + Title + Star + Folder badge
+            var headerRow = new Grid { ColumnSpacing = 10 };
+            headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var dot = Ui.Dot(folder is not null ? Ui.FolderColor(folder) : Ui.UnassignedDotColor, 10);
+            dot.VerticalAlignment = VerticalAlignment.Top;
+            dot.Margin = new Thickness(0, 6, 0, 0);
+
+            var titleStack = new StackPanel { Spacing = 4 };
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = task.Title,
+                Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+                TextWrapping = TextWrapping.Wrap
+            });
+            var subMetaParts = new List<string>();
+            if (folder is not null) subMetaParts.Add(folder.Name);
+            if (task.IsCompleted) subMetaParts.Add("已完成");
+            if (subMetaParts.Count > 0)
+            {
+                titleStack.Children.Add(new TextBlock
+                {
+                    Text = string.Join(" · ", subMetaParts),
+                    Style = Ui.S("MetaTextStyle")
+                });
+            }
+
+            Grid.SetColumn(dot, 0);
+            Grid.SetColumn(titleStack, 1);
+            headerRow.Children.Add(dot);
+            headerRow.Children.Add(titleStack);
+
+            if (task.IsImportant)
+            {
+                var star = Ui.Icon("\uE735", "IconStarStyle", 15);
+                star.VerticalAlignment = VerticalAlignment.Top;
+                star.Margin = new Thickness(0, 4, 0, 0);
+                Grid.SetColumn(star, 2);
+                headerRow.Children.Add(star);
+            }
+
+            rootStack.Children.Add(new Border
+            {
+                Style = Ui.S("CardStyle"),
+                Padding = new Thickness(14, 12, 14, 12),
+                Child = headerRow
+            });
+
+            // Metadata Card (Dates + Estimate / Focus Progress)
+            var metaLines = new StackPanel { Spacing = 6 };
+            if (task.StartDate.HasValue)
+            {
+                metaLines.Children.Add(Ui.IconText("\uE823", $"开始：{Ui.RelativeDateTimeText(task.StartDate.Value)}"));
+            }
+            if (task.PlannedDate.HasValue)
+            {
+                metaLines.Children.Add(Ui.IconText("\uE8BF", $"排期：{Ui.RelativeDateText(task.PlannedDate.Value)}"));
+            }
+            if (task.Deadline.HasValue)
+            {
+                var rem = Ui.RemainingDescription(task);
+                var ddlText = string.IsNullOrEmpty(rem)
+                    ? $"截止：{Ui.RelativeDateTimeText(task.Deadline.Value)}"
+                    : $"截止：{Ui.RelativeDateTimeText(task.Deadline.Value)}（{rem}）";
+                var urgency = Ui.DeadlineUrgency(task);
+                var ddlStyle = urgency switch
+                {
+                    "overdue" => "MetaDangerTextStyle",
+                    "soon" => "MetaWarningTextStyle",
+                    "done" => "MetaSuccessTextStyle",
+                    _ => "MetaTextStyle"
+                };
+                metaLines.Children.Add(Ui.IconText("\uE787", ddlText, ddlStyle));
+            }
+            if (task.FocusedSeconds > 0 || task.EstimatedDurationMinutes.HasValue)
+            {
+                var actual = Ui.FormatFocusedSeconds(task.FocusedSeconds);
+                string focusText = task.EstimatedDurationMinutes is int estMins
+                    ? (task.IsFocusOvertime
+                        ? $"专注进度：已专注 {actual} / 预期 {Ui.FormatDurationMinutes(estMins)}（已超 25%）"
+                        : $"专注进度：已专注 {actual} / 预期 {Ui.FormatDurationMinutes(estMins)}")
+                    : $"累计专注：{actual}";
+                metaLines.Children.Add(Ui.IconText(
+                    "\uE916",
+                    focusText,
+                    task.IsFocusOvertime ? "MetaDangerTextStyle" : "MetaTextStyle"));
+            }
+            if (metaLines.Children.Count > 0)
+            {
+                rootStack.Children.Add(new Border
+                {
+                    Style = Ui.S("CardStyle"),
+                    Padding = new Thickness(14, 12, 14, 12),
+                    Child = metaLines
+                });
+            }
+
+            // Steps Card (Interactive checklist)
+            var steps = task.Steps ?? [];
+            if (steps.Count > 0)
+            {
+                var stepsHeaderText = new TextBlock
+                {
+                    Text = $"步骤 ({steps.Count(s => s.IsCompleted)}/{steps.Count})",
+                    Style = Ui.S("MetaTextStyle"),
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+                };
+                var stepsPanel = new StackPanel { Spacing = 6 };
+                var capturedTaskId = task.Id;
+
+                void BuildDialogSteps()
+                {
+                    stepsPanel.Children.Clear();
+                    var latest = data.GetTaskById(capturedTaskId);
+                    var currentSteps = latest?.Steps ?? [];
+                    stepsHeaderText.Text = $"步骤 ({currentSteps.Count(s => s.IsCompleted)}/{currentSteps.Count})";
+                    foreach (var step in currentSteps)
+                    {
+                        var capturedStepId = step.Id;
+                        var stepLabel = new TextBlock
+                        {
+                            Text = step.Title,
+                            FontSize = 13.5,
+                            TextWrapping = TextWrapping.Wrap,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Style = Ui.S(step.IsCompleted ? "TaskTitleDoneStyle" : "TaskTitleStyle")
+                        };
+                        var cb = Ui.RoundCheck(step.IsCompleted, isChecked =>
+                        {
+                            data.ToggleTaskStepCompleted(capturedTaskId, capturedStepId, isChecked);
+                            BuildDialogSteps();
+                        }, small: true);
+                        cb.VerticalAlignment = VerticalAlignment.Center;
+
+                        var row = new Grid { ColumnSpacing = 8 };
+                        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                        Grid.SetColumn(cb, 0);
+                        Grid.SetColumn(stepLabel, 1);
+                        row.Children.Add(cb);
+                        row.Children.Add(stepLabel);
+                        stepsPanel.Children.Add(row);
+                    }
+                    FontHelper.ApplyCurrentFontTo(stepsPanel);
+                }
+
+                BuildDialogSteps();
+                rootStack.Children.Add(new Border
+                {
+                    Style = Ui.S("CardStyle"),
+                    Padding = new Thickness(14, 12, 14, 12),
+                    Child = new StackPanel
+                    {
+                        Spacing = 8,
+                        Children = { stepsHeaderText, stepsPanel }
+                    }
+                });
+            }
+
+            // Notes Card
+            var notesTrimmed = Ui.NormalizeLineEndingsForStorage(task.Notes);
+            var notesStack = new StackPanel { Spacing = 6 };
+            notesStack.Children.Add(new TextBlock
+            {
+                Text = "备注",
+                Style = Ui.S("MetaTextStyle"),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+            notesStack.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrEmpty(notesTrimmed) ? "暂无备注" : notesTrimmed,
+                Style = Ui.S(string.IsNullOrEmpty(notesTrimmed) ? "MetaTextStyle" : "TaskTitleStyle"),
+                FontSize = 13.5,
+                LineHeight = 20,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = !string.IsNullOrEmpty(notesTrimmed)
+            });
+            rootStack.Children.Add(new Border
+            {
+                Style = Ui.S("CardStyle"),
+                Padding = new Thickness(14, 12, 14, 12),
+                Child = notesStack
+            });
+
+            FontHelper.ApplyCurrentFontTo(rootStack);
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootContainer.XamlRoot,
+                RequestedTheme = ElementTheme.Dark,
+                Title = "任务详情",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 480,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Padding = new Thickness(0, 0, 12, 0),
+                    Content = rootStack
+                },
+                CloseButtonText = "关闭",
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            await dialog.ShowAsync();
+        }
+        catch
+        {
+            // Ignore dialog contention if another ContentDialog is active.
+        }
+        finally
+        {
+            _isLockTaskDetailDialogOpen = false;
         }
     }
 

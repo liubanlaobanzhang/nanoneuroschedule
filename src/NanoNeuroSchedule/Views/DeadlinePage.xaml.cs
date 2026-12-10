@@ -22,7 +22,97 @@ public sealed partial class DeadlinePage : Page
     private bool _needsRefresh = true;
     private long _lastRenderedDataVersion = -1;
     private DateOnly _lastRenderedDate;
+    private const int BarRevealStaggerMs = 100;
+    private const int BarRevealDurationMs = 220;
+    private const int BarTextRevealDurationMs = 400;
+    private const float BarTextRevealFromScale = 1.06f;
+
+    private sealed record RenderedBarEntry(Border Bar, FrameworkElement? TaskText, FrameworkElement? FlagIcon);
+
     private Border? _currentNowDot;
+    private readonly Dictionary<int, RenderedBarEntry> _renderedBars = new();
+
+    private static void PrepareBarTextHidden(FrameworkElement? element)
+    {
+        if (element is null) return;
+        MotionHelper.StopAnimations(element);
+        if (element.RenderTransform is CompositeTransform ct)
+        {
+            ct.ScaleX = 1.0;
+            ct.ScaleY = 1.0;
+        }
+        element.Opacity = 0.0;
+    }
+
+    private static void StopAndResetBarText(FrameworkElement? element)
+    {
+        if (element is null) return;
+        MotionHelper.StopAnimations(element);
+        if (element.RenderTransform is CompositeTransform ct)
+        {
+            ct.ScaleX = 1.0;
+            ct.ScaleY = 1.0;
+        }
+        element.Opacity = 1.0;
+    }
+
+    private static void StopAndResetBarEntry(RenderedBarEntry entry)
+    {
+        MotionHelper.StopAnimations(entry.Bar);
+        if (entry.Bar.RenderTransform is CompositeTransform barCt)
+        {
+            barCt.ScaleX = 1.0;
+        }
+        entry.Bar.Opacity = 1.0;
+        StopAndResetBarText(entry.TaskText);
+        StopAndResetBarText(entry.FlagIcon);
+    }
+
+    private static void PlayBarAndTextReveal(RenderedBarEntry entry, int orderIndex, Action? onBarCompleted = null)
+    {
+        if (!Ui.AnimationsEnabled)
+        {
+            StopAndResetBarEntry(entry);
+            onBarCompleted?.Invoke();
+            return;
+        }
+
+        PrepareBarTextHidden(entry.TaskText);
+        PrepareBarTextHidden(entry.FlagIcon);
+
+        MotionHelper.PlayBarRevealX(
+            entry.Bar,
+            delayMs: Math.Max(0, orderIndex) * BarRevealStaggerMs,
+            durationMs: BarRevealDurationMs,
+            onCompleted: () =>
+            {
+                onBarCompleted?.Invoke();
+                if (entry.TaskText is not null)
+                {
+                    MotionHelper.PlayShrinkFadeIn(
+                        entry.TaskText,
+                        fromScale: BarTextRevealFromScale,
+                        durationMs: BarTextRevealDurationMs);
+                }
+                if (entry.FlagIcon is not null)
+                {
+                    MotionHelper.PlayShrinkFadeIn(
+                        entry.FlagIcon,
+                        fromScale: BarTextRevealFromScale,
+                        durationMs: BarTextRevealDurationMs);
+                }
+            });
+    }
+
+    private void ReplayBarRevealAnimations()
+    {
+        if (!Ui.AnimationsEnabled) return;
+        int orderIndex = 0;
+        foreach (var (_, entry) in _renderedBars.OrderBy(kv => kv.Key))
+        {
+            PlayBarAndTextReveal(entry, orderIndex++);
+        }
+    }
 
     public DeadlinePage()
     {
@@ -57,10 +147,14 @@ public sealed partial class DeadlinePage : Page
                 _animateBarsReveal = true;
                 RefreshView();
             }
-            else if (_currentNowDot is not null && Ui.AnimationsEnabled)
+            else
             {
-                _nowDotBreathSb?.Stop();
-                _nowDotBreathSb = MotionHelper.StartBreathingOpacity(_currentNowDot, minOpacity: 0.35, halfCycleMs: 1100);
+                ReplayBarRevealAnimations();
+                if (_currentNowDot is not null && Ui.AnimationsEnabled)
+                {
+                    _nowDotBreathSb?.Stop();
+                    _nowDotBreathSb = MotionHelper.StartBreathingOpacity(_currentNowDot, minOpacity: 0.35, halfCycleMs: 1100);
+                }
             }
         };
         Unloaded += (_, _) =>
@@ -69,6 +163,10 @@ public sealed partial class DeadlinePage : Page
             _nowDotBreathSb = null;
             _pageSlideStoryboard?.Stop();
             _pageSlideStoryboard = null;
+            foreach (var entry in _renderedBars.Values)
+            {
+                StopAndResetBarEntry(entry);
+            }
             if (_eventsSubscribed)
             {
                 _eventsSubscribed = false;
@@ -288,6 +386,11 @@ public sealed partial class DeadlinePage : Page
         _nowDotBreathSb?.Stop();
         _nowDotBreathSb = null;
         _currentNowDot = null;
+        foreach (var prevEntry in _renderedBars.Values)
+        {
+            StopAndResetBarEntry(prevEntry);
+        }
+        _renderedBars.Clear();
         DeadlineBarsPanel.Children.Clear();
 
         bool shouldRevealBars = _animateBarsReveal && Ui.AnimationsEnabled;
@@ -317,6 +420,7 @@ public sealed partial class DeadlinePage : Page
         bool compact = _isCompactView;
         double rowHeight = compact ? 36 : 56;
 
+        int barOrderCounter = 0;
         for (int rowIndex = 0; rowIndex < tasksWithDdl.Count; rowIndex++)
         {
             var task = tasksWithDdl[rowIndex];
@@ -327,6 +431,7 @@ public sealed partial class DeadlinePage : Page
             if (start > ddl) start = ddl.AddHours(-2);
 
             bool intersects = ddl >= windowStartDt && start <= windowEndDt;
+            int capturedBarOrder = intersects ? barOrderCounter++ : -1;
             string urgency = Ui.DeadlineUrgency(task);
 
             var capturedTask = task;
@@ -486,6 +591,10 @@ public sealed partial class DeadlinePage : Page
                 if (Math.Abs(width - lastRenderedWidth) < 0.5) return;
                 lastRenderedWidth = width;
                 barCanvas.Children.Clear();
+                if (_renderedBars.Remove(capturedRowIndex, out var existingEntry))
+                {
+                    StopAndResetBarEntry(existingEntry);
+                }
 
                 if (now >= windowStartDt && now <= windowEndDt)
                 {
@@ -560,16 +669,21 @@ public sealed partial class DeadlinePage : Page
                 barContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 barContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+                TextBlock? taskTextElement = null;
+                FontIcon? flagIconElement = null;
+
                 if (showTitleInside)
                 {
                     var insideTitle = new TextBlock
                     {
                         Text = capturedTask.Title,
                         Style = Ui.S("BarTextStyle"),
-                        FontSize = compact ? 11 : 12
+                        FontSize = compact ? 11 : 12,
+                        HorizontalAlignment = HorizontalAlignment.Left
                     };
                     Grid.SetColumn(insideTitle, 0);
                     barContent.Children.Add(insideTitle);
+                    taskTextElement = insideTitle;
                 }
 
                 if (capturedDdl <= windowEndDt)
@@ -578,6 +692,7 @@ public sealed partial class DeadlinePage : Page
                     flag.VerticalAlignment = VerticalAlignment.Center;
                     Grid.SetColumn(flag, 1);
                     barContent.Children.Add(flag);
+                    flagIconElement = flag;
                 }
 
                 var bar = new Border
@@ -599,15 +714,6 @@ public sealed partial class DeadlinePage : Page
                 Canvas.SetTop(bar, compact ? 8 : 15);
                 barCanvas.Children.Add(bar);
 
-                if (barRevealPending)
-                {
-                    MotionHelper.PlayBarRevealX(
-                        bar,
-                        delayMs: Math.Min(capturedRowIndex, 10) * 25,
-                        durationMs: 220,
-                        onCompleted: () => barRevealPending = false);
-                }
-
                 if (!showTitleInside)
                 {
                     var extLabel = new TextBlock
@@ -624,6 +730,18 @@ public sealed partial class DeadlinePage : Page
                     Canvas.SetLeft(extLabel, labelLeft);
                     Canvas.SetTop(extLabel, compact ? 10 : 20);
                     barCanvas.Children.Add(extLabel);
+                    taskTextElement = extLabel;
+                }
+
+                var barEntry = new RenderedBarEntry(bar, taskTextElement, flagIconElement);
+                _renderedBars[capturedRowIndex] = barEntry;
+
+                if (barRevealPending)
+                {
+                    PlayBarAndTextReveal(
+                        barEntry,
+                        capturedBarOrder,
+                        onBarCompleted: () => barRevealPending = false);
                 }
             }
 
@@ -714,6 +832,7 @@ public sealed partial class DeadlinePage : Page
     private void HideCompletedToggle_Click(object sender, RoutedEventArgs e)
     {
         _hideCompleted = HideCompletedToggle.IsChecked == true;
+        _animateBarsReveal = true;
         RefreshView();
         MotionHelper.PlaySlideFadeIn(DeadlineBarsPanel, offsetY: 6, durationMs: 150, fromOpacity: 0.45);
     }
@@ -721,6 +840,7 @@ public sealed partial class DeadlinePage : Page
     private void CompactRowToggle_Click(object sender, RoutedEventArgs e)
     {
         _isCompactView = CompactRowToggle.IsChecked == true;
+        _animateBarsReveal = true;
         RefreshView();
         MotionHelper.PlaySlideFadeIn(DeadlineBarsPanel, offsetY: 6, durationMs: 150, fromOpacity: 0.45);
     }

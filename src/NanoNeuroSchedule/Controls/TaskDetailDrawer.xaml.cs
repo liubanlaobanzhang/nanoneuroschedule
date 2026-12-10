@@ -12,6 +12,8 @@ public sealed partial class TaskDetailDrawer : UserControl
 {
     private Guid? _taskId;
     private bool _suppressEvents;
+    private bool _isEditingNotes;
+    private bool _suppressNextNotesTap;
 
     public Guid? CurrentTaskId => _taskId;
 
@@ -30,13 +32,19 @@ public sealed partial class TaskDetailDrawer : UserControl
 
     public void LoadTask(Guid taskId)
     {
+        if (_taskId.HasValue && _taskId.Value != taskId)
+        {
+            SavePendingTextEdits();
+        }
         _taskId = taskId;
+        ExitNotesEditMode(renderCurrent: false);
         Refresh();
     }
 
     public void ClearTask()
     {
         SavePendingTextEdits();
+        ExitNotesEditMode(renderCurrent: false);
         _taskId = null;
     }
 
@@ -136,9 +144,10 @@ public sealed partial class TaskDetailDrawer : UserControl
                 DetailFocusProgressText.Visibility = Visibility.Collapsed;
             }
 
-            if (DetailNotesBox.FocusState == FocusState.Unfocused)
+            if (!_isEditingNotes && DetailNotesBox.FocusState == FocusState.Unfocused)
             {
-                DetailNotesBox.Text = task.Notes;
+                DetailNotesBox.Text = Ui.NormalizeLineEndingsForTextBox(task.Notes);
+                RenderNotesDisplay(task.Notes);
             }
             DetailCreatedText.Text = $"{task.CreatedAt.ToLocalTime():yyyy/M/d HH:mm}";
         }
@@ -333,14 +342,87 @@ public sealed partial class TaskDetailDrawer : UserControl
         data.UpdateTask(task);
     }
 
-    private void DetailNotesBox_LostFocus(object sender, RoutedEventArgs e) => SaveNotes();
+    private void DetailNotesBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        SaveNotes();
+        ExitNotesEditMode(renderCurrent: true);
+    }
+
+    private void DetailNotesDisplayHost_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (_suppressNextNotesTap)
+        {
+            _suppressNextNotesTap = false;
+            return;
+        }
+        if (Ui.IsControlKeyDown())
+        {
+            return;
+        }
+        EnterNotesEditMode();
+    }
+
+    private void EnterNotesEditMode()
+    {
+        if (_isEditingNotes || !_taskId.HasValue) return;
+        _isEditingNotes = true;
+
+        var task = App.CurrentApp.DataService.GetTaskById(_taskId.Value);
+        if (task is not null)
+        {
+            DetailNotesBox.Text = Ui.NormalizeLineEndingsForTextBox(task.Notes);
+        }
+
+        DetailNotesDisplayHost.Visibility = Visibility.Collapsed;
+        DetailNotesBox.Visibility = Visibility.Visible;
+        DetailNotesBox.Focus(FocusState.Programmatic);
+        DetailNotesBox.SelectionStart = DetailNotesBox.Text.Length;
+    }
+
+    private void ExitNotesEditMode(bool renderCurrent)
+    {
+        _isEditingNotes = false;
+        DetailNotesBox.Visibility = Visibility.Collapsed;
+        DetailNotesDisplayHost.Visibility = Visibility.Visible;
+        if (renderCurrent)
+        {
+            RenderNotesDisplay(DetailNotesBox.Text);
+        }
+    }
+
+    private void RenderNotesDisplay(string? rawNotes)
+    {
+        var normalized = Ui.NormalizeLineEndingsForStorage(rawNotes);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            DetailNotesDisplay.Blocks.Clear();
+            DetailNotesDisplay.Visibility = Visibility.Collapsed;
+            DetailNotesPlaceholder.Visibility = Visibility.Visible;
+            DetailNotesLinkHint.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        DetailNotesPlaceholder.Visibility = Visibility.Collapsed;
+        DetailNotesDisplay.Visibility = Visibility.Visible;
+        bool hasLinks = Ui.PopulateRichTextWithLinks(
+            DetailNotesDisplay,
+            normalized,
+            uri =>
+            {
+                _suppressNextNotesTap = true;
+                _ = Launcher.LaunchUriAsync(uri);
+            },
+            EnterNotesEditMode);
+        DetailNotesLinkHint.Visibility = hasLinks ? Visibility.Visible : Visibility.Collapsed;
+        FontHelper.ApplyCurrentFontTo(DetailNotesDisplay);
+    }
 
     private void SaveNotes()
     {
         if (_suppressEvents || !_taskId.HasValue) return;
         var data = App.CurrentApp.DataService;
         var task = data.GetTaskById(_taskId.Value);
-        var notes = DetailNotesBox.Text?.Trim() ?? string.Empty;
+        var notes = Ui.NormalizeLineEndingsForStorage(DetailNotesBox.Text);
         if (task is null || task.Notes == notes) return;
         task.Notes = notes;
         data.UpdateTask(task);

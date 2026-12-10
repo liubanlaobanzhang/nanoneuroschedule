@@ -702,6 +702,14 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
+    <Style x:Key="StatusDotWarningStyle" TargetType="Border">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <Style x:Key="FocusProgressRingStyle" TargetType="ProgressRing">
         <Setter Property="IsIndeterminate" Value="False" />
         <Setter Property="Minimum" Value="0" />

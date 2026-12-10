@@ -8,95 +8,381 @@
     <Grid
         x:Name="MenuRootGrid"
         Background="Transparent"
-        KeyDown="MenuRootGrid_KeyDown">
+        PreviewKeyDown="MenuRootGrid_PreviewKeyDown">
+        <Grid.Resources>
+            <!-- Status card variants -->
+            <Style x:Key="TrayFocusCardStyle" TargetType="Border">
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="10,8" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource FocusSubtleBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="TrayBreakCardStyle" TargetType="Border" BasedOn="{StaticResource TrayFocusCardStyle}">
+                <Setter Property="Background" Value="{ThemeResource BreakSubtleBrush}" />
+            </Style>
+            <Style x:Key="TrayPausedCardStyle" TargetType="Border" BasedOn="{StaticResource TrayFocusCardStyle}">
+                <Setter Property="Background" Value="{ThemeResource SoonDdlBackgroundBrush}" />
+            </Style>
+
+            <!-- Phase pill variants -->
+            <Style x:Key="TrayFocusPillStyle" TargetType="Border">
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="7,2" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Background" Value="{ThemeResource FocusSubtleBrush}" />
+            </Style>
+            <Style x:Key="TrayBreakPillStyle" TargetType="Border" BasedOn="{StaticResource TrayFocusPillStyle}">
+                <Setter Property="Background" Value="{ThemeResource BreakSubtleBrush}" />
+            </Style>
+            <Style x:Key="TrayPausedPillStyle" TargetType="Border" BasedOn="{StaticResource TrayFocusPillStyle}">
+                <Setter Property="Background" Value="{ThemeResource SoonDdlBackgroundBrush}" />
+            </Style>
+
+            <!-- Progress fill variants -->
+            <Style x:Key="TrayFocusProgressStyle" TargetType="Border">
+                <Setter Property="Height" Value="3" />
+                <Setter Property="CornerRadius" Value="1.5" />
+                <Setter Property="Background" Value="{ThemeResource FocusBrush}" />
+            </Style>
+            <Style x:Key="TrayBreakProgressStyle" TargetType="Border" BasedOn="{StaticResource TrayFocusProgressStyle}">
+                <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            </Style>
+            <Style x:Key="TrayPausedProgressStyle" TargetType="Border" BasedOn="{StaticResource TrayFocusProgressStyle}">
+                <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBrush}" />
+            </Style>
+
+            <!-- DDL alert banner variants -->
+            <Style x:Key="TrayDdlOverdueBorderStyle" TargetType="Border">
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="10,7" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="Background" Value="{ThemeResource ImminentDdlBackgroundBrush}" />
+            </Style>
+            <Style x:Key="TrayDdlSoonBorderStyle" TargetType="Border" BasedOn="{StaticResource TrayDdlOverdueBorderStyle}">
+                <Setter Property="Background" Value="{ThemeResource SoonDdlBackgroundBrush}" />
+            </Style>
+
+            <!-- Mini timer badge variants -->
+            <Style x:Key="TrayMiniOpenBadgeStyle" TargetType="Border">
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="Padding" Value="7,2" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Background" Value="{ThemeResource BrandSubtleBrush}" />
+            </Style>
+            <Style x:Key="TrayMiniClosedBadgeStyle" TargetType="Border" BasedOn="{StaticResource TrayMiniOpenBadgeStyle}">
+                <Setter Property="Background" Value="Transparent" />
+            </Style>
+        </Grid.Resources>
+
         <Border
             x:Name="MenuCardBorder"
-            Width="220"
             CornerRadius="8"
             BorderThickness="1"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-            Padding="4"
-            HorizontalAlignment="Left"
-            VerticalAlignment="Top">
+            Padding="6"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch">
             <Border.RenderTransform>
                 <TranslateTransform x:Name="MenuSlideTransform" />
             </Border.RenderTransform>
-            <StackPanel Spacing="2">
-                <!-- Optional Focus Status Header (visible when timer is active or paused mid-session) -->
-                <StackPanel x:Name="FocusStatusHeader" Visibility="Collapsed" Spacing="2">
-                    <StackPanel Padding="10,6,10,6" Spacing="2">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+
+            <StackPanel
+                x:Name="MenuContentStack"
+                Spacing="4"
+                VerticalAlignment="Top"
+                SizeChanged="MenuContentStack_SizeChanged">
+                <!-- 1. Live Focus Status Card (visible only while timer is running or paused mid-session) -->
+                <Border
+                    x:Name="FocusStatusCard"
+                    Style="{StaticResource TrayFocusCardStyle}"
+                    Visibility="Collapsed">
+                    <StackPanel Spacing="6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <Border
                                 x:Name="FocusPhaseDot"
+                                Grid.Column="0"
                                 Style="{StaticResource PomodoroDotFilledStyle}"
                                 Width="7"
                                 Height="7"
                                 CornerRadius="3.5"
-                                VerticalAlignment="Center" />
+                                VerticalAlignment="Center"
+                                Margin="0,0,7,0" />
                             <TextBlock
-                                x:Name="FocusStatusSummaryText"
-                                Text=""
-                                FontSize="12"
+                                x:Name="FocusCountdownText"
+                                Grid.Column="1"
+                                Text="25:00"
+                                FontFamily="{StaticResource DisplayFontFamily}"
+                                FontSize="17"
                                 FontWeight="SemiBold"
+                                Typography.NumeralAlignment="Tabular"
                                 VerticalAlignment="Center" />
-                        </StackPanel>
+                            <Border
+                                x:Name="FocusPhasePill"
+                                Grid.Column="2"
+                                Style="{StaticResource TrayFocusPillStyle}">
+                                <TextBlock
+                                    x:Name="FocusPhaseText"
+                                    Text="专注中"
+                                    Style="{StaticResource MetaTextStyle}"
+                                    FontSize="11"
+                                    FontWeight="SemiBold" />
+                            </Border>
+                        </Grid>
+
                         <TextBlock
-                            x:Name="FocusStatusTaskText"
+                            x:Name="FocusTaskText"
                             Text=""
                             Style="{StaticResource MetaTextStyle}"
                             FontSize="11.5"
                             TextTrimming="CharacterEllipsis" />
+
+                        <Grid
+                            x:Name="FocusProgressTrack"
+                            Height="3"
+                            CornerRadius="1.5"
+                            Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="FocusProgressFillCol" Width="0*" />
+                                <ColumnDefinition x:Name="FocusProgressRestCol" Width="1*" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                x:Name="FocusProgressFill"
+                                Grid.Column="0"
+                                Style="{StaticResource TrayFocusProgressStyle}" />
+                        </Grid>
                     </StackPanel>
-                    <Border Style="{StaticResource DividerStyle}" Margin="8,2" />
+                </Border>
+
+                <!-- 2. DDL Alert Banner (visible only when overdue or imminent tasks exist) -->
+                <Button
+                    x:Name="DdlAlertButton"
+                    Style="{StaticResource GhostButtonStyle}"
+                    Padding="0"
+                    CornerRadius="6"
+                    HorizontalAlignment="Stretch"
+                    Visibility="Collapsed"
+                    Click="DdlAlertButton_Click">
+                    <Border
+                        x:Name="DdlAlertBorder"
+                        Style="{StaticResource TrayDdlOverdueBorderStyle}">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                x:Name="DdlAlertIcon"
+                                Grid.Column="0"
+                                Style="{StaticResource IconDangerStyle}"
+                                Glyph="&#xE783;"
+                                FontSize="13"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                x:Name="DdlAlertText"
+                                Grid.Column="1"
+                                Text=""
+                                Style="{StaticResource MetaDangerTextStyle}"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                VerticalAlignment="Center" />
+                            <FontIcon
+                                Grid.Column="2"
+                                Style="{StaticResource IconTertiaryStyle}"
+                                Glyph="&#xE76C;"
+                                FontSize="10"
+                                VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                </Button>
+
+                <!-- 3. Quick-Nav 4-Tile Strip -->
+                <Grid
+                    x:Name="QuickNavGrid"
+                    ColumnSpacing="4"
+                    Margin="0,1,0,1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button
+                        x:Name="NavTasksButton"
+                        Grid.Column="0"
+                        Style="{StaticResource GhostButtonStyle}"
+                        Background="{ThemeResource SubtleFillColorTertiaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="4,7"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Tag="tasks"
+                        ToolTipService.ToolTip="项目清单"
+                        Click="QuickNavButton_Click">
+                        <StackPanel Spacing="3" HorizontalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8FD;" FontSize="15" />
+                            <TextBlock Text="清单" Style="{StaticResource MetaTextStyle}" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button
+                        x:Name="NavScheduleButton"
+                        Grid.Column="1"
+                        Style="{StaticResource GhostButtonStyle}"
+                        Background="{ThemeResource SubtleFillColorTertiaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="4,7"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Tag="schedule"
+                        ToolTipService.ToolTip="时间安排"
+                        Click="QuickNavButton_Click">
+                        <StackPanel Spacing="3" HorizontalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE787;" FontSize="15" />
+                            <TextBlock Text="日程" Style="{StaticResource MetaTextStyle}" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button
+                        x:Name="NavFocusButton"
+                        Grid.Column="2"
+                        Style="{StaticResource GhostButtonStyle}"
+                        Background="{ThemeResource SubtleFillColorTertiaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="4,7"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Tag="focus"
+                        ToolTipService.ToolTip="专注模式"
+                        Click="QuickNavButton_Click">
+                        <StackPanel Spacing="3" HorizontalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE916;" FontSize="15" />
+                            <TextBlock Text="专注" Style="{StaticResource MetaTextStyle}" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button
+                        x:Name="NavDeadlineButton"
+                        Grid.Column="3"
+                        Style="{StaticResource GhostButtonStyle}"
+                        Background="{ThemeResource SubtleFillColorTertiaryBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="4,7"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Tag="deadline"
+                        ToolTipService.ToolTip="Deadline"
+                        Click="QuickNavButton_Click">
+                        <StackPanel Spacing="3" HorizontalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE7C1;" FontSize="15" />
+                            <TextBlock Text="DDL" Style="{StaticResource MetaTextStyle}" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <Border Style="{StaticResource DividerStyle}" Margin="6,2" />
+
+                <!-- 4. Core Action List -->
+                <StackPanel Spacing="2">
+                    <Button
+                        x:Name="RestoreButton"
+                        Style="{StaticResource GhostButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        Padding="10,7"
+                        CornerRadius="5"
+                        Click="RestoreButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="14" />
+                            <TextBlock Text="显示主窗口" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button
+                        x:Name="ToggleMiniButton"
+                        Style="{StaticResource GhostButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        Padding="10,7"
+                        CornerRadius="5"
+                        Click="ToggleMiniButton_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                x:Name="ToggleMiniIcon"
+                                Grid.Column="0"
+                                Style="{StaticResource IconSecondaryStyle}"
+                                Glyph="&#xE718;"
+                                FontSize="14"
+                                Margin="0,0,10,0" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Text="专注悬浮窗"
+                                FontSize="13"
+                                VerticalAlignment="Center" />
+                            <Border
+                                x:Name="MiniStateBadge"
+                                Grid.Column="2"
+                                Style="{StaticResource TrayMiniClosedBadgeStyle}">
+                                <TextBlock
+                                    x:Name="MiniStateText"
+                                    Text="未开启"
+                                    Style="{StaticResource CountTextStyle}"
+                                    FontSize="11"
+                                    FontWeight="SemiBold" />
+                            </Border>
+                        </Grid>
+                    </Button>
                 </StackPanel>
 
-                <Button
-                    Style="{StaticResource GhostButtonStyle}"
-                    Padding="10,7"
-                    CornerRadius="4"
-                    Click="RestoreButton_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE8A7;" FontSize="14" />
-                        <TextBlock Text="显示主窗口" FontSize="13" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+                <Border Style="{StaticResource DividerStyle}" Margin="6,2" />
 
-                <Border Style="{StaticResource DividerStyle}" Margin="8,3" />
+                <!-- 5. System Section -->
+                <StackPanel Spacing="2">
+                    <Button
+                        x:Name="SettingsButton"
+                        Style="{StaticResource GhostButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        Padding="10,7"
+                        CornerRadius="5"
+                        Click="SettingsButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE713;" FontSize="14" />
+                            <TextBlock Text="设置" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
 
-                <Button
-                    Style="{StaticResource GhostButtonStyle}"
-                    Padding="10,7"
-                    CornerRadius="4"
-                    Click="ToggleFocusButton_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <FontIcon x:Name="ToggleFocusIcon" Style="{StaticResource IconFocusStyle}" Glyph="&#xE768;" FontSize="14" />
-                        <TextBlock x:Name="ToggleFocusText" Text="开启专注模式" FontSize="13" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-
-                <Button
-                    Style="{StaticResource GhostButtonStyle}"
-                    Padding="10,7"
-                    CornerRadius="4"
-                    Click="ToggleMiniButton_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <FontIcon Style="{StaticResource IconSecondaryStyle}" Glyph="&#xE718;" FontSize="14" />
-                        <TextBlock x:Name="ToggleMiniText" Text="开启专注悬浮窗" FontSize="13" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-
-                <Border Style="{StaticResource DividerStyle}" Margin="8,3" />
-
-                <Button
-                    Style="{StaticResource DangerGhostButtonStyle}"
-                    Padding="10,7"
-                    CornerRadius="4"
-                    Click="ExitButton_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE7E8;" FontSize="14" />
-                        <TextBlock Text="退出程序" FontSize="13" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+                    <Button
+                        x:Name="ExitButton"
+                        Style="{StaticResource DangerGhostButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        Padding="10,7"
+                        CornerRadius="5"
+                        Click="ExitButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <FontIcon Style="{StaticResource IconDangerStyle}" Glyph="&#xE7E8;" FontSize="14" />
+                            <TextBlock Text="退出程序" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </StackPanel>
         </Border>
     </Grid>

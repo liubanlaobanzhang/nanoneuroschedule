@@ -477,7 +477,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="NanoNeuro WorkBench" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                         <Border Grid.Column="1" Style="{StaticResource ChipBorderStyle}" VerticalAlignment="Center">
-                            <TextBlock Text="0.8.4" Style="{StaticResource MetaTextStyle}" />
+                            <TextBlock Text="0.8.7" Style="{StaticResource MetaTextStyle}" />
                         </Border>
                     </Grid>
                 </StackPanel>

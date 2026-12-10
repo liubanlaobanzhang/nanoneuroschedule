@@ -1,11 +1,15 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using NanoNeuroSchedule.Models;
 using Windows.System;
 using Windows.UI;
+using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 
 namespace NanoNeuroSchedule.Helpers;
@@ -356,6 +360,18 @@ public static class Ui
         _ => ElementTheme.Default
     };
 
+    public static string NormalizeLineEndingsForStorage(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        return text.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+    }
+
+    public static string NormalizeLineEndingsForTextBox(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        return text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
+    }
+
     public static StackPanel BuildEmptyState(string glyph, string title, string? subtitle = null, Button? actionButton = null)
     {
         var panel = new StackPanel
@@ -413,5 +429,129 @@ public static class Ui
         };
 
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private static readonly Regex UrlRegex = new(
+        @"https?://[^\s<>""'\u3000-\u303F\uFF00-\uFFEF]+",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static List<(string Text, Uri? LinkUri)> ParseTextWithLinks(string text)
+    {
+        var segments = new List<(string Text, Uri? LinkUri)>();
+        if (string.IsNullOrEmpty(text)) return segments;
+
+        int lastIdx = 0;
+        foreach (Match m in UrlRegex.Matches(text))
+        {
+            var candidate = m.Value;
+            while (candidate.Length > 0)
+            {
+                char tail = candidate[^1];
+                if (tail is '.' or ',' or ';' or ':' or '!' or '?')
+                {
+                    candidate = candidate[..^1];
+                    continue;
+                }
+                if (tail == ')' && candidate.Count(c => c == ')') > candidate.Count(c => c == '('))
+                {
+                    candidate = candidate[..^1];
+                    continue;
+                }
+                if (tail == ']' && candidate.Count(c => c == ']') > candidate.Count(c => c == '['))
+                {
+                    candidate = candidate[..^1];
+                    continue;
+                }
+                if (tail == '}' && candidate.Count(c => c == '}') > candidate.Count(c => c == '{'))
+                {
+                    candidate = candidate[..^1];
+                    continue;
+                }
+                break;
+            }
+
+            if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
+                (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) ||
+                 uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (m.Index > lastIdx)
+                {
+                    segments.Add((text[lastIdx..m.Index], null));
+                }
+                segments.Add((candidate, uri));
+                lastIdx = m.Index + candidate.Length;
+            }
+        }
+
+        if (lastIdx < text.Length)
+        {
+            segments.Add((text[lastIdx..], null));
+        }
+        return segments;
+    }
+
+    public static bool IsControlKeyDown()
+    {
+        var state = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
+        return (state & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
+    }
+
+    public static bool PopulateRichTextWithLinks(
+        RichTextBlock target,
+        string notes,
+        Action<Uri> onCtrlClickLink,
+        Action onPlainClickLink)
+    {
+        target.Blocks.Clear();
+        var normalized = NormalizeLineEndingsForStorage(notes);
+        if (string.IsNullOrEmpty(normalized)) return false;
+
+        var paragraph = new Paragraph();
+        bool hasAnyLink = false;
+        var lines = normalized.Split('\n');
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                paragraph.Inlines.Add(new LineBreak());
+            }
+
+            var line = lines[i];
+            if (line.Length == 0) continue;
+
+            foreach (var (segText, segUri) in ParseTextWithLinks(line))
+            {
+                if (segUri is null)
+                {
+                    paragraph.Inlines.Add(new Run { Text = segText });
+                }
+                else
+                {
+                    hasAnyLink = true;
+                    var capturedUri = segUri;
+                    var link = new Hyperlink
+                    {
+                        UnderlineStyle = UnderlineStyle.Single
+                    };
+                    link.Inlines.Add(new Run { Text = segText });
+                    link.Click += (_, _) =>
+                    {
+                        if (IsControlKeyDown())
+                        {
+                            onCtrlClickLink(capturedUri);
+                        }
+                        else
+                        {
+                            onPlainClickLink();
+                        }
+                    };
+                    paragraph.Inlines.Add(link);
+                }
+            }
+        }
+
+        target.Blocks.Add(paragraph);
+        return hasAnyLink;
     }
 }
